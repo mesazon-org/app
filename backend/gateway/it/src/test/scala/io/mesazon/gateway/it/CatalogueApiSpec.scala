@@ -4280,6 +4280,8 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
               gatewayClient.catalogueItemUniquenessGet[smithy.Forbidden](
                 Some(catalogueItemName.value),
                 None,
+                None,
+                None,
                 Some(organizationID),
                 Some(accessJwtUser.accessToken),
               ),
