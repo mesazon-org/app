@@ -23,7 +23,7 @@ Someone who already has an account gets back into it with their email address an
 1. Anyone who has set a password can sign in, even before onboarding is finished. That is how a half-finished sign up is resumed.
 2. Signing in starts exactly one session. Every other session the account had ends at that moment, on every device.
 3. The answer says how far through onboarding the account is, so the app knows whether to open the product or send the person back to the step they stopped at.
-4. The answer also lists every organization the account belongs to, with the person's role in each, so the app knows which organizations are available without asking again.
+4. The answer also lists every organization the account belongs to, with the person's role in each, so the app knows which organizations are available without asking again. Organizations that have been archived, and organizations the person has left or been removed from, are left out — see [Organization Management]({{ site.baseurl }}{% link epics/08-organization-management.md %}).
 
 #### Non-functional
 

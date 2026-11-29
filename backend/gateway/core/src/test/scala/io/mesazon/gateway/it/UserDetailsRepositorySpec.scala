@@ -307,6 +307,74 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
         userDetailsRowOptGet shouldBe None
       }
     }
+
+    "getUserDetailsByUserIDs" should {
+      "successfully get the details of each requested person once, leaving out people without details" in new TestContext {
+        val userDetailsRow1 = arbitrarySample[UserDetailsRow].copy(
+          email = Email.assume("user1@example.com"),
+          phoneNumber = None,
+        )
+        val userDetailsRow2 = arbitrarySample[UserDetailsRow].copy(
+          email = Email.assume("user2@example.com"),
+          phoneNumber = None,
+        )
+        val userDetailsRowOther = arbitrarySample[UserDetailsRow].copy(
+          email = Email.assume("other@example.com"),
+          phoneNumber = None,
+        )
+        val userIDUnknown = arbitrarySample[UserID]
+
+        List(userDetailsRow1.userID, userDetailsRow2.userID, userDetailsRowOther.userID, userIDUnknown).distinct should
+          have size 4
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow1)).zioValue
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow2)).zioValue
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther)).zioValue
+
+        val userDetailsRows = userDetailsRepository
+          .getUserDetailsByUserIDs(
+            NonEmptyChunk(userDetailsRow1.userID, userIDUnknown, userDetailsRow2.userID, userDetailsRow1.userID)
+          )
+          .zioValue
+
+        userDetailsRows should contain theSameElementsAs List(userDetailsRow1, userDetailsRow2)
+      }
+
+      "return the requested people's details in user ID order" in new TestContext {
+        val userDetailsRow1 = arbitrarySample[UserDetailsRow].copy(
+          email = Email.assume("user1@example.com"),
+          phoneNumber = None,
+        )
+        val userDetailsRow2 = arbitrarySample[UserDetailsRow].copy(
+          email = Email.assume("user2@example.com"),
+          phoneNumber = None,
+        )
+        val userDetailsRow3 = arbitrarySample[UserDetailsRow].copy(
+          email = Email.assume("user3@example.com"),
+          phoneNumber = None,
+        )
+        val userDetailsRowsExpected =
+          List(userDetailsRow1, userDetailsRow2, userDetailsRow3).sortBy(_.userID.value.toString)
+
+        userDetailsRowsExpected.map(_.userID).distinct should have size 3
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowsExpected(2))).zioValue
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowsExpected(0))).zioValue
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowsExpected(1))).zioValue
+
+        val userDetailsRows = userDetailsRepository
+          .getUserDetailsByUserIDs(
+            NonEmptyChunk(
+              userDetailsRowsExpected(1).userID,
+              userDetailsRowsExpected(2).userID,
+              userDetailsRowsExpected(0).userID,
+            )
+          )
+          .zioValue
+
+        userDetailsRows shouldBe userDetailsRowsExpected
+      }
+    }
   }
 
   trait TestContext {

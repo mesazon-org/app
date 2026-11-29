@@ -55,9 +55,9 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         val organizationID                  = arbitrarySample[OrganizationID]
         val catalogueItemID                 = arbitrarySample[CatalogueItemID]
         val catalogueItemVariantID          = arbitrarySample[CatalogueItemVariantID]
-        val insertCatalogueItemVariantInput = arbitrarySample[InsertCatalogueItemVariantInput]
-        val insertCatalogueItemInput        = arbitrarySample[InsertCatalogueItemInput]
-          .copy(variants = NonEmptyChunk.single(insertCatalogueItemVariantInput))
+        val catalogueItemVariantInsertInput = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemInsertInput        = arbitrarySample[CatalogueItemInsertInput]
+          .copy(variants = NonEmptyChunk.single(catalogueItemVariantInsertInput))
 
         inSequence(
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
@@ -68,8 +68,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         val catalogueItemRowExpected = CatalogueItemRow(
           organizationID,
           catalogueItemID,
-          insertCatalogueItemInput.name,
-          insertCatalogueItemInput.description,
+          catalogueItemInsertInput.name,
+          catalogueItemInsertInput.description,
           None,
           CatalogueItemStatus.Active,
           isArchived = false,
@@ -80,19 +80,19 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           organizationID,
           catalogueItemVariantID,
           catalogueItemID,
-          insertCatalogueItemVariantInput.sku,
-          insertCatalogueItemVariantInput.label,
-          insertCatalogueItemVariantInput.description,
-          insertCatalogueItemVariantInput.attributes,
-          insertCatalogueItemVariantInput.price,
-          insertCatalogueItemVariantInput.sellingUnit,
-          insertCatalogueItemVariantInput.status,
+          catalogueItemVariantInsertInput.sku,
+          catalogueItemVariantInsertInput.label,
+          catalogueItemVariantInsertInput.description,
+          catalogueItemVariantInsertInput.attributes,
+          catalogueItemVariantInsertInput.price,
+          catalogueItemVariantInsertInput.sellingUnit,
+          catalogueItemVariantInsertInput.status,
           isArchived = false,
           createdAt = CreatedAt(instantNow),
           updatedAt = UpdatedAt(instantNow),
         )
 
-        catalogueRepository.insertCatalogueItem(organizationID, insertCatalogueItemInput).zioValue shouldBe
+        catalogueRepository.insertCatalogueItem(organizationID, catalogueItemInsertInput).zioValue shouldBe
           catalogueItemID
 
         postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting).zioValue shouldBe
@@ -108,15 +108,15 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         val catalogueItemVariantID1          = arbitrarySample[CatalogueItemVariantID]
         val catalogueItemVariantID2          = arbitrarySample[CatalogueItemVariantID]
         val catalogueItemVariantID3          = arbitrarySample[CatalogueItemVariantID]
-        val insertCatalogueItemVariantInput1 = arbitrarySample[InsertCatalogueItemVariantInput]
-        val insertCatalogueItemVariantInput2 = arbitrarySample[InsertCatalogueItemVariantInput]
-        val insertCatalogueItemVariantInput3 = arbitrarySample[InsertCatalogueItemVariantInput]
-        val insertCatalogueItemInput         = arbitrarySample[InsertCatalogueItemInput]
+        val catalogueItemVariantInsertInput1 = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemVariantInsertInput2 = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemVariantInsertInput3 = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemInsertInput         = arbitrarySample[CatalogueItemInsertInput]
           .copy(variants =
             NonEmptyChunk(
-              insertCatalogueItemVariantInput1,
-              insertCatalogueItemVariantInput2,
-              insertCatalogueItemVariantInput3,
+              catalogueItemVariantInsertInput1,
+              catalogueItemVariantInsertInput2,
+              catalogueItemVariantInsertInput3,
             )
           )
 
@@ -132,39 +132,39 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           organizationID,
           catalogueItemVariantID1,
           catalogueItemID,
-          insertCatalogueItemVariantInput1.sku,
-          insertCatalogueItemVariantInput1.label,
-          insertCatalogueItemVariantInput1.description,
-          insertCatalogueItemVariantInput1.attributes,
-          insertCatalogueItemVariantInput1.price,
-          insertCatalogueItemVariantInput1.sellingUnit,
-          insertCatalogueItemVariantInput1.status,
+          catalogueItemVariantInsertInput1.sku,
+          catalogueItemVariantInsertInput1.label,
+          catalogueItemVariantInsertInput1.description,
+          catalogueItemVariantInsertInput1.attributes,
+          catalogueItemVariantInsertInput1.price,
+          catalogueItemVariantInsertInput1.sellingUnit,
+          catalogueItemVariantInsertInput1.status,
           isArchived = false,
           createdAt = CreatedAt(instantNow),
           updatedAt = UpdatedAt(instantNow),
         )
         val catalogueItemVariantRowExpected2 = catalogueItemVariantRowExpected1.copy(
           catalogueItemVariantID = catalogueItemVariantID2,
-          sku = insertCatalogueItemVariantInput2.sku,
-          label = insertCatalogueItemVariantInput2.label,
-          description = insertCatalogueItemVariantInput2.description,
-          attributes = insertCatalogueItemVariantInput2.attributes,
-          price = insertCatalogueItemVariantInput2.price,
-          sellingUnit = insertCatalogueItemVariantInput2.sellingUnit,
-          status = insertCatalogueItemVariantInput2.status,
+          sku = catalogueItemVariantInsertInput2.sku,
+          label = catalogueItemVariantInsertInput2.label,
+          description = catalogueItemVariantInsertInput2.description,
+          attributes = catalogueItemVariantInsertInput2.attributes,
+          price = catalogueItemVariantInsertInput2.price,
+          sellingUnit = catalogueItemVariantInsertInput2.sellingUnit,
+          status = catalogueItemVariantInsertInput2.status,
         )
         val catalogueItemVariantRowExpected3 = catalogueItemVariantRowExpected1.copy(
           catalogueItemVariantID = catalogueItemVariantID3,
-          sku = insertCatalogueItemVariantInput3.sku,
-          label = insertCatalogueItemVariantInput3.label,
-          description = insertCatalogueItemVariantInput3.description,
-          attributes = insertCatalogueItemVariantInput3.attributes,
-          price = insertCatalogueItemVariantInput3.price,
-          sellingUnit = insertCatalogueItemVariantInput3.sellingUnit,
-          status = insertCatalogueItemVariantInput3.status,
+          sku = catalogueItemVariantInsertInput3.sku,
+          label = catalogueItemVariantInsertInput3.label,
+          description = catalogueItemVariantInsertInput3.description,
+          attributes = catalogueItemVariantInsertInput3.attributes,
+          price = catalogueItemVariantInsertInput3.price,
+          sellingUnit = catalogueItemVariantInsertInput3.sellingUnit,
+          status = catalogueItemVariantInsertInput3.status,
         )
 
-        catalogueRepository.insertCatalogueItem(organizationID, insertCatalogueItemInput).zioValue shouldBe
+        catalogueRepository.insertCatalogueItem(organizationID, catalogueItemInsertInput).zioValue shouldBe
           catalogueItemID
 
         postgresClient
@@ -188,9 +188,9 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
 
         postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRowArchived)).zioValue
 
-        val insertCatalogueItemVariantInput = arbitrarySample[InsertCatalogueItemVariantInput]
-        val insertCatalogueItemInput        = arbitrarySample[InsertCatalogueItemInput]
-          .copy(name = sharedName, variants = NonEmptyChunk.single(insertCatalogueItemVariantInput))
+        val catalogueItemVariantInsertInput = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemInsertInput        = arbitrarySample[CatalogueItemInsertInput]
+          .copy(name = sharedName, variants = NonEmptyChunk.single(catalogueItemVariantInsertInput))
 
         inSequence(
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
@@ -198,7 +198,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID.value).once(),
         )
 
-        catalogueRepository.insertCatalogueItem(organizationID, insertCatalogueItemInput).zioValue shouldBe
+        catalogueRepository.insertCatalogueItem(organizationID, catalogueItemInsertInput).zioValue shouldBe
           catalogueItemIDNonArchived
 
         postgresClient
@@ -235,10 +235,10 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           .executeQuery(catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRowArchived)))
           .zioValue
 
-        val insertCatalogueItemVariantInput = arbitrarySample[InsertCatalogueItemVariantInput]
+        val catalogueItemVariantInsertInput = arbitrarySample[CatalogueItemVariantInsertInput]
           .copy(sku = Some(catalogueItemVariantSkuInsert))
-        val insertCatalogueItemInput = arbitrarySample[InsertCatalogueItemInput]
-          .copy(variants = NonEmptyChunk.single(insertCatalogueItemVariantInput))
+        val catalogueItemInsertInput = arbitrarySample[CatalogueItemInsertInput]
+          .copy(variants = NonEmptyChunk.single(catalogueItemVariantInsertInput))
 
         inSequence(
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
@@ -246,14 +246,14 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantIDNonArchived.value).once(),
         )
 
-        catalogueRepository.insertCatalogueItem(organizationID, insertCatalogueItemInput).zioValue shouldBe
+        catalogueRepository.insertCatalogueItem(organizationID, catalogueItemInsertInput).zioValue shouldBe
           catalogueItemIDNonArchived
 
         val catalogueItemRowExpected = CatalogueItemRow(
           organizationID,
           catalogueItemIDNonArchived,
-          insertCatalogueItemInput.name,
-          insertCatalogueItemInput.description,
+          catalogueItemInsertInput.name,
+          catalogueItemInsertInput.description,
           None,
           CatalogueItemStatus.Active,
           isArchived = false,
@@ -264,13 +264,13 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           organizationID,
           catalogueItemVariantIDNonArchived,
           catalogueItemIDNonArchived,
-          insertCatalogueItemVariantInput.sku,
-          insertCatalogueItemVariantInput.label,
-          insertCatalogueItemVariantInput.description,
-          insertCatalogueItemVariantInput.attributes,
-          insertCatalogueItemVariantInput.price,
-          insertCatalogueItemVariantInput.sellingUnit,
-          insertCatalogueItemVariantInput.status,
+          catalogueItemVariantInsertInput.sku,
+          catalogueItemVariantInsertInput.label,
+          catalogueItemVariantInsertInput.description,
+          catalogueItemVariantInsertInput.attributes,
+          catalogueItemVariantInsertInput.price,
+          catalogueItemVariantInsertInput.sellingUnit,
+          catalogueItemVariantInsertInput.status,
           isArchived = false,
           createdAt = CreatedAt(instantNow),
           updatedAt = UpdatedAt(instantNow),
@@ -293,14 +293,14 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
 
         catalogueItemID1 shouldNot equal(catalogueItemID2)
 
-        val insertCatalogueItemVariantInput1 = arbitrarySample[InsertCatalogueItemVariantInput]
+        val catalogueItemVariantInsertInput1 = arbitrarySample[CatalogueItemVariantInsertInput]
           .copy(sku = Some(catalogueItemVariantSkuExisting))
-        val insertCatalogueItemVariantInput2 = arbitrarySample[InsertCatalogueItemVariantInput]
+        val catalogueItemVariantInsertInput2 = arbitrarySample[CatalogueItemVariantInsertInput]
           .copy(sku = Some(catalogueItemVariantSkuInsert))
-        val insertCatalogueItemInput1 = arbitrarySample[InsertCatalogueItemInput]
-          .copy(variants = NonEmptyChunk.single(insertCatalogueItemVariantInput1))
-        val insertCatalogueItemInput2 = arbitrarySample[InsertCatalogueItemInput]
-          .copy(variants = NonEmptyChunk.single(insertCatalogueItemVariantInput2))
+        val catalogueItemInsertInput1 = arbitrarySample[CatalogueItemInsertInput]
+          .copy(variants = NonEmptyChunk.single(catalogueItemVariantInsertInput1))
+        val catalogueItemInsertInput2 = arbitrarySample[CatalogueItemInsertInput]
+          .copy(variants = NonEmptyChunk.single(catalogueItemVariantInsertInput2))
 
         inSequence(
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
@@ -311,10 +311,10 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID2.value).once(),
         )
 
-        catalogueRepository.insertCatalogueItem(organizationID, insertCatalogueItemInput1).zioValue
+        catalogueRepository.insertCatalogueItem(organizationID, catalogueItemInsertInput1).zioValue
 
         val serviceError =
-          catalogueRepository.insertCatalogueItem(organizationID, insertCatalogueItemInput2).zioError
+          catalogueRepository.insertCatalogueItem(organizationID, catalogueItemInsertInput2).zioError
 
         serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
         serviceError.message shouldBe
@@ -324,8 +324,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         val catalogueItemRowExpected = CatalogueItemRow(
           organizationID,
           catalogueItemID1,
-          insertCatalogueItemInput1.name,
-          insertCatalogueItemInput1.description,
+          catalogueItemInsertInput1.name,
+          catalogueItemInsertInput1.description,
           None,
           CatalogueItemStatus.Active,
           isArchived = false,
@@ -336,13 +336,13 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           organizationID,
           catalogueItemVariantID1,
           catalogueItemID1,
-          insertCatalogueItemVariantInput1.sku,
-          insertCatalogueItemVariantInput1.label,
-          insertCatalogueItemVariantInput1.description,
-          insertCatalogueItemVariantInput1.attributes,
-          insertCatalogueItemVariantInput1.price,
-          insertCatalogueItemVariantInput1.sellingUnit,
-          insertCatalogueItemVariantInput1.status,
+          catalogueItemVariantInsertInput1.sku,
+          catalogueItemVariantInsertInput1.label,
+          catalogueItemVariantInsertInput1.description,
+          catalogueItemVariantInsertInput1.attributes,
+          catalogueItemVariantInsertInput1.price,
+          catalogueItemVariantInsertInput1.sellingUnit,
+          catalogueItemVariantInsertInput1.status,
           isArchived = false,
           createdAt = CreatedAt(instantNow),
           updatedAt = UpdatedAt(instantNow),
@@ -361,15 +361,15 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         val catalogueItemVariantID1          = arbitrarySample[CatalogueItemVariantID]
         val catalogueItemVariantID2          = arbitrarySample[CatalogueItemVariantID]
         val sharedName                       = arbitrarySample[CatalogueItemName]
-        val insertCatalogueItemVariantInput1 = arbitrarySample[InsertCatalogueItemVariantInput]
-        val insertCatalogueItemVariantInput2 = arbitrarySample[InsertCatalogueItemVariantInput]
+        val catalogueItemVariantInsertInput1 = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemVariantInsertInput2 = arbitrarySample[CatalogueItemVariantInsertInput]
 
         catalogueItemID1 shouldNot equal(catalogueItemID2)
 
-        val insertCatalogueItemInput1 = arbitrarySample[InsertCatalogueItemInput]
-          .copy(name = sharedName, variants = NonEmptyChunk.single(insertCatalogueItemVariantInput1))
-        val insertCatalogueItemInput2 = arbitrarySample[InsertCatalogueItemInput]
-          .copy(name = sharedName, variants = NonEmptyChunk.single(insertCatalogueItemVariantInput2))
+        val catalogueItemInsertInput1 = arbitrarySample[CatalogueItemInsertInput]
+          .copy(name = sharedName, variants = NonEmptyChunk.single(catalogueItemVariantInsertInput1))
+        val catalogueItemInsertInput2 = arbitrarySample[CatalogueItemInsertInput]
+          .copy(name = sharedName, variants = NonEmptyChunk.single(catalogueItemVariantInsertInput2))
 
         inSequence(
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
@@ -380,10 +380,10 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID2.value).once(),
         )
 
-        catalogueRepository.insertCatalogueItem(organizationID, insertCatalogueItemInput1).zioValue
+        catalogueRepository.insertCatalogueItem(organizationID, catalogueItemInsertInput1).zioValue
 
         val serviceError =
-          catalogueRepository.insertCatalogueItem(organizationID, insertCatalogueItemInput2).zioError
+          catalogueRepository.insertCatalogueItem(organizationID, catalogueItemInsertInput2).zioError
         serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
         serviceError.message shouldBe
           "A catalogue item with the given name already exists in this organization"
@@ -409,18 +409,18 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         val catalogueItemVariantID1a          = arbitrarySample[CatalogueItemVariantID]
         val catalogueItemVariantID1b          = arbitrarySample[CatalogueItemVariantID]
         val catalogueItemVariantID2           = arbitrarySample[CatalogueItemVariantID]
-        val insertCatalogueItemVariantInput1a = arbitrarySample[InsertCatalogueItemVariantInput]
-        val insertCatalogueItemVariantInput1b = arbitrarySample[InsertCatalogueItemVariantInput]
-        val insertCatalogueItemVariantInput2  = arbitrarySample[InsertCatalogueItemVariantInput]
-        val insertCatalogueItemInput1         = arbitrarySample[InsertCatalogueItemInput]
-          .copy(variants = NonEmptyChunk(insertCatalogueItemVariantInput1a, insertCatalogueItemVariantInput1b))
-        val insertCatalogueItemInput2 = arbitrarySample[InsertCatalogueItemInput]
-          .copy(variants = NonEmptyChunk.single(insertCatalogueItemVariantInput2))
-        val insertCatalogueItemInputs =
-          NonEmptyChunk(insertCatalogueItemInput1, insertCatalogueItemInput2)
+        val catalogueItemVariantInsertInput1a = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemVariantInsertInput1b = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemVariantInsertInput2  = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemInsertInput1         = arbitrarySample[CatalogueItemInsertInput]
+          .copy(variants = NonEmptyChunk(catalogueItemVariantInsertInput1a, catalogueItemVariantInsertInput1b))
+        val catalogueItemInsertInput2 = arbitrarySample[CatalogueItemInsertInput]
+          .copy(variants = NonEmptyChunk.single(catalogueItemVariantInsertInput2))
+        val catalogueItemInsertInputs =
+          NonEmptyChunk(catalogueItemInsertInput1, catalogueItemInsertInput2)
 
         catalogueItemID1 shouldNot equal(catalogueItemID2)
-        insertCatalogueItemInput1.name shouldNot equal(insertCatalogueItemInput2.name)
+        catalogueItemInsertInput1.name shouldNot equal(catalogueItemInsertInput2.name)
 
         inSequence(
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
@@ -434,8 +434,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         val catalogueItemRowExpected1 = CatalogueItemRow(
           organizationID,
           catalogueItemID1,
-          insertCatalogueItemInput1.name,
-          insertCatalogueItemInput1.description,
+          catalogueItemInsertInput1.name,
+          catalogueItemInsertInput1.description,
           None,
           CatalogueItemStatus.Active,
           isArchived = false,
@@ -444,47 +444,47 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         )
         val catalogueItemRowExpected2 = catalogueItemRowExpected1.copy(
           catalogueItemID = catalogueItemID2,
-          name = insertCatalogueItemInput2.name,
-          description = insertCatalogueItemInput2.description,
+          name = catalogueItemInsertInput2.name,
+          description = catalogueItemInsertInput2.description,
         )
         val catalogueItemVariantRowExpected1a = CatalogueItemVariantRow(
           organizationID,
           catalogueItemVariantID1a,
           catalogueItemID1,
-          insertCatalogueItemVariantInput1a.sku,
-          insertCatalogueItemVariantInput1a.label,
-          insertCatalogueItemVariantInput1a.description,
-          insertCatalogueItemVariantInput1a.attributes,
-          insertCatalogueItemVariantInput1a.price,
-          insertCatalogueItemVariantInput1a.sellingUnit,
-          insertCatalogueItemVariantInput1a.status,
+          catalogueItemVariantInsertInput1a.sku,
+          catalogueItemVariantInsertInput1a.label,
+          catalogueItemVariantInsertInput1a.description,
+          catalogueItemVariantInsertInput1a.attributes,
+          catalogueItemVariantInsertInput1a.price,
+          catalogueItemVariantInsertInput1a.sellingUnit,
+          catalogueItemVariantInsertInput1a.status,
           isArchived = false,
           createdAt = CreatedAt(instantNow),
           updatedAt = UpdatedAt(instantNow),
         )
         val catalogueItemVariantRowExpected1b = catalogueItemVariantRowExpected1a.copy(
           catalogueItemVariantID = catalogueItemVariantID1b,
-          sku = insertCatalogueItemVariantInput1b.sku,
-          label = insertCatalogueItemVariantInput1b.label,
-          description = insertCatalogueItemVariantInput1b.description,
-          attributes = insertCatalogueItemVariantInput1b.attributes,
-          price = insertCatalogueItemVariantInput1b.price,
-          sellingUnit = insertCatalogueItemVariantInput1b.sellingUnit,
-          status = insertCatalogueItemVariantInput1b.status,
+          sku = catalogueItemVariantInsertInput1b.sku,
+          label = catalogueItemVariantInsertInput1b.label,
+          description = catalogueItemVariantInsertInput1b.description,
+          attributes = catalogueItemVariantInsertInput1b.attributes,
+          price = catalogueItemVariantInsertInput1b.price,
+          sellingUnit = catalogueItemVariantInsertInput1b.sellingUnit,
+          status = catalogueItemVariantInsertInput1b.status,
         )
         val catalogueItemVariantRowExpected2 = catalogueItemVariantRowExpected1a.copy(
           catalogueItemVariantID = catalogueItemVariantID2,
           catalogueItemID = catalogueItemID2,
-          sku = insertCatalogueItemVariantInput2.sku,
-          label = insertCatalogueItemVariantInput2.label,
-          description = insertCatalogueItemVariantInput2.description,
-          attributes = insertCatalogueItemVariantInput2.attributes,
-          price = insertCatalogueItemVariantInput2.price,
-          sellingUnit = insertCatalogueItemVariantInput2.sellingUnit,
-          status = insertCatalogueItemVariantInput2.status,
+          sku = catalogueItemVariantInsertInput2.sku,
+          label = catalogueItemVariantInsertInput2.label,
+          description = catalogueItemVariantInsertInput2.description,
+          attributes = catalogueItemVariantInsertInput2.attributes,
+          price = catalogueItemVariantInsertInput2.price,
+          sellingUnit = catalogueItemVariantInsertInput2.sellingUnit,
+          status = catalogueItemVariantInsertInput2.status,
         )
 
-        catalogueRepository.insertCatalogueItems(organizationID, insertCatalogueItemInputs).zioValue shouldBe
+        catalogueRepository.insertCatalogueItems(organizationID, catalogueItemInsertInputs).zioValue shouldBe
           NonEmptyChunk(catalogueItemID1, catalogueItemID2)
 
         postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting).zioValue shouldBe
@@ -504,13 +504,13 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         val catalogueItemVariantID1          = arbitrarySample[CatalogueItemVariantID]
         val catalogueItemVariantID2          = arbitrarySample[CatalogueItemVariantID]
         val sharedName                       = arbitrarySample[CatalogueItemName]
-        val insertCatalogueItemVariantInput1 = arbitrarySample[InsertCatalogueItemVariantInput]
-        val insertCatalogueItemVariantInput2 = arbitrarySample[InsertCatalogueItemVariantInput]
-        val insertCatalogueItemInput1        = arbitrarySample[InsertCatalogueItemInput]
-          .copy(name = sharedName, variants = NonEmptyChunk.single(insertCatalogueItemVariantInput1))
-        val insertCatalogueItemInput2 = arbitrarySample[InsertCatalogueItemInput]
-          .copy(name = sharedName, variants = NonEmptyChunk.single(insertCatalogueItemVariantInput2))
-        val insertCatalogueItemInputs = NonEmptyChunk(insertCatalogueItemInput1, insertCatalogueItemInput2)
+        val catalogueItemVariantInsertInput1 = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemVariantInsertInput2 = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemInsertInput1        = arbitrarySample[CatalogueItemInsertInput]
+          .copy(name = sharedName, variants = NonEmptyChunk.single(catalogueItemVariantInsertInput1))
+        val catalogueItemInsertInput2 = arbitrarySample[CatalogueItemInsertInput]
+          .copy(name = sharedName, variants = NonEmptyChunk.single(catalogueItemVariantInsertInput2))
+        val catalogueItemInsertInputs = NonEmptyChunk(catalogueItemInsertInput1, catalogueItemInsertInput2)
 
         catalogueItemID1 shouldNot equal(catalogueItemID2)
 
@@ -523,7 +523,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         )
 
         val serviceError =
-          catalogueRepository.insertCatalogueItems(organizationID, insertCatalogueItemInputs).zioError
+          catalogueRepository.insertCatalogueItems(organizationID, catalogueItemInsertInputs).zioError
         serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
         serviceError.message shouldBe
           "A catalogue item with the given name already exists in this organization"
@@ -541,15 +541,15 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         val catalogueItemVariantID2          = arbitrarySample[CatalogueItemVariantID]
         val catalogueItemVariantSku1         = CatalogueItemVariantSku("batch-sku")
         val catalogueItemVariantSku2         = CatalogueItemVariantSku("BATCH-SKU")
-        val insertCatalogueItemVariantInput1 = arbitrarySample[InsertCatalogueItemVariantInput]
+        val catalogueItemVariantInsertInput1 = arbitrarySample[CatalogueItemVariantInsertInput]
           .copy(sku = Some(catalogueItemVariantSku1))
-        val insertCatalogueItemVariantInput2 = arbitrarySample[InsertCatalogueItemVariantInput]
+        val catalogueItemVariantInsertInput2 = arbitrarySample[CatalogueItemVariantInsertInput]
           .copy(sku = Some(catalogueItemVariantSku2))
-        val insertCatalogueItemInput1 = arbitrarySample[InsertCatalogueItemInput]
-          .copy(variants = NonEmptyChunk.single(insertCatalogueItemVariantInput1))
-        val insertCatalogueItemInput2 = arbitrarySample[InsertCatalogueItemInput]
-          .copy(variants = NonEmptyChunk.single(insertCatalogueItemVariantInput2))
-        val insertCatalogueItemInputs = NonEmptyChunk(insertCatalogueItemInput1, insertCatalogueItemInput2)
+        val catalogueItemInsertInput1 = arbitrarySample[CatalogueItemInsertInput]
+          .copy(variants = NonEmptyChunk.single(catalogueItemVariantInsertInput1))
+        val catalogueItemInsertInput2 = arbitrarySample[CatalogueItemInsertInput]
+          .copy(variants = NonEmptyChunk.single(catalogueItemVariantInsertInput2))
+        val catalogueItemInsertInputs = NonEmptyChunk(catalogueItemInsertInput1, catalogueItemInsertInput2)
 
         catalogueItemID1 shouldNot equal(catalogueItemID2)
 
@@ -562,7 +562,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         )
 
         val serviceError =
-          catalogueRepository.insertCatalogueItems(organizationID, insertCatalogueItemInputs).zioError
+          catalogueRepository.insertCatalogueItems(organizationID, catalogueItemInsertInputs).zioError
         serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
         serviceError.message shouldBe
           "A catalogue item variant with the given SKU already exists in this organization"
@@ -580,19 +580,19 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         val catalogueItemID2                        = arbitrarySample[CatalogueItemID]
         val catalogueItemVariantID1                 = arbitrarySample[CatalogueItemVariantID]
         val catalogueItemVariantID2                 = arbitrarySample[CatalogueItemVariantID]
-        val insertCatalogueItemVariantInputExisting = arbitrarySample[InsertCatalogueItemVariantInput]
-        val insertCatalogueItemInputExisting        = arbitrarySample[InsertCatalogueItemInput]
-          .copy(variants = NonEmptyChunk.single(insertCatalogueItemVariantInputExisting))
-        val insertCatalogueItemVariantInput1 = arbitrarySample[InsertCatalogueItemVariantInput]
-        val insertCatalogueItemVariantInput2 = arbitrarySample[InsertCatalogueItemVariantInput]
-        val insertCatalogueItemInput1        = arbitrarySample[InsertCatalogueItemInput]
+        val catalogueItemVariantInsertInputExisting = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemInsertInputExisting        = arbitrarySample[CatalogueItemInsertInput]
+          .copy(variants = NonEmptyChunk.single(catalogueItemVariantInsertInputExisting))
+        val catalogueItemVariantInsertInput1 = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemVariantInsertInput2 = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemInsertInput1        = arbitrarySample[CatalogueItemInsertInput]
           .copy(
-            name = insertCatalogueItemInputExisting.name,
-            variants = NonEmptyChunk.single(insertCatalogueItemVariantInput1),
+            name = catalogueItemInsertInputExisting.name,
+            variants = NonEmptyChunk.single(catalogueItemVariantInsertInput1),
           )
-        val insertCatalogueItemInput2 = arbitrarySample[InsertCatalogueItemInput]
-          .copy(variants = NonEmptyChunk.single(insertCatalogueItemVariantInput2))
-        val insertCatalogueItemInputs = NonEmptyChunk(insertCatalogueItemInput1, insertCatalogueItemInput2)
+        val catalogueItemInsertInput2 = arbitrarySample[CatalogueItemInsertInput]
+          .copy(variants = NonEmptyChunk.single(catalogueItemVariantInsertInput2))
+        val catalogueItemInsertInputs = NonEmptyChunk(catalogueItemInsertInput1, catalogueItemInsertInput2)
 
         catalogueItemID1 shouldNot equal(catalogueItemID2)
 
@@ -607,11 +607,11 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID2.value).once(),
         )
 
-        catalogueRepository.insertCatalogueItem(organizationID, insertCatalogueItemInputExisting).zioValue shouldBe
+        catalogueRepository.insertCatalogueItem(organizationID, catalogueItemInsertInputExisting).zioValue shouldBe
           catalogueItemIDExisting
 
         val serviceError =
-          catalogueRepository.insertCatalogueItems(organizationID, insertCatalogueItemInputs).zioError
+          catalogueRepository.insertCatalogueItems(organizationID, catalogueItemInsertInputs).zioError
         serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
         serviceError.message shouldBe
           "A catalogue item with the given name already exists in this organization"
@@ -620,8 +620,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         val catalogueItemRowExistingExpected = CatalogueItemRow(
           organizationID,
           catalogueItemIDExisting,
-          insertCatalogueItemInputExisting.name,
-          insertCatalogueItemInputExisting.description,
+          catalogueItemInsertInputExisting.name,
+          catalogueItemInsertInputExisting.description,
           None,
           CatalogueItemStatus.Active,
           isArchived = false,
@@ -632,13 +632,13 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           organizationID,
           catalogueItemVariantIDExisting,
           catalogueItemIDExisting,
-          insertCatalogueItemVariantInputExisting.sku,
-          insertCatalogueItemVariantInputExisting.label,
-          insertCatalogueItemVariantInputExisting.description,
-          insertCatalogueItemVariantInputExisting.attributes,
-          insertCatalogueItemVariantInputExisting.price,
-          insertCatalogueItemVariantInputExisting.sellingUnit,
-          insertCatalogueItemVariantInputExisting.status,
+          catalogueItemVariantInsertInputExisting.sku,
+          catalogueItemVariantInsertInputExisting.label,
+          catalogueItemVariantInsertInputExisting.description,
+          catalogueItemVariantInsertInputExisting.attributes,
+          catalogueItemVariantInsertInputExisting.price,
+          catalogueItemVariantInsertInputExisting.sellingUnit,
+          catalogueItemVariantInsertInputExisting.status,
           isArchived = false,
           createdAt = CreatedAt(instantNow),
           updatedAt = UpdatedAt(instantNow),
@@ -682,8 +682,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
             nameOptUpdate = Some(nameUpdate),
             descriptionOptUpdate = Some(Some(descriptionUpdate)),
             imageAssetOptUpdate = Some(imageAssetUpdate),
-            updateCatalogueItemVariantInputs = Nil,
-            insertCatalogueItemVariantInputs = Nil,
+            catalogueItemVariantUpdateInputs = Nil,
+            catalogueItemVariantInsertInputs = Nil,
           )
           .zioValue shouldBe (())
 
@@ -728,8 +728,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
             organizationID,
             catalogueItemRow.catalogueItemID,
             statusOptUpdate = Some(CatalogueItemStatus.Inactive),
-            updateCatalogueItemVariantInputs = Nil,
-            insertCatalogueItemVariantInputs = Nil,
+            catalogueItemVariantUpdateInputs = Nil,
+            catalogueItemVariantInsertInputs = Nil,
           )
           .zioValue shouldBe (())
 
@@ -752,8 +752,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
             organizationID,
             catalogueItemRow.catalogueItemID,
             statusOptUpdate = Some(CatalogueItemStatus.Active),
-            updateCatalogueItemVariantInputs = Nil,
-            insertCatalogueItemVariantInputs = Nil,
+            catalogueItemVariantUpdateInputs = Nil,
+            catalogueItemVariantInsertInputs = Nil,
           )
           .zioValue shouldBe (())
 
@@ -788,7 +788,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           .zioValue
 
         val skuUpdate                       = arbitrarySample[CatalogueItemVariantSku]
-        val updateCatalogueItemVariantInput = UpdateCatalogueItemVariantInput(
+        val catalogueItemVariantUpdateInput = CatalogueItemVariantUpdateInput(
           catalogueItemVariantID = catalogueItemVariantRow.catalogueItemVariantID,
           sku = Some(Some(skuUpdate)),
           label = None,
@@ -805,8 +805,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           .updateCatalogueItem(
             organizationID,
             catalogueItemRow.catalogueItemID,
-            updateCatalogueItemVariantInputs = List(updateCatalogueItemVariantInput),
-            insertCatalogueItemVariantInputs = Nil,
+            catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInput),
+            catalogueItemVariantInsertInputs = Nil,
           )
           .zioValue shouldBe (())
 
@@ -870,7 +870,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           )
           .zioValue
 
-        val updateCatalogueItemVariantInput = UpdateCatalogueItemVariantInput(
+        val catalogueItemVariantUpdateInput = CatalogueItemVariantUpdateInput(
           catalogueItemVariantID = catalogueItemVariantRow.catalogueItemVariantID,
           sku = None,
           label = None,
@@ -887,8 +887,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           .updateCatalogueItem(
             organizationID,
             catalogueItemRow.catalogueItemID,
-            updateCatalogueItemVariantInputs = List(updateCatalogueItemVariantInput),
-            insertCatalogueItemVariantInputs = Nil,
+            catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInput),
+            catalogueItemVariantInsertInputs = Nil,
           )
           .zioValue shouldBe (())
 
@@ -947,7 +947,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         val labelUpdate       = arbitrarySample[CatalogueItemVariantLabel]
         val descriptionUpdate = arbitrarySample[CatalogueItemVariantDescription]
 
-        val updateCatalogueItemVariantInput1 = UpdateCatalogueItemVariantInput(
+        val catalogueItemVariantUpdateInput1 = CatalogueItemVariantUpdateInput(
           catalogueItemVariantID = catalogueItemVariantRow1.catalogueItemVariantID,
           sku = Some(Some(skuUpdate)),
           label = None,
@@ -957,7 +957,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           sellingUnit = None,
           status = None,
         )
-        val updateCatalogueItemVariantInput2 = UpdateCatalogueItemVariantInput(
+        val catalogueItemVariantUpdateInput2 = CatalogueItemVariantUpdateInput(
           catalogueItemVariantID = catalogueItemVariantRow2.catalogueItemVariantID,
           sku = None,
           label = Some(Some(labelUpdate)),
@@ -967,7 +967,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           sellingUnit = None,
           status = None,
         )
-        val updateCatalogueItemVariantInput3 = UpdateCatalogueItemVariantInput(
+        val catalogueItemVariantUpdateInput3 = CatalogueItemVariantUpdateInput(
           catalogueItemVariantID = catalogueItemVariantRow3.catalogueItemVariantID,
           sku = None,
           label = None,
@@ -984,12 +984,12 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           .updateCatalogueItem(
             organizationID,
             catalogueItemRow.catalogueItemID,
-            updateCatalogueItemVariantInputs = List(
-              updateCatalogueItemVariantInput1,
-              updateCatalogueItemVariantInput2,
-              updateCatalogueItemVariantInput3,
+            catalogueItemVariantUpdateInputs = List(
+              catalogueItemVariantUpdateInput1,
+              catalogueItemVariantUpdateInput2,
+              catalogueItemVariantUpdateInput3,
             ),
-            insertCatalogueItemVariantInputs = Nil,
+            catalogueItemVariantInsertInputs = Nil,
           )
           .zioValue shouldBe (())
 
@@ -1028,7 +1028,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           .zioValue
 
         val labelUpdate                     = arbitrarySample[CatalogueItemVariantLabel]
-        val updateCatalogueItemVariantInput = UpdateCatalogueItemVariantInput(
+        val catalogueItemVariantUpdateInput = CatalogueItemVariantUpdateInput(
           catalogueItemVariantID = catalogueItemVariantRow.catalogueItemVariantID,
           sku = None,
           label = Some(Some(labelUpdate)),
@@ -1039,7 +1039,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           status = None,
         )
         val newCatalogueItemVariantID       = arbitrarySample[CatalogueItemVariantID]
-        val insertCatalogueItemVariantInput = arbitrarySample[InsertCatalogueItemVariantInput]
+        val catalogueItemVariantInsertInput = arbitrarySample[CatalogueItemVariantInsertInput]
 
         inSequence(
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
@@ -1050,8 +1050,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           .updateCatalogueItem(
             organizationID,
             catalogueItemRow.catalogueItemID,
-            updateCatalogueItemVariantInputs = List(updateCatalogueItemVariantInput),
-            insertCatalogueItemVariantInputs = List(insertCatalogueItemVariantInput),
+            catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInput),
+            catalogueItemVariantInsertInputs = List(catalogueItemVariantInsertInput),
           )
           .zioValue shouldBe (())
 
@@ -1063,13 +1063,13 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           organizationID,
           newCatalogueItemVariantID,
           catalogueItemRow.catalogueItemID,
-          insertCatalogueItemVariantInput.sku,
-          insertCatalogueItemVariantInput.label,
-          insertCatalogueItemVariantInput.description,
-          insertCatalogueItemVariantInput.attributes,
-          insertCatalogueItemVariantInput.price,
-          insertCatalogueItemVariantInput.sellingUnit,
-          insertCatalogueItemVariantInput.status,
+          catalogueItemVariantInsertInput.sku,
+          catalogueItemVariantInsertInput.label,
+          catalogueItemVariantInsertInput.description,
+          catalogueItemVariantInsertInput.attributes,
+          catalogueItemVariantInsertInput.price,
+          catalogueItemVariantInsertInput.sellingUnit,
+          catalogueItemVariantInsertInput.status,
           isArchived = false,
           createdAt = CreatedAt(instantNow),
           updatedAt = UpdatedAt(instantNow),
@@ -1127,7 +1127,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           .foreachDiscard(catalogueItemRowsWithVariantRowsAndUpdates) { catalogueItemRowWithVariantRowAndUpdates =>
             val catalogueItemRow                     = catalogueItemRowWithVariantRowAndUpdates.catalogueItemRow
             val catalogueItemVariantRow              = catalogueItemRowWithVariantRowAndUpdates.catalogueItemVariantRow
-            val updateCatalogueItemVariantInputLabel = UpdateCatalogueItemVariantInput(
+            val catalogueItemVariantUpdateInputLabel = CatalogueItemVariantUpdateInput(
               catalogueItemVariantID = catalogueItemVariantRow.catalogueItemVariantID,
               sku = None,
               label = Some(Some(catalogueItemRowWithVariantRowAndUpdates.labelUpdate)),
@@ -1137,7 +1137,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
               sellingUnit = None,
               status = None,
             )
-            val updateCatalogueItemVariantInputPrice = updateCatalogueItemVariantInputLabel.copy(
+            val catalogueItemVariantUpdateInputPrice = catalogueItemVariantUpdateInputLabel.copy(
               label = None,
               price = Some(Some(catalogueItemRowWithVariantRowAndUpdates.priceUpdate)),
             )
@@ -1147,15 +1147,15 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
                 catalogueItemRow.organizationID,
                 catalogueItemRow.catalogueItemID,
                 nameOptUpdate = Some(catalogueItemRowWithVariantRowAndUpdates.nameUpdate),
-                updateCatalogueItemVariantInputs = List(updateCatalogueItemVariantInputLabel),
-                insertCatalogueItemVariantInputs = Nil,
+                catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInputLabel),
+                catalogueItemVariantInsertInputs = Nil,
               )
               .zipPar(
                 catalogueRepository.updateCatalogueItem(
                   catalogueItemRow.organizationID,
                   catalogueItemRow.catalogueItemID,
-                  updateCatalogueItemVariantInputs = List(updateCatalogueItemVariantInputPrice),
-                  insertCatalogueItemVariantInputs = Nil,
+                  catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInputPrice),
+                  catalogueItemVariantInsertInputs = Nil,
                 )
               )
           }
@@ -1194,8 +1194,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
             organizationID,
             catalogueItemID,
             nameOptUpdate = Some(arbitrarySample[CatalogueItemName]),
-            updateCatalogueItemVariantInputs = Nil,
-            insertCatalogueItemVariantInputs = Nil,
+            catalogueItemVariantUpdateInputs = Nil,
+            catalogueItemVariantInsertInputs = Nil,
           )
           .zioValue shouldBe (())
 
@@ -1219,8 +1219,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
             organizationID,
             catalogueItemRowArchived.catalogueItemID,
             nameOptUpdate = Some(arbitrarySample[CatalogueItemName]),
-            updateCatalogueItemVariantInputs = Nil,
-            insertCatalogueItemVariantInputs = Nil,
+            catalogueItemVariantUpdateInputs = Nil,
+            catalogueItemVariantInsertInputs = Nil,
           )
           .zioValue shouldBe (())
 
@@ -1248,8 +1248,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
             organizationID,
             catalogueItemRowForeign.catalogueItemID,
             nameOptUpdate = Some(arbitrarySample[CatalogueItemName]),
-            updateCatalogueItemVariantInputs = Nil,
-            insertCatalogueItemVariantInputs = Nil,
+            catalogueItemVariantUpdateInputs = Nil,
+            catalogueItemVariantInsertInputs = Nil,
           )
           .zioValue shouldBe (())
 
@@ -1267,7 +1267,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
         postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
 
         val missingCatalogueItemVariantID   = arbitrarySample[CatalogueItemVariantID]
-        val updateCatalogueItemVariantInput = arbitrarySample[UpdateCatalogueItemVariantInput]
+        val catalogueItemVariantUpdateInput = arbitrarySample[CatalogueItemVariantUpdateInput]
           .copy(catalogueItemVariantID = missingCatalogueItemVariantID)
         val nameUpdate = arbitrarySample[CatalogueItemName]
 
@@ -1278,8 +1278,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
             organizationID,
             catalogueItemRow.catalogueItemID,
             nameOptUpdate = Some(nameUpdate),
-            updateCatalogueItemVariantInputs = List(updateCatalogueItemVariantInput),
-            insertCatalogueItemVariantInputs = Nil,
+            catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInput),
+            catalogueItemVariantInsertInputs = Nil,
           )
           .zioError
 
@@ -1317,7 +1317,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           .executeQuery(catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRowB)))
           .zioValue
 
-        val updateCatalogueItemVariantInput = arbitrarySample[UpdateCatalogueItemVariantInput]
+        val catalogueItemVariantUpdateInput = arbitrarySample[CatalogueItemVariantUpdateInput]
           .copy(catalogueItemVariantID = catalogueItemVariantRowB.catalogueItemVariantID)
         val nameUpdate = arbitrarySample[CatalogueItemName]
 
@@ -1328,8 +1328,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
             organizationID,
             catalogueItemRowA.catalogueItemID,
             nameOptUpdate = Some(nameUpdate),
-            updateCatalogueItemVariantInputs = List(updateCatalogueItemVariantInput),
-            insertCatalogueItemVariantInputs = Nil,
+            catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInput),
+            catalogueItemVariantInsertInputs = Nil,
           )
           .zioError
 
@@ -1360,7 +1360,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           .executeQuery(catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRowArchived)))
           .zioValue
 
-        val updateCatalogueItemVariantInput = arbitrarySample[UpdateCatalogueItemVariantInput]
+        val catalogueItemVariantUpdateInput = arbitrarySample[CatalogueItemVariantUpdateInput]
           .copy(catalogueItemVariantID = catalogueItemVariantRowArchived.catalogueItemVariantID)
         val nameUpdate = arbitrarySample[CatalogueItemName]
 
@@ -1371,8 +1371,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
             organizationID,
             catalogueItemRow.catalogueItemID,
             nameOptUpdate = Some(nameUpdate),
-            updateCatalogueItemVariantInputs = List(updateCatalogueItemVariantInput),
-            insertCatalogueItemVariantInputs = Nil,
+            catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInput),
+            catalogueItemVariantInsertInputs = Nil,
           )
           .zioError
 
@@ -1421,7 +1421,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           )
           .zioValue
 
-        val updateCatalogueItemVariantInput = arbitrarySample[UpdateCatalogueItemVariantInput].copy(
+        val catalogueItemVariantUpdateInput = arbitrarySample[CatalogueItemVariantUpdateInput].copy(
           catalogueItemVariantID = catalogueItemVariantRowUpdate.catalogueItemVariantID,
           sku = Some(Some(catalogueItemVariantSkuCaseVariant)),
           label = None,
@@ -1442,8 +1442,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
             organizationID,
             catalogueItemRow.catalogueItemID,
             nameOptUpdate = Some(catalogueItemNameUpdate),
-            updateCatalogueItemVariantInputs = List(updateCatalogueItemVariantInput),
-            insertCatalogueItemVariantInputs = Nil,
+            catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInput),
+            catalogueItemVariantInsertInputs = Nil,
           )
           .zioError
 
@@ -1478,7 +1478,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           .zioValue
 
         val newCatalogueItemVariantID       = arbitrarySample[CatalogueItemVariantID]
-        val insertCatalogueItemVariantInput = arbitrarySample[InsertCatalogueItemVariantInput]
+        val catalogueItemVariantInsertInput = arbitrarySample[CatalogueItemVariantInsertInput]
           .copy(sku = Some(sharedSku))
         val nameUpdate = arbitrarySample[CatalogueItemName]
 
@@ -1492,8 +1492,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
             organizationID,
             catalogueItemRow.catalogueItemID,
             nameOptUpdate = Some(nameUpdate),
-            updateCatalogueItemVariantInputs = Nil,
-            insertCatalogueItemVariantInputs = List(insertCatalogueItemVariantInput),
+            catalogueItemVariantUpdateInputs = Nil,
+            catalogueItemVariantInsertInputs = List(catalogueItemVariantInsertInput),
           )
           .zioError
 
@@ -1548,8 +1548,8 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
             organizationID,
             catalogueItemRowA.catalogueItemID,
             nameOptUpdate = Some(catalogueItemRowB.name),
-            updateCatalogueItemVariantInputs = Nil,
-            insertCatalogueItemVariantInputs = Nil,
+            catalogueItemVariantUpdateInputs = Nil,
+            catalogueItemVariantInsertInputs = Nil,
           )
           .zioError
 
@@ -1780,7 +1780,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
             catalogueItemRow = catalogueItemRow,
             catalogueItemVariantRow = catalogueItemVariantRow,
             catalogueItemVariantIDNew = arbitrarySample[CatalogueItemVariantID],
-            insertCatalogueItemVariantInput = arbitrarySample[InsertCatalogueItemVariantInput],
+            catalogueItemVariantInsertInput = arbitrarySample[CatalogueItemVariantInsertInput],
           )
         }
 
@@ -1820,9 +1820,9 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
                   catalogueRepository.updateCatalogueItem(
                     catalogueItemRow.organizationID,
                     catalogueItemRow.catalogueItemID,
-                    updateCatalogueItemVariantInputs = Nil,
-                    insertCatalogueItemVariantInputs =
-                      List(catalogueItemRowWithVariantRowAndInsertInput.insertCatalogueItemVariantInput),
+                    catalogueItemVariantUpdateInputs = Nil,
+                    catalogueItemVariantInsertInputs =
+                      List(catalogueItemRowWithVariantRowAndInsertInput.catalogueItemVariantInsertInput),
                   )
                 )
           }
@@ -1863,7 +1863,7 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           val input = catalogueItemRowsWithVariantRowAndInsertInput
             .find(_.catalogueItemRow.catalogueItemID == catalogueItemVariantRowAdded.catalogueItemID)
             .value
-            .insertCatalogueItemVariantInput
+            .catalogueItemVariantInsertInput
           catalogueItemVariantRowAdded.status shouldBe input.status
         }
       }

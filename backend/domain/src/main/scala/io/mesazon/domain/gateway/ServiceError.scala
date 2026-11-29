@@ -93,6 +93,9 @@ object ServiceError {
 
   object ForbiddenError {
 
+    case class OrganizationArchived(organizationID: OrganizationID)
+        extends ForbiddenError(s"Organization [$organizationID] is archived", None)
+
     case class InvalidOrganizationRole(
         organizationID: OrganizationID,
         userID: UserID,

@@ -17,7 +17,7 @@ trait CustomerBookRepository {
 
   def insertCustomerIndividual(
       organizationID: OrganizationID,
-      insertCustomerIndividualInput: InsertCustomerIndividualInput,
+      customerIndividualInsertInput: CustomerIndividualInsertInput,
   ): IO[ServiceError, CustomerID]
 
   def updateCustomerIndividual(
@@ -32,7 +32,7 @@ trait CustomerBookRepository {
 
   def insertCustomerBusiness(
       organizationID: OrganizationID,
-      insertCustomerBusinessInput: InsertCustomerBusinessInput,
+      customerBusinessInsertInput: CustomerBusinessInsertInput,
   ): IO[ServiceError, CustomerID]
 
   def updateCustomerBusiness(
@@ -44,15 +44,15 @@ trait CustomerBookRepository {
       phoneNumbersOptUpdate: Option[List[CustomerPhoneNumberEntryInput]] = None,
       addressesOptUpdate: Option[List[CustomerAddressEntry]] = None,
       languageOptUpdate: Option[Language] = None,
-      updateCustomerBusinessContactInputs: List[UpdateCustomerBusinessContactInput] = Nil,
-      customerBusinessContactInputsInsert: List[CustomerBusinessContactInput] = Nil,
-      customerBusinessContactIDsArchive: List[CustomerBusinessContactID] = Nil,
+      customerBusinessContactUpdateInputs: List[CustomerBusinessContactUpdateInput] = Nil,
+      customerBusinessContactInsertInputs: List[CustomerBusinessContactInput] = Nil,
+      customerBusinessContactArchiveIDs: List[CustomerBusinessContactID] = Nil,
   ): IO[ServiceError, Option[CustomerBusinessDetailsRow]]
 
   def insertCustomers(
       organizationID: OrganizationID,
-      insertCustomerIndividualInputs: List[InsertCustomerIndividualInput],
-      insertCustomerBusinessInputs: List[InsertCustomerBusinessInput],
+      customerIndividualInsertInputs: List[CustomerIndividualInsertInput],
+      customerBusinessInsertInputs: List[CustomerBusinessInsertInput],
   ): IO[ServiceError, List[CustomerID]]
 
   def archiveCustomer(
@@ -96,24 +96,24 @@ object CustomerBookRepository {
       "A customer with the given name already exists in this organization"
     }
 
-    private def mergeUpdateCustomerBusinessContactInputs(
-        updateCustomerBusinessContactInputsNonEmptyOpt: Option[NonEmptyList[UpdateCustomerBusinessContactInput]],
+    private def mergeCustomerBusinessContactUpdateInputs(
+        customerBusinessContactUpdateInputsNonEmptyOpt: Option[NonEmptyList[CustomerBusinessContactUpdateInput]],
         customerBusinessContactRowsExisting: List[CustomerBusinessContactRow],
         updatedAt: UpdatedAt,
     ): Option[NonEmptyList[CustomerBusinessContactRow]] =
-      updateCustomerBusinessContactInputsNonEmptyOpt.flatMap(updateCustomerBusinessContactInputsNonEmpty =>
-        updateCustomerBusinessContactInputsNonEmpty.traverse { updateCustomerBusinessContactInput =>
+      customerBusinessContactUpdateInputsNonEmptyOpt.flatMap(customerBusinessContactUpdateInputsNonEmpty =>
+        customerBusinessContactUpdateInputsNonEmpty.traverse { customerBusinessContactUpdateInput =>
           customerBusinessContactRowsExisting
             .find(
-              _.customerBusinessContactID == updateCustomerBusinessContactInput.customerBusinessContactID
+              _.customerBusinessContactID == customerBusinessContactUpdateInput.customerBusinessContactID
             )
             .map { customerBusinessContactRowExisting =>
               customerBusinessContactRowExisting.copy(
                 fullName =
-                  updateCustomerBusinessContactInput.fullName.getOrElse(customerBusinessContactRowExisting.fullName),
-                role = updateCustomerBusinessContactInput.role.getOrElse(customerBusinessContactRowExisting.role),
-                email = updateCustomerBusinessContactInput.email.getOrElse(customerBusinessContactRowExisting.email),
-                phoneNumber = updateCustomerBusinessContactInput.phoneNumber
+                  customerBusinessContactUpdateInput.fullName.getOrElse(customerBusinessContactRowExisting.fullName),
+                role = customerBusinessContactUpdateInput.role.getOrElse(customerBusinessContactRowExisting.role),
+                email = customerBusinessContactUpdateInput.email.getOrElse(customerBusinessContactRowExisting.email),
+                phoneNumber = customerBusinessContactUpdateInput.phoneNumber
                   .getOrElse(customerBusinessContactRowExisting.phoneNumber),
                 updatedAt = updatedAt,
               )
@@ -144,17 +144,17 @@ object CustomerBookRepository {
     private def buildCustomerIndividualDetailsRow(
         organizationID: OrganizationID,
         customerID: CustomerID,
-        insertCustomerIndividualInput: InsertCustomerIndividualInput,
+        customerIndividualInsertInput: CustomerIndividualInsertInput,
         instantNow: Instant,
     ): CustomerIndividualDetailsRow =
       CustomerIndividualDetailsRow(
         organizationID,
         customerID,
-        insertCustomerIndividualInput.fullName,
-        insertCustomerIndividualInput.emails,
-        insertCustomerIndividualInput.phoneNumbers,
-        insertCustomerIndividualInput.addresses,
-        insertCustomerIndividualInput.language,
+        customerIndividualInsertInput.fullName,
+        customerIndividualInsertInput.emails,
+        customerIndividualInsertInput.phoneNumbers,
+        customerIndividualInsertInput.addresses,
+        customerIndividualInsertInput.language,
         isArchived = false,
         createdAt = CreatedAt(instantNow),
         updatedAt = UpdatedAt(instantNow),
@@ -163,18 +163,18 @@ object CustomerBookRepository {
     private def buildCustomerBusinessDetailsRow(
         organizationID: OrganizationID,
         customerID: CustomerID,
-        insertCustomerBusinessInput: InsertCustomerBusinessInput,
+        customerBusinessInsertInput: CustomerBusinessInsertInput,
         instantNow: Instant,
     ): CustomerBusinessDetailsRow =
       CustomerBusinessDetailsRow(
         organizationID,
         customerID,
-        insertCustomerBusinessInput.businessName,
-        insertCustomerBusinessInput.taxID,
-        insertCustomerBusinessInput.emails,
-        insertCustomerBusinessInput.phoneNumbers,
-        insertCustomerBusinessInput.addresses,
-        insertCustomerBusinessInput.language,
+        customerBusinessInsertInput.businessName,
+        customerBusinessInsertInput.taxID,
+        customerBusinessInsertInput.emails,
+        customerBusinessInsertInput.phoneNumbers,
+        customerBusinessInsertInput.addresses,
+        customerBusinessInsertInput.language,
         isArchived = false,
         createdAt = CreatedAt(instantNow),
         updatedAt = UpdatedAt(instantNow),
@@ -205,14 +205,14 @@ object CustomerBookRepository {
 
     override def insertCustomerIndividual(
         organizationID: OrganizationID,
-        insertCustomerIndividualInput: InsertCustomerIndividualInput,
+        customerIndividualInsertInput: CustomerIndividualInsertInput,
     ): IO[ServiceError, CustomerID] = for {
       instantNow <- timeProvider.instantNow
       customerID <- generateCustomerID
       customerIndividualDetailsRow = buildCustomerIndividualDetailsRow(
         organizationID,
         customerID,
-        insertCustomerIndividualInput,
+        customerIndividualInsertInput,
         instantNow,
       )
       _ <- database
@@ -260,20 +260,20 @@ object CustomerBookRepository {
 
     override def insertCustomerBusiness(
         organizationID: OrganizationID,
-        insertCustomerBusinessInput: InsertCustomerBusinessInput,
+        customerBusinessInsertInput: CustomerBusinessInsertInput,
     ): IO[ServiceError, CustomerID] = for {
       instantNow                  <- timeProvider.instantNow
       customerID                  <- generateCustomerID
       customerBusinessContactRows <- buildCustomerBusinessContactRows(
         organizationID,
         customerID,
-        insertCustomerBusinessInput.customerBusinessContacts,
+        customerBusinessInsertInput.customerBusinessContacts,
         instantNow,
       )
       customerBusinessDetailsRow = buildCustomerBusinessDetailsRow(
         organizationID,
         customerID,
-        insertCustomerBusinessInput,
+        customerBusinessInsertInput,
         instantNow,
       )
       _ <- database
@@ -300,16 +300,16 @@ object CustomerBookRepository {
         phoneNumbersOptUpdate: Option[List[CustomerPhoneNumberEntryInput]],
         addressesOptUpdate: Option[List[CustomerAddressEntry]],
         languageOptUpdate: Option[Language],
-        updateCustomerBusinessContactInputs: List[UpdateCustomerBusinessContactInput],
-        customerBusinessContactInputsInsert: List[CustomerBusinessContactInput],
-        customerBusinessContactIDsArchive: List[CustomerBusinessContactID],
+        customerBusinessContactUpdateInputs: List[CustomerBusinessContactUpdateInput],
+        customerBusinessContactInsertInputs: List[CustomerBusinessContactInput],
+        customerBusinessContactArchiveIDs: List[CustomerBusinessContactID],
     ): IO[ServiceError, Option[CustomerBusinessDetailsRow]] = for {
       instantNow <- timeProvider.instantNow
       updatedAt = UpdatedAt(instantNow)
       customerBusinessContactRowsInsert <- buildCustomerBusinessContactRows(
         organizationID,
         customerID,
-        customerBusinessContactInputsInsert,
+        customerBusinessContactInsertInputs,
         instantNow,
       )
       customerBusinessDetailsRowUpdatedOpt <- database.transactionOrWiden {
@@ -329,30 +329,30 @@ object CustomerBookRepository {
             case None    => ZIO.unit
             case Some(_) =>
               for {
-                updateCustomerBusinessContactInputsNonEmptyOpt = NonEmptyList.fromList(
-                  updateCustomerBusinessContactInputs
+                customerBusinessContactUpdateInputsNonEmptyOpt = NonEmptyList.fromList(
+                  customerBusinessContactUpdateInputs
                 )
-                customerBusinessContactRowsOpt <- ZIO.foreach(updateCustomerBusinessContactInputsNonEmptyOpt)(
-                  updateCustomerBusinessContactInputsNonEmpty =>
+                customerBusinessContactRowsOpt <- ZIO.foreach(customerBusinessContactUpdateInputsNonEmptyOpt)(
+                  customerBusinessContactUpdateInputsNonEmpty =>
                     customerBookQueries.getCustomerBusinessContactRowsByIDs(
                       organizationID,
                       customerID,
-                      updateCustomerBusinessContactInputsNonEmpty.map(_.customerBusinessContactID),
+                      customerBusinessContactUpdateInputsNonEmpty.map(_.customerBusinessContactID),
                     )
                 )
                 _ <- customerBusinessContactRowsOpt match {
                   case None                              => ZIO.unit
                   case Some(customerBusinessContactRows) =>
-                    if (customerBusinessContactRows.size != updateCustomerBusinessContactInputs.size)
+                    if (customerBusinessContactRows.size != customerBusinessContactUpdateInputs.size)
                       ZIO.fail(
                         ServiceError.InternalServerError.UnexpectedError(
-                          s"Failed to update customer business with ID: [$customerID]. Some customer business contact IDs do not exist, belong to another customer business, or are archived. Requested: [${updateCustomerBusinessContactInputs.map(_.customerBusinessContactID)}], Found: [${customerBusinessContactRows}]"
+                          s"Failed to update customer business with ID: [$customerID]. Some customer business contact IDs do not exist, belong to another customer business, or are archived. Requested: [${customerBusinessContactUpdateInputs.map(_.customerBusinessContactID)}], Found: [${customerBusinessContactRows}]"
                         )
                       )
                     else ZIO.unit
                 }
-                customerBusinessContactRowsUpdatedNonEmptyOpt = mergeUpdateCustomerBusinessContactInputs(
-                  updateCustomerBusinessContactInputsNonEmptyOpt,
+                customerBusinessContactRowsUpdatedNonEmptyOpt = mergeCustomerBusinessContactUpdateInputs(
+                  customerBusinessContactUpdateInputsNonEmptyOpt,
                   customerBusinessContactRowsOpt.getOrElse(Nil),
                   updatedAt,
                 )
@@ -365,7 +365,7 @@ object CustomerBookRepository {
                     )
                 )
                 _ <- customerBookQueries.insertCustomerBusinessContactRows(customerBusinessContactRowsInsert)
-                _ <- ZIO.foreach(NonEmptyList.fromList(customerBusinessContactIDsArchive))(customerBusinessContactIDs =>
+                _ <- ZIO.foreach(NonEmptyList.fromList(customerBusinessContactArchiveIDs))(customerBusinessContactIDs =>
                   customerBookQueries.archiveCustomerBusinessContactRows(
                     organizationID,
                     customerID,
@@ -388,44 +388,44 @@ object CustomerBookRepository {
 
     override def insertCustomers(
         organizationID: OrganizationID,
-        insertCustomerIndividualInputs: List[InsertCustomerIndividualInput],
-        insertCustomerBusinessInputs: List[InsertCustomerBusinessInput],
+        customerIndividualInsertInputs: List[CustomerIndividualInsertInput],
+        customerBusinessInsertInputs: List[CustomerBusinessInsertInput],
     ): IO[ServiceError, List[CustomerID]] = for {
       instantNow                                    <- timeProvider.instantNow
-      customerIDsWithInsertCustomerIndividualInputs <- ZIO.foreach(insertCustomerIndividualInputs)(
-        insertCustomerIndividualInput =>
+      customerIDsWithCustomerIndividualInsertInputs <- ZIO.foreach(customerIndividualInsertInputs)(
+        customerIndividualInsertInput =>
           generateCustomerID.map(customerID =>
-            (customerID = customerID, insertCustomerIndividualInput = insertCustomerIndividualInput)
+            (customerID = customerID, customerIndividualInsertInput = customerIndividualInsertInput)
           )
       )
-      customerIDsWithInsertCustomerBusinessInputs <- ZIO.foreach(insertCustomerBusinessInputs)(
-        insertCustomerBusinessInput =>
+      customerIDsWithCustomerBusinessInsertInputs <- ZIO.foreach(customerBusinessInsertInputs)(
+        customerBusinessInsertInput =>
           generateCustomerID.map(customerID =>
-            (customerID = customerID, insertCustomerBusinessInput = insertCustomerBusinessInput)
+            (customerID = customerID, customerBusinessInsertInput = customerBusinessInsertInput)
           )
       )
-      customerIndividualDetailsRows = customerIDsWithInsertCustomerIndividualInputs.map(
-        customerIDWithInsertCustomerIndividualInput =>
+      customerIndividualDetailsRows = customerIDsWithCustomerIndividualInsertInputs.map(
+        customerIDWithCustomerIndividualInsertInput =>
           buildCustomerIndividualDetailsRow(
             organizationID,
-            customerIDWithInsertCustomerIndividualInput.customerID,
-            customerIDWithInsertCustomerIndividualInput.insertCustomerIndividualInput,
+            customerIDWithCustomerIndividualInsertInput.customerID,
+            customerIDWithCustomerIndividualInsertInput.customerIndividualInsertInput,
             instantNow,
           )
       )
-      customerBusinessInsertRows <- ZIO.foreach(customerIDsWithInsertCustomerBusinessInputs)(
-        customerIDWithInsertCustomerBusinessInput =>
+      customerBusinessInsertRows <- ZIO.foreach(customerIDsWithCustomerBusinessInsertInputs)(
+        customerIDWithCustomerBusinessInsertInput =>
           buildCustomerBusinessContactRows(
             organizationID,
-            customerIDWithInsertCustomerBusinessInput.customerID,
-            customerIDWithInsertCustomerBusinessInput.insertCustomerBusinessInput.customerBusinessContacts,
+            customerIDWithCustomerBusinessInsertInput.customerID,
+            customerIDWithCustomerBusinessInsertInput.customerBusinessInsertInput.customerBusinessContacts,
             instantNow,
           ).map(customerBusinessContactRows =>
             (
               customerBusinessDetailsRow = buildCustomerBusinessDetailsRow(
                 organizationID,
-                customerIDWithInsertCustomerBusinessInput.customerID,
-                customerIDWithInsertCustomerBusinessInput.insertCustomerBusinessInput,
+                customerIDWithCustomerBusinessInsertInput.customerID,
+                customerIDWithCustomerBusinessInsertInput.customerBusinessInsertInput,
                 instantNow,
               ),
               customerBusinessContactRows = customerBusinessContactRows,
@@ -450,9 +450,9 @@ object CustomerBookRepository {
             uniqueConstraintViolationMessage,
           )
         )
-    } yield customerIDsWithInsertCustomerIndividualInputs.map(
+    } yield customerIDsWithCustomerIndividualInsertInputs.map(
       _.customerID
-    ) ++ customerIDsWithInsertCustomerBusinessInputs.map(_.customerID)
+    ) ++ customerIDsWithCustomerBusinessInsertInputs.map(_.customerID)
 
     override def archiveCustomer(
         organizationID: OrganizationID,
@@ -548,7 +548,7 @@ object CustomerBookRepository {
       phoneNumber: Option[CustomerPhoneNumber],
   )
 
-  case class UpdateCustomerBusinessContactInput(
+  case class CustomerBusinessContactUpdateInput(
       customerBusinessContactID: CustomerBusinessContactID,
       fullName: Option[CustomerFullName],
       role: Option[Option[CustomerBusinessContactRole]],
@@ -556,7 +556,7 @@ object CustomerBookRepository {
       phoneNumber: Option[Option[CustomerPhoneNumber]],
   )
 
-  case class InsertCustomerIndividualInput(
+  case class CustomerIndividualInsertInput(
       fullName: CustomerFullName,
       emails: List[CustomerEmailEntryInput],
       phoneNumbers: List[CustomerPhoneNumberEntryInput],
@@ -564,7 +564,7 @@ object CustomerBookRepository {
       language: Language,
   )
 
-  case class InsertCustomerBusinessInput(
+  case class CustomerBusinessInsertInput(
       businessName: CustomerBusinessName,
       emails: List[CustomerEmailEntryInput],
       taxID: Option[CustomerTaxID],

@@ -35,6 +35,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
       postgresClient.truncateTable(
         repositoryConfig.schema,
         repositoryConfig.userDetailsTable,
+        repositoryConfig.organizationDetailsTable,
         repositoryConfig.organizationUserTable,
         repositoryConfig.customerTable,
         repositoryConfig.customerBusinessContactTable,
@@ -54,9 +55,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBookIndividualPostRequest = arbitrarySample[CustomerBookIndividualPostRequest]
           instantNow                        = Instant.now.truncatedTo(ChronoUnit.MILLIS)
@@ -120,9 +128,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           addressPartial = arbitrarySample[Address].copy(addressLine1 = None, city = Some(City.assume("Limassol")))
           customerBookIndividualPostRequest = arbitrarySample[CustomerBookIndividualPostRequest]
@@ -188,9 +203,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerFullName                        = CustomerFullName.assume("Maria Georgiou")
           customerBookIndividualPostRequestSmithy = smithy.CustomerBookIndividualPostRequest(fullName =
@@ -250,9 +272,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBookIndividualPostRequestSmithy = arbitrarySample[CustomerBookIndividualPostRequest]
             .transformInto[smithy.CustomerBookIndividualPostRequest]
@@ -288,9 +317,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBookIndividualPostRequestSmithy = arbitrarySample[CustomerBookIndividualPostRequest]
             .transformInto[smithy.CustomerBookIndividualPostRequest]
@@ -333,9 +369,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBookIndividualPostRequestSmithy = arbitrarySample[CustomerBookIndividualPostRequest]
             .copy(addresses =
@@ -376,9 +419,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBookIndividualPostRequest    = arbitrarySample[CustomerBookIndividualPostRequest]
           customerIndividualDetailsRowExisting = arbitrarySample[CustomerIndividualDetailsRow]
@@ -427,9 +477,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBusinessContactInsert   = arbitrarySample[CustomerBusinessContactInsert]
           customerBookBusinessPostRequest = arbitrarySample[CustomerBookBusinessPostRequest]
@@ -518,9 +575,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerEmail                  = arbitrarySample[CustomerEmail]
           customerBusinessContactInsert1 = arbitrarySample[CustomerBusinessContactInsert]
@@ -616,9 +680,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerPhoneNumber            = arbitrarySample[CustomerPhoneNumber]
           customerBusinessContactInsert1 = arbitrarySample[CustomerBusinessContactInsert]
@@ -723,9 +794,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBusinessName                  = CustomerBusinessName.assume("Acme Trading")
             customerBusinessContactFullName       = CustomerFullName.assume("Nikos Ioannou")
@@ -810,9 +888,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBookBusinessPostRequestSmithy = arbitrarySample[CustomerBookBusinessPostRequest]
             .transformInto[smithy.CustomerBookBusinessPostRequest]
@@ -852,9 +937,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBusinessContactInsert   = arbitrarySample[CustomerBusinessContactInsert]
           customerBookBusinessPostRequest = arbitrarySample[CustomerBookBusinessPostRequest]
@@ -909,9 +1001,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerFullName1                  = CustomerFullName.assume("Zeta Individual")
             customerFullName2                  = CustomerFullName.assume("Alpha Individual")
@@ -1104,9 +1203,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             customerBusinesses = Nil,
             customerIndividuals = Nil,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1145,9 +1251,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBookBusinessPostRequestSmithy = arbitrarySample[CustomerBookBusinessPostRequest]
               .copy(customerBusinessContacts = Nil)
@@ -1192,9 +1305,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerIndividualDetailsRowExisting = arbitrarySample[CustomerIndividualDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -1258,9 +1378,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBusinessDetailsRowExisting = arbitrarySample[CustomerBusinessDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -1325,9 +1452,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
             .copy(
@@ -1417,9 +1551,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
             .copy(
@@ -1482,9 +1623,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
             .copy(
@@ -1550,9 +1698,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1587,9 +1742,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
             .copy(organizationID = organizationUserRow.organizationID, isArchived = true)
@@ -1631,9 +1793,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
             .copy(isArchived = false)
@@ -1677,9 +1846,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow]
             .copy(organizationID = organizationUserRow.organizationID, isArchived = false)
@@ -1725,9 +1901,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
             .copy(organizationID = organizationUserRow.organizationID, isArchived = false)
@@ -1771,9 +1954,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
               .copy(
@@ -1840,9 +2030,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRole,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -2041,9 +2238,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRole,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -2110,9 +2314,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRole,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -2209,9 +2420,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRole,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -2290,9 +2508,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRole,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -2367,9 +2592,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRole,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -2433,9 +2665,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRole,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
               organizationID = arbitrarySample[OrganizationID],
@@ -2513,9 +2752,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRole,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -2622,9 +2868,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRole,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -2698,9 +2951,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRole,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -2784,9 +3044,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRole,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -2874,9 +3141,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRole,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -2957,9 +3231,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRole,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -3054,9 +3335,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRole,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -3164,9 +3452,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
             .copy(organizationID = organizationUserRow.organizationID, isArchived = false)
@@ -3221,9 +3516,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRole,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -3300,9 +3602,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -3344,9 +3653,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRole,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -3399,9 +3715,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRole,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
               organizationID = arbitrarySample[OrganizationID],
@@ -3456,9 +3779,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           addressFull = Address(
             addressLine1 = Some(arbitrarySample[AddressLine1]),
@@ -3556,9 +3886,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -3597,9 +3934,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           addressFull = Address(
             addressLine1 = Some(arbitrarySample[AddressLine1]),
@@ -3665,9 +4009,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRole,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -3720,9 +4071,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRole,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow].copy(isArchived = false)
 
@@ -3768,9 +4126,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             addressFull = Address(
               addressLine1 = Some(arbitrarySample[AddressLine1]),
@@ -3966,9 +4331,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           addressFull = Address(
             addressLine1 = Some(arbitrarySample[AddressLine1]),
@@ -4066,9 +4438,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           addressFull = Address(
             addressLine1 = Some(arbitrarySample[AddressLine1]),
@@ -4176,9 +4555,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -4216,9 +4602,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           addressFull = Address(
             addressLine1 = Some(arbitrarySample[AddressLine1]),
@@ -4293,9 +4686,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -4340,9 +4740,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(isArchived = false)
 
@@ -4389,9 +4796,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
               .copy(
@@ -4470,9 +4884,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRole,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -4513,9 +4934,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRole,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -4618,9 +5046,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRole,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -4671,9 +5106,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest].copy(customerID = None)
 
@@ -4714,9 +5156,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -4768,9 +5217,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -4829,9 +5285,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest].copy(
               customerType = CustomerType.Individual,
@@ -4902,9 +5365,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -4963,9 +5433,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -5020,9 +5497,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBusinessNameRaw    = "Case Sensitive Name"
           customerNameRaw            = "case sensitive name"
@@ -5077,9 +5561,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -5119,9 +5610,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
           nameInvalid                      = ""
@@ -5578,9 +6076,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
               .copy(organizationID = organizationUserRow.organizationID, isArchived = false)
@@ -5726,9 +6231,16 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRoleInvalid)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
               .copy(organizationID = organizationUserRow.organizationID, isArchived = false)
@@ -5976,7 +6488,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "fail with an InternalServerError when the user is not a member of the organization on every endpoint" in withContext {
+      "fail with an InternalServerError when the user does not belong to the organization on every endpoint" in withContext {
         context =>
           import context.*
 
@@ -6117,6 +6629,171 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = customerBusinessDetailsRowsAll shouldBe List(customerBusinessDetailsRow)
             _ = customerBusinessContactRowsAll shouldBe List(customerBusinessContactRow)
           } yield ()
+      }
+
+      "fail with a Forbidden when the organization is archived on every endpoint" in withContext { context =>
+        import context.*
+
+        for {
+          onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+          userDetailsRowOwner = arbitrarySample[UserDetailsRow]
+            .copy(onboardStage = onboardStage)
+
+          organizationID               = arbitrarySample[OrganizationID]
+          customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
+            .copy(organizationID = organizationID, isArchived = false)
+          customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow]
+            .copy(organizationID = organizationID, isArchived = false)
+          customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+            organizationID = organizationID,
+            customerID = customerBusinessDetailsRow.customerID,
+            isArchived = false,
+          )
+
+          _ <- postgresClient.executeQuery(
+            customerBookQueries.insertCustomerIndividualDetailsRow(customerIndividualDetailsRow)
+          )
+          _ <- postgresClient.executeQuery(
+            customerBookQueries.insertCustomerBusinessDetailsRow(customerBusinessDetailsRow)
+          )
+          _ <- postgresClient.executeQuery(
+            customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow))
+          )
+
+          customerBookIndividualPostRequestSmithy = arbitrarySample[CustomerBookIndividualPostRequest]
+            .transformInto[smithy.CustomerBookIndividualPostRequest]
+          customerBookBusinessPostRequestSmithy = arbitrarySample[CustomerBookBusinessPostRequest]
+            .transformInto[smithy.CustomerBookBusinessPostRequest]
+          customerBookBatchPostRequest = CustomerBookBatchPostRequest(
+            customerBusinesses = List(
+              arbitrarySample[CustomerBookBusinessPostRequest].copy(customerBusinessContacts = Nil)
+            ),
+            customerIndividuals = List(arbitrarySample[CustomerBookIndividualPostRequest]),
+          )
+          customerBookBatchPostRequestSmithy = customerBookBatchPostRequest
+            .transformInto[smithy.CustomerBookBatchPostRequest]
+          customerBookIndividualPutRequestSmithy = smithy.CustomerBookIndividualPutRequest(
+            fullName = Some("changed name"),
+            emails = Some(Nil),
+            phoneNumbers = Some(Nil),
+            addresses = Some(Nil),
+          )
+          customerBookBusinessPutRequestSmithy = smithy.CustomerBookBusinessPutRequest(
+            businessName = Some("Replacement Business"),
+            taxID = Some(Nullable.Null),
+            customerBusinessContactsInsert = List(smithy.CustomerBusinessContactInsert("Inserted Contact")),
+            customerBusinessContactsUpdate = List(
+              smithy.CustomerBusinessContactUpdate(
+                customerBusinessContactRow.customerBusinessContactID.value,
+                fullName = Some("Updated Contact"),
+              )
+            ),
+          )
+          customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
+
+          userDetailsRowUser             = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
+          organizationDetailsRowArchived = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationID, isArchived = true)
+          organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowOwner.userID,
+              userRole = OrganizationUserRole.Owner,
+            )
+          organizationUserRowUser = arbitrarySample[OrganizationUserRow]
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowUser.userID,
+              userRole = OrganizationUserRole.User,
+            )
+
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              List(userDetailsRowOwner, userDetailsRowUser),
+              organizationDetailsRowArchived,
+              List(organizationUserRowOwner, organizationUserRowUser),
+            )
+          )
+
+          accessJwtOwner <- jwtService.generateAccessToken(userDetailsRowOwner.userID)
+          accessJwtUser  <- jwtService.generateAccessToken(userDetailsRowUser.userID)
+
+          responses <- ZIO.collectAllPar(
+            List(
+              gatewayClient.customerBookIndividualPost[smithy.Forbidden](
+                customerBookIndividualPostRequestSmithy,
+                Some(organizationID),
+                Some(accessJwtOwner.accessToken),
+              ),
+              gatewayClient.customerBookBusinessPost[smithy.Forbidden](
+                customerBookBusinessPostRequestSmithy,
+                Some(organizationID),
+                Some(accessJwtOwner.accessToken),
+              ),
+              gatewayClient.customerBookBatchPost[smithy.Forbidden](
+                customerBookBatchPostRequestSmithy,
+                Some(organizationID),
+                Some(accessJwtOwner.accessToken),
+              ),
+              gatewayClient.customerBookIndividualPut[smithy.Forbidden](
+                customerIndividualDetailsRow.customerID,
+                customerBookIndividualPutRequestSmithy,
+                Some(organizationID),
+                Some(accessJwtOwner.accessToken),
+              ),
+              gatewayClient.customerBookBusinessPut[smithy.Forbidden](
+                customerBusinessDetailsRow.customerID,
+                customerBookBusinessPutRequestSmithy,
+                Some(organizationID),
+                Some(accessJwtOwner.accessToken),
+              ),
+              gatewayClient.customerBookArchivePut[smithy.Forbidden](
+                customerIndividualDetailsRow.customerID,
+                Some(organizationID),
+                Some(accessJwtOwner.accessToken),
+              ),
+              gatewayClient.customerBookIndividualGet[smithy.Forbidden](
+                customerIndividualDetailsRow.customerID,
+                Some(organizationID),
+                Some(accessJwtUser.accessToken),
+              ),
+              gatewayClient.customerBookBusinessGet[smithy.Forbidden](
+                customerBusinessDetailsRow.customerID,
+                Some(organizationID),
+                Some(accessJwtUser.accessToken),
+              ),
+              gatewayClient.customerBookSummaryGet[smithy.Forbidden](
+                Nil,
+                Some(organizationID),
+                Some(accessJwtUser.accessToken),
+              ),
+              gatewayClient.customerBookUniquenessGet[smithy.Forbidden](
+                Some(customerBookUniquenessGetRequest.name.value),
+                Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
+                customerBookUniquenessGetRequest.customerID,
+                Some(organizationID),
+                Some(accessJwtUser.accessToken),
+              ),
+            )
+          )
+
+          _ = responses.map(_.code) shouldBe List.fill(10)(StatusCode.Forbidden)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(10)(Some(smithy.Forbidden()))
+
+          customerIndividualDetailsRowsAll <- postgresClient.executeQuery(
+            customerBookQueries.getAllCustomerIndividualDetailsRowsTesting
+          )
+          customerBusinessDetailsRowsAll <- postgresClient.executeQuery(
+            customerBookQueries.getAllCustomerBusinessDetailsRowsTesting
+          )
+          customerBusinessContactRowsAll <- postgresClient.executeQuery(
+            customerBookQueries.getAllCustomerBusinessContactRowsTesting
+          )
+
+          _ = customerIndividualDetailsRowsAll shouldBe List(customerIndividualDetailsRow)
+          _ = customerBusinessDetailsRowsAll shouldBe List(customerBusinessDetailsRow)
+          _ = customerBusinessContactRowsAll shouldBe List(customerBusinessContactRow)
+        } yield ()
       }
     }
   }

@@ -32,9 +32,11 @@ trait RepositoryArbitraries
   given arbUserActionAttemptRow: Arbitrary[UserActionAttemptRow] = Arbitrary(Gen.resultOf(UserActionAttemptRow.apply))
 
   given arbOrganizationDetailsRow: Arbitrary[OrganizationDetailsRow] =
-    Arbitrary(Gen.resultOf(OrganizationDetailsRow.apply))
+    Arbitrary(Gen.resultOf(OrganizationDetailsRow.apply).map(_.copy(isArchived = false)))
 
-  given arbOrganizationUserRow: Arbitrary[OrganizationUserRow] = Arbitrary(Gen.resultOf(OrganizationUserRow.apply))
+  given arbOrganizationUserRow: Arbitrary[OrganizationUserRow] = Arbitrary(
+    Gen.resultOf(OrganizationUserRow.apply).map(_.copy(isArchived = false))
+  )
 
   given arbOrganizationAndUserDetailsRow: Arbitrary[OrganizationAndUserDetailsRow] =
     Arbitrary(Gen.resultOf(OrganizationAndUserDetailsRow.apply))
@@ -71,29 +73,29 @@ trait RepositoryArbitraries
   given arbCatalogueItemSummaryRow: Arbitrary[CatalogueItemSummaryRow] =
     Arbitrary(Gen.resultOf(CatalogueItemSummaryRow.apply))
 
-  given arbInsertCatalogueItemVariantInput: Arbitrary[InsertCatalogueItemVariantInput] =
-    Arbitrary(Gen.resultOf(InsertCatalogueItemVariantInput.apply))
+  given arbCatalogueItemVariantInsertInput: Arbitrary[CatalogueItemVariantInsertInput] =
+    Arbitrary(Gen.resultOf(CatalogueItemVariantInsertInput.apply))
 
-  given arbInsertCatalogueItemVariantInputs: Arbitrary[NonEmptyChunk[InsertCatalogueItemVariantInput]] = Arbitrary(
+  given arbCatalogueItemVariantInsertInputs: Arbitrary[NonEmptyChunk[CatalogueItemVariantInsertInput]] = Arbitrary(
     for {
-      insertCatalogueItemVariantInputHead  <- Arbitrary.arbitrary[InsertCatalogueItemVariantInput]
-      insertCatalogueItemVariantInputsTail <- Gen
+      catalogueItemVariantInsertInputHead  <- Arbitrary.arbitrary[CatalogueItemVariantInsertInput]
+      catalogueItemVariantInsertInputsTail <- Gen
         .choose(0, 9)
-        .flatMap(size => Gen.listOfN(size, Arbitrary.arbitrary[InsertCatalogueItemVariantInput]))
-    } yield NonEmptyChunk.fromIterable(insertCatalogueItemVariantInputHead, insertCatalogueItemVariantInputsTail)
+        .flatMap(size => Gen.listOfN(size, Arbitrary.arbitrary[CatalogueItemVariantInsertInput]))
+    } yield NonEmptyChunk.fromIterable(catalogueItemVariantInsertInputHead, catalogueItemVariantInsertInputsTail)
   )
 
-  given arbInsertCatalogueItemInput: Arbitrary[InsertCatalogueItemInput] =
-    Arbitrary(Gen.resultOf(InsertCatalogueItemInput.apply))
+  given arbCatalogueItemInsertInput: Arbitrary[CatalogueItemInsertInput] =
+    Arbitrary(Gen.resultOf(CatalogueItemInsertInput.apply))
 
-  given arbInsertCatalogueItemInputs: Arbitrary[List[InsertCatalogueItemInput]] = Arbitrary(
+  given arbCatalogueItemInsertInputs: Arbitrary[List[CatalogueItemInsertInput]] = Arbitrary(
     Gen
       .choose(0, 10)
-      .flatMap(size => Gen.listOfN(size, Arbitrary.arbitrary[InsertCatalogueItemInput]))
+      .flatMap(size => Gen.listOfN(size, Arbitrary.arbitrary[CatalogueItemInsertInput]))
   )
 
-  given arbUpdateCatalogueItemVariantInput: Arbitrary[UpdateCatalogueItemVariantInput] =
-    Arbitrary(Gen.resultOf(UpdateCatalogueItemVariantInput.apply))
+  given arbCatalogueItemVariantUpdateInput: Arbitrary[CatalogueItemVariantUpdateInput] =
+    Arbitrary(Gen.resultOf(CatalogueItemVariantUpdateInput.apply))
 
   given arbCustomerEmailEntryInput: Arbitrary[CustomerEmailEntryInput] = Arbitrary(
     Gen.resultOf(CustomerEmailEntryInput.apply)
@@ -129,12 +131,12 @@ trait RepositoryArbitraries
   given arbCustomerBusinessContactInput: Arbitrary[CustomerBusinessContactInput] =
     Arbitrary(Gen.resultOf(CustomerBusinessContactInput.apply))
 
-  given arbUpdateCustomerBusinessContactInput: Arbitrary[UpdateCustomerBusinessContactInput] =
-    Arbitrary(Gen.resultOf(UpdateCustomerBusinessContactInput.apply))
+  given arbCustomerBusinessContactUpdateInput: Arbitrary[CustomerBusinessContactUpdateInput] =
+    Arbitrary(Gen.resultOf(CustomerBusinessContactUpdateInput.apply))
 
-  given arbInsertCustomerIndividualInput: Arbitrary[InsertCustomerIndividualInput] =
-    Arbitrary(Gen.resultOf(InsertCustomerIndividualInput.apply))
+  given arbCustomerIndividualInsertInput: Arbitrary[CustomerIndividualInsertInput] =
+    Arbitrary(Gen.resultOf(CustomerIndividualInsertInput.apply))
 
-  given arbInsertCustomerBusinessInput: Arbitrary[InsertCustomerBusinessInput] =
-    Arbitrary(Gen.resultOf(InsertCustomerBusinessInput.apply))
+  given arbCustomerBusinessInsertInput: Arbitrary[CustomerBusinessInsertInput] =
+    Arbitrary(Gen.resultOf(CustomerBusinessInsertInput.apply))
 }

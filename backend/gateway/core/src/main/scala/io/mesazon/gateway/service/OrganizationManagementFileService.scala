@@ -3,32 +3,32 @@ package io.mesazon.gateway.service
 import io.mesazon.domain.gateway.*
 import io.mesazon.gateway.HttpErrorHandler
 import io.mesazon.gateway.clients.*
-import io.mesazon.gateway.config.FileServiceConfig
+import io.mesazon.gateway.config.OrganizationManagementFileServiceConfig
 import io.mesazon.gateway.repository.*
 import io.mesazon.gateway.tapir.TapirTask
 import io.mesazon.gateway.utils.*
 import zio.*
 import zio.stream.*
 
-trait FileService[F[_]] {
-  def uploadOrganizationLogo(
+trait OrganizationManagementFileService[F[_]] {
+  def uploadImageLogo(
       organizationID: OrganizationID,
       organizationLogoImageOriginalFileName: ImageOriginalFileName,
       organizationLogoImageByteStream: ZStream[Any, Throwable, Byte],
   ): F[Unit]
 }
 
-object FileService {
+object OrganizationManagementFileService {
 
-  private final class FileServiceImpl(
-      fileServiceConfig: FileServiceConfig,
+  private final class OrganizationManagementFileServiceImpl(
+      organizationManagementFileServiceConfig: OrganizationManagementFileServiceConfig,
       organizationManagementRepository: OrganizationManagementRepository,
       fileScanner: FileScanner,
       imageProcessing: ImageProcessing,
       s3ClientOrganizationMedia: S3ClientOrganizationMedia,
-  ) extends FileService[ServiceTask] {
+  ) extends OrganizationManagementFileService[ServiceTask] {
 
-    override def uploadOrganizationLogo(
+    override def uploadImageLogo(
         organizationID: OrganizationID,
         organizationLogoImageOriginalFileName: ImageOriginalFileName,
         organizationLogoImageByteStream: ZStream[Any, Throwable, Byte],
@@ -37,7 +37,7 @@ object FileService {
         organizationLogoImageByteStream,
         organizationLogoImageOriginalFileName.value,
         SupportedMediaType.images,
-        fileServiceConfig.fileBytesMax,
+        organizationManagementFileServiceConfig.uploadOrganizationLogoImageFileBytesMax,
       )
       organizationLogoImageNormalizedResult <- imageProcessing.normalize(
         FileByteStreamScanned(ZStream.fromPath(organizationLogoImageScanOutput.fileScannedPath.value)),
@@ -67,20 +67,22 @@ object FileService {
           organizationID = organizationID,
           organizationStageOptUpdate = Some(OrganizationStage.LogoProvided),
           logoImageAssetOptUpdate = Some(organizationLogoImageAsset),
+          organizationUserUpdateInputs = Nil,
+          organizationUserArchiveInputs = Nil,
         )
     } yield ())
   }
 
-  def observed(service: FileService[ServiceTask]): FileService[TapirTask] =
-    new FileService[TapirTask] {
-      override def uploadOrganizationLogo(
+  def observed(service: OrganizationManagementFileService[ServiceTask]): OrganizationManagementFileService[TapirTask] =
+    new OrganizationManagementFileService[TapirTask] {
+      override def uploadImageLogo(
           organizationID: OrganizationID,
           organizationLogoImageOriginalFileName: ImageOriginalFileName,
           organizationLogoImageByteStream: ZStream[Any, Throwable, Byte],
       ): TapirTask[Unit] =
         HttpErrorHandler.errorResponseHandlerTapir(
           service
-            .uploadOrganizationLogo(
+            .uploadImageLogo(
               organizationID,
               organizationLogoImageOriginalFileName,
               organizationLogoImageByteStream,
@@ -89,8 +91,8 @@ object FileService {
     }
 
   val local = ZLayer
-    .derive[FileServiceImpl]
-    .project[FileService[ServiceTask]](identity)
+    .derive[OrganizationManagementFileServiceImpl]
+    .project[OrganizationManagementFileService[ServiceTask]](identity)
 
   val live = local >>> ZLayer.fromFunction(observed)
 }

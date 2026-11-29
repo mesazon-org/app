@@ -151,8 +151,8 @@ final class CustomerBookRequestValidator(
           CustomerBusinessContactID(customerBusinessContactArchiveSmithy.customerBusinessContactID)
         )
       )
-    val customerBusinessContactIDsArchive = customerBusinessContactsArchive.map(_.customerBusinessContactID)
-    val overlapsValidated                 = customerBusinessContactIDsArchive.zipWithIndex.traverse {
+    val customerBusinessContactArchiveIDs = customerBusinessContactsArchive.map(_.customerBusinessContactID)
+    val overlapsValidated                 = customerBusinessContactArchiveIDs.zipWithIndex.traverse {
       case (customerBusinessContactID, index) =>
         if (customerBusinessContactIDsUpdate.contains(customerBusinessContactID))
           InvalidFieldError(
@@ -165,7 +165,7 @@ final class CustomerBookRequestValidator(
     }
     (
       customerBusinessContactsArchive.validNec[InvalidFieldError],
-      validateCustomerBusinessContactIDs("customerBusinessContactsArchive", customerBusinessContactIDsArchive),
+      validateCustomerBusinessContactIDs("customerBusinessContactsArchive", customerBusinessContactArchiveIDs),
       overlapsValidated,
     ).mapN((customerBusinessContactsArchive, _, _) => customerBusinessContactsArchive)
   }

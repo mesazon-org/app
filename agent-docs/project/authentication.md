@@ -1,6 +1,6 @@
 # Authentication and authorization changes
 
-Read only when changing auth traits, middleware, onboard gates, organization roles, `AuthState`, or Tapir security. Handlers do not check credentials: contracts declare policy; middleware/security logic enforces it; handlers read the caller from `AuthState`.
+Read only when changing auth traits, middleware, onboard gates, organization roles, `AuthState`, or Tapir security. **Never change the middleware, an auth/role trait, `AuthState` or another shared contract without the user's explicit approval for that exact change** (issue 607: an unapproved optional-organization trait member was reverted); propose it as a question instead, after first looking for a design that leaves them unchanged. Handlers do not check credentials: contracts declare policy; middleware/security logic enforces it; handlers read the caller from `AuthState`.
 
 ## Route hooks and dispatch
 
@@ -51,9 +51,10 @@ When `AuthenticationService.auth` or `AuthorizationService.auth` fails, `ServerM
 
 1. Read bearer; absent → `AuthHeaderMissingError("Authorization")` (401).
 2. `JwtService.verifyAccessToken` (signature, expiry, issuer).
-3. If `@completedOnboardStage`, load details and require `OnboardStage.completedStages`; otherwise 403. The same stage policy applies to all `verifyOnboardStage` calls.
-4. If `@organizationUserRolesAllowed`, verify organization membership/role.
-5. Set `AuthState`.
+3. If `@organizationUserRolesAllowed` and the `X-Organization-ID` header is missing → `HeaderMissingError` (400) at once, before any database read and before the stage check (user decision, issue 607: the request is malformed; a user who has not finished onboarding and sends no header gets 400, not 403).
+4. If `@completedOnboardStage`, require `OnboardStage.completedStages`; otherwise 403. The same stage policy applies to all `verifyOnboardStage` calls. Without a role trait the stage comes from `AuthorizationRepository.getUserAccess`; with one it comes from the single `getOrganizationAccess` read (step 7 below).
+5. If `@organizationUserRolesAllowed`: organization archived → 403; no current membership → 500; role not allowed → 403.
+6. Set `AuthState`.
 
 `AuthState` is a request-scoped `FiberRef[Option[AuthedUser]]`. `get` defects when unset because reaching a protected handler without middleware is a wiring error.
 
@@ -69,11 +70,19 @@ Enforcement:
 
 1. Middleware converts the Smithy endpoint hint to domain roles.
 2. Request overload parses bearer and organization header.
-3. Required header absent → 400.
-4. Load `getOrganizationUser(organizationID, userID)`: absent membership → 500; role not allowed → 403 with actual role.
+3. Required header absent → 400, right after the token check and before any database read or stage check (issue 607).
+4. Load the requesting user's access in one read (issue 607: `AuthorizationRepository.getOrganizationAccess(organizationID, userID)`; *Before 607* `getOrganizationUser(organizationID, userID)` after a separate user-details read): no user-details row → 500; stage not completed → 403; organization archived → 403; absent membership → 500; role not allowed → 403 with actual role.
 5. No trait means no organization-role check.
+6. Issue 607 ([Organization Management](../features/organization-management.md#status)): the membership read returns only a current membership (`is_archived = false`). An archived (removed) membership is treated exactly like no membership: `500` on the person's next request. Nothing else is revoked; the access token stays valid for other organizations and personal endpoints. See [Organization Management memberships](../features/organization-management.md#memberships-and-schema).
+7. Issue 607 ([Organization Management](../features/organization-management.md#archived-organization-access)): for a role-scoped request with the organization header, the user-details and membership reads are one query, `AuthorizationRepository.getOrganizationAccess` (user details left-joined to the organization's archived flag and the requesting user's current membership); an archived organization → `403` (`ForbiddenError.OrganizationArchived`) after the stage check and before the membership/role checks. A missing header is answered `400` before that read (step 3).
 
 Tapir logo upload uses the same header, completed-stage requirement, and admin roles; parsed organization ID is the handler principal.
+
+The middleware role check runs before, and outside, any feature transaction. Organization Management (issue 607) keeps only its data invariants in the repository: the handover, leave and organization archive check locked rows inside the transaction, and the organization update guards the owner in SQL (`user_role <> 'Owner'`, current rows only) without locking (one current owner; the owner cannot be demoted, removed or leave; changes apply only to current users). It passes no acting-user parameter to the repository; its permission rules use the requesting user's role read by the service without a lock, accepting that a role changed while a request is in flight can apply once more. See [Organization Management membership rules](../features/organization-management.md#membership-rules).
+
+## Authorization reads
+
+Authorization reads go through `AuthorizationRepository`/`AuthorizationQueries` (`repository/AuthorizationRepository.scala`, `repository/queries/AuthorizationQueries.scala`), never a feature's repository (user decision, issue 607). `AuthorizationService` depends only on `AuthorizationRepository` for its database reads: `getUserAccess` (the onboard stage) and `getOrganizationAccess` (onboard stage, the organization's archived flag and the requesting user's current role in one query). A feature's repository and queries never read another feature's or the user tables for authorization, and the middleware (`ServerMiddleware`, `AuthorizationService`, Tapir `securedEndpoint`) never calls a feature's repository. A malformed request, such as a missing required header, is refused before any database read (fail fast). Proof: `it/AuthorizationRepositorySpec.scala`.
 
 ## Proof
 

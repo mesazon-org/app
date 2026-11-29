@@ -11,8 +11,8 @@ Feature specs live in `backend/gateway/core/src/test/scala/io/mesazon/gateway/fu
 ## Harness and setup
 
 - Extend `ZWordSpecBase` plus the feature's/Row's/token arbitraries.
-- **Direction (user decision, 2026-11-23):** every test moves to the `withContext` `for`-comprehension style and every new test is written in it ([Scala](../standards/scala.md#for-comprehension-style)). How strict mocks and their expectations fit that style is not designed yet; agree it with the user before the first functional spec is written that way. Until then the rule below describes today's functional specs.
-- Every test uses a fresh `TestContext`; provide `<Feature>Service.local`, real request/domain validators and validator config, and strict mocks for every other dependency. Never use `.live`/`.observed` — those wire production error translation/logging, which acceptance tests already exercise over real HTTP.
+- **Direction (user decision, 2026-11-23):** every test moves to the `withContext` `for`-comprehension style and every new test is written in it ([Scala](../standards/scala.md#for-comprehension-style)). The mock design was agreed in issue 607; `OrganizationManagementFileServiceSpec` is the functional reference. The spec-private `Context` holds the config, one fresh strict mock per dependency and the service under test; `withContext` builds them from layers (`ZLayer.succeed(mock[<Dependency>])`, `<Feature>Service.local`), so every test gets new mocks and the service receives exactly those instances. Expectations are `_ = inSequence(...)` bindings inside the comprehension; expected failures are bound with `.either` and `.left.value` ([Scala](../standards/scala.md#for-comprehension-style)). Specs not yet migrated keep a fresh `TestContext` per test until an agreed slice moves each whole file (user decision: a file is never migrated partially).
+- Provide `<Feature>Service.local`, real request/domain validators and validator config, and strict mocks for every other dependency. Never use `.live`/`.observed` — those wire production error translation/logging, which acceptance tests already exercise over real HTTP.
 - ZIO test helpers: `.zioValue`, `.zioEither`, `.zioError` (all rethrow the original defect — and `.zioValue` a `Throwable` typed failure — instead of a `FiberFailure`, so a ScalaTest assertion failing inside an effect keeps its spec file/line; `.zioError` also fails the test at the call site with the success value when the effect succeeds), `.zioCause`, `Ref#refValue`, `counterRef`. Stub helpers: `.returningZIO`, `.returnsZIOUnit`, `.failingZIO`, `.dyingZIO`, or plain `.returns(effect)` when the effect itself is under test.
 - Parameterless effects use eta expansion: `(() => authState.get).expects()`.
 - A spec that reads a file uses its own folder `src/test/resources/assets-test/<SpecClassName>/` and the smallest file of the needed type when the content does not matter ([Asset files](acceptance-testing.md#asset-files)).
@@ -22,8 +22,8 @@ Feature specs live in `backend/gateway/core/src/test/scala/io/mesazon/gateway/fu
 ```scala
 "<Feature>Service" when {
   "<operation>" should {
-    "successfully <observable outcome>" in new TestContext { ... }
-    "fail with a[n] <ConcreteError> when <condition>" in new TestContext { ... }
+    "successfully <observable outcome>" in withContext { context => import context.*; for { ... } yield () }
+    "fail with a[n] <ConcreteError> when <condition>" in withContext { context => import context.*; for { ... } yield () }
   }
 }
 ```
@@ -32,7 +32,7 @@ One block per operation; successes (including no-ops) first, then every owned fa
 
 ## Expectations and sequencing
 
-- Set expectations before building the service, with exact argument values/counts, including default arguments — no wildcards.
+- Set expectations before the call under test, with exact argument values/counts, including default arguments — no wildcards. In the `withContext` style the service is built by `withContext` before the test's expectations; this is safe because `.local` (`ZLayer.derive`) only stores its dependencies and calls no mock while it is built (user decision, issue 607).
 - Whenever a test sets expectations on two or more mocks (the same dependency called twice, or different dependencies), wrap them in `inSequence`. A functional test must prove call *order*, not just that each mock was eventually called and the final output happened to be correct.
 - Happy requests originate as domain arbitrary values and transform to Smithy following the [Chimney standard](../standards/chimney.md); use the original domain value (or its transformed repository input) as the exact mock expectation.
 - Keep generic success fixtures arbitrary, including business status. A repository returning an `Inactive` row does not make a new service branch when the service never checks that status. Do not specialize the success description or duplicate the case for each status; force a status only for a requirement that depends on its exact value. Arrange only the data required by the operation's dependency contracts; reuse the shared arbitrary for returned Rows.
@@ -86,7 +86,7 @@ Before adding a functional-test case, ask: if I told the mock to return success/
 Before completion, inspect the spec from top to bottom and confirm:
 
 - every operation appears exactly once as a `should` section, successes before failures;
-- every test builds its own `TestContext` and mocks — no shared fixtures;
+- every test gets fresh mocks from its own `withContext` call (its own `TestContext` in a spec not yet migrated) — no shared fixtures;
 - every multi-mock test uses `inSequence` with exact argument values;
 - every validation-failure case proves no downstream mock was touched;
 - every dependency-failure case propagates the correct `ServiceError`, and retried/tolerated failures assert exact invocation counts;

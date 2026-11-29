@@ -113,6 +113,9 @@ type FileBytesSize = FileBytesSize.T
 object OrganizationID extends RefinedTypeUUID
 type OrganizationID = OrganizationID.T
 
+object OrganizationUserID extends RefinedTypeUUID
+type OrganizationUserID = OrganizationUserID.T
+
 object OrganizationName extends RefinedType[String, NonEmptyTrimmed]
 type OrganizationName = OrganizationName.T
 
@@ -131,8 +134,8 @@ type OrganizationPhoneNumber = OrganizationPhoneNumber.T
 object OrganizationAddressEntry extends RefinedType[AddressEntry, Pure]
 type OrganizationAddressEntry = OrganizationAddressEntry.T
 
-object OrganizationCompanyRegistrationNumber extends RefinedType[String, NonEmptyTrimmed]
-type OrganizationCompanyRegistrationNumber = OrganizationCompanyRegistrationNumber.T
+object OrganizationRegistrationNumber extends RefinedType[String, NonEmptyTrimmed]
+type OrganizationRegistrationNumber = OrganizationRegistrationNumber.T
 
 object OrganizationTaxID extends RefinedType[String, NonEmptyTrimmed]
 type OrganizationTaxID = OrganizationTaxID.T

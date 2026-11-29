@@ -4,7 +4,7 @@ Read when changing `FileScanner.scan`, `ImageProcessing.normalize`, upload byte-
 
 ## `EntityLimiter` is not a hard cap
 
-`org.http4s.server.middleware.EntityLimiter` wraps the Tapir routes (`HttpApp.scala`, `TapirMaxEntitySize` = 20 MiB, manually aligned with `file-service.file-bytes-max`, both `catalogue-file-service` endpoint-specific defaults, and `customer-book-file-service.extract-customers-file-bytes-max` — not enforced structurally). It does not truncate the body. Its `takeLimited(n)`: take `n` bytes; if more remain, echo **all** the remainder to the downstream reader (unbounded — as much as the client sends), then raise `EntityTooLarge` only once that remainder hits real EOF. It guarantees eventual failure, never a bounded amount of data delivered before failure.
+`org.http4s.server.middleware.EntityLimiter` wraps the Tapir routes (`HttpApp.scala`, `TapirMaxEntitySize` = 20 MiB, manually aligned with `organization-management-file-service.upload-organization-logo-image-file-bytes-max`, both `catalogue-file-service` endpoint-specific defaults, and `customer-book-file-service.extract-customers-file-bytes-max` — not enforced structurally). It does not truncate the body. Its `takeLimited(n)`: take `n` bytes; if more remain, echo **all** the remainder to the downstream reader (unbounded — as much as the client sends), then raise `EntityTooLarge` only once that remainder hits real EOF. It guarantees eventual failure, never a bounded amount of data delivered before failure.
 
 Consequences for `FileScanner.scan`:
 

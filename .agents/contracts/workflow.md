@@ -60,6 +60,7 @@ Plain-language rules:
 - Never refer to something the user may not have seen — "Q3 above", "the plan", "finding 2", "the Lead's mapping", a file path alone — without restating what it is.
 - State facts you checked as facts, with where you checked them; mark anything you are unsure of as unsure.
 - Keep it short: complete enough to answer without asking back, no longer.
+- Every question names the concrete thing it is about (file, method, field, endpoint) and shows a short example of the difference between the options.
 
 The orchestrator checks every question before putting it to the user. If a question misses a part above, the orchestrator rewrites it in this format, keeping its substance unchanged. If it lacks a fact the orchestrator cannot supply from the conversation, the orchestrator sends it back to the subagent rather than guessing. The user can always ask "what do you mean?"; that answer goes back to the same subagent, and the next question it sends follows this format.
 
@@ -71,7 +72,11 @@ Do exactly what was agreed, and nothing else. Never widen scope, never add an im
 
 The same holds for choices inside the agreed scope: when the code allows several reasonable approaches and the plan does not name one, ask rather than pick. Silence from the user is not permission, and a previous approval covers only the content it was given for.
 
-The orchestrator talks directly to the user. A subagent without a user-question tool returns `USER_QUESTION` written per "Writing a question the user can answer"; the orchestrator checks it against that format, asks the user, and resumes the same subagent with the answer. Lead technical questions go to EM first, and only EM's `USER_QUESTION`s reach the user. No role answers a product question on the user's behalf, and no role approves a gate on the user's behalf. Pause only dependent work; silence is not agreement.
+- Never change middleware, Smithy traits, mixins, `AuthState` or another shared contract without the user's explicit approval for that exact change; first look for a design that leaves them unchanged.
+- Don't introduce a new abstraction (policy, decision or helper object, new layer) without agreement; agree the lower layer (e.g. the repository) before designing the layer above it.
+- Never present a name, parameter or rule an agent invented as if the user had agreed it; when asked, say where it came from.
+
+The orchestrator talks directly to the user. A subagent without a user-question tool returns `USER_QUESTION` written per "Writing a question the user can answer"; the orchestrator checks it against that format, asks the user, and resumes the same subagent with the answer. Lead questions, technical ones included, come straight to the user as `USER_QUESTION`s; EM is not consulted mid-slice. No role answers a product question on the user's behalf, and no role approves a gate on the user's behalf. Pause only dependent work; silence is not agreement.
 
 On some hosts the user can message a subagent directly, bypassing EM. That message still carries full user authority — but a request that reopens a decision already settled at an earlier gate (an approach, a vendor, an architecture choice) is a plan change, not a slice detail: report the concrete finding and its consequences to EM the same way as any other material change, and wait, even when the request came from the user directly and even mid-slice. The subagent does not decide alone that a previously-settled decision should reopen just because the person asking has final authority — EM and PO hold context (cost, data-processing, product consequences) the subagent's slice-local view does not.
 
@@ -82,7 +87,7 @@ Four gates are mandatory and belong to the user, not to EM:
 1. The `PRODUCT_BRIEF` plus PO's `pages/` diff, before EM does technical work.
 2. The plan, engineering-doc changes, and selected complexity tier, before any code.
 3. The Lead's skeleton slice — interfaces, signatures, and failing tests — before any implementation.
-4. Every implementation slice, before the Lead touches the next files.
+4. Every implementation slice, before the Lead touches the next files. During a slice the user's corrections go straight to the Lead; EM is not consulted mid-slice.
 
 Each gate ends the same way: the user reviews, asks for changes or explicitly approves the exact current diff. After approval, the main conversation stages and commits only that approved slice. The next step starts after the commit succeeds, not before.
 
@@ -92,7 +97,9 @@ Reuse an explicit approval the user has already given for the same content; neve
 
 Subagents never run `git add`, `git commit`, `git push`, `git revert`, `git reset`, or another history-changing command. The main conversation may stage and commit only after the user explicitly approves the exact current diff for that slice. Approval of a plan, an earlier version of the diff, or a general instruction to continue is not approval to commit. If any file in the slice changes after approval, present the new diff and obtain approval again. The main conversation never pushes, rewrites, reverts, or resets history.
 
-At every gate — after PO updates `pages/`, after EM updates the engineering docs, and after each EM-reviewed Lead slice — the main conversation:
+- A revert touches only what the user named. Never revert committed work or unnamed files, and confirm the exact scope before deleting uncommitted work.
+
+At every gate — after PO updates `pages/`, after EM updates the engineering docs, and after each user-approved Lead slice — the main conversation:
 
 1. Resolves the issue number and exact epic title before the first commit. Use the user-provided issue number or an unambiguous leading issue number from the branch name, and the affected epic's title. Ask the user when either value is absent or ambiguous; never invent one.
 2. Presents the exact diff and real check evidence to the user and waits for explicit approval.
@@ -138,6 +145,7 @@ A rule in these documents outranks personal preference and a pattern from anothe
 
 Work is not done when the last slice compiles. It walks back up the chain it came down:
 
+0. **EM after each committed slice.** Once the user has committed a whole slice, the orchestrator resumes EM once. EM reviews the committed range against the written rules and reports findings only, describing any defect without fixing code. It then finds every correction the user gave during that slice and writes each one into the owning `agent-docs/` guide or standard (AGENTS.md validation step 6), returning the doc diff for the user to commit.
 1. **Lead → EM.** The Lead confirms the documentation its change made true is already updated in the same slices, then hands EM an `IMPLEMENTATION_REPORT` stating what was built, which agreed requirement each part satisfies, the docs touched, and the real check results.
 2. **EM technical review.** EM reads the actual diff, the docs, and the evidence against the agreed plan and the repository standards, and decides whether every technical requirement is genuinely met. Concrete findings go back to the same Lead and the loop repeats until nothing material is open.
 3. **EM → PO.** EM then hands PO what was delivered: the behavior, the documentation changes, and the tests with the use cases and business rules each one covers.

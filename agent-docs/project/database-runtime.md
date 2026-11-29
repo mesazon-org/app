@@ -15,8 +15,9 @@ Production `PostgresTransactor`:
 Test `PostgreSQLTestClient`:
 
 - Two layers, both reusing production `DbContext`/`Database.fromDatasource` construction:
-  - `live`: plain `PGSimpleDataSource`, nothing to release; used by gateway-core repository specs.
-  - `liveScoped`: `HikariDataSource` (pool `postgresql-test-client`, `maximumPoolSize` 3, `minimumIdle` 0) acquired with `ZIO.acquireRelease` and closed with blocking `close()` when the scope ends; used by gateway-it through `GatewayItContext.live`, so each `withContext` call opens and closes its own pool.
+  - `live`: plain `PGSimpleDataSource`, nothing to release; kept only for gateway-core repository specs still on `TestContext` (not yet migrated to `withContext`).
+  - `liveScoped`: `HikariDataSource` (pool `postgresql-test-client`, `maximumPoolSize` 3, `minimumIdle` 0) acquired with `ZIO.acquireRelease` and closed with blocking `close()` when the scope ends; used by gateway-it through `GatewayItContext.live` and by every spec migrated to the `withContext` style (user decision, issue 607; `AuthorizationRepositorySpec` first), so each `withContext` call opens one pool, reuses it for the whole test, and closes it when the call ends.
+  - Caution: the pool caps a test at 3 concurrent transactions, so a race test needing more than 3 parallel transactions would queue on the pool instead of racing. Today's race tests (`OrganizationManagementRepositorySpec`, `CatalogueRepositorySpec`) run their 50 iterations one after another with 2 parallel calls each, so they fit.
 - History: an unscoped Hikari pool built per `.provide` was never closed and leaked; `live` moved to `PGSimpleDataSource`, and `liveScoped` now closes its pool on release. Never add an unscoped pool.
 - `checkIfTableExists`; `truncateTable(schema, tables*)` sends one `TRUNCATE TABLE schema.t1, schema.t2, ... CASCADE` from trusted `Fragment.const` names (empty varargs is a caller bug, not guarded); `executeQuery(ConnectionIO|TranzactIO)` uses `transactionOrDie`.
 - Testcontainers exposes `postgres:5432`; `PostgreSQLTestClientConfig.from` resolves mapped host/port.

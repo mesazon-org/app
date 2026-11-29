@@ -30,10 +30,10 @@ final case class GatewayItContext(
     userOtpQueries: UserOtpQueries,
     userTokenQueries: UserTokenQueries,
     userActionAttemptQueries: UserActionAttemptQueries,
-    organizationDetailsQueries: OrganizationDetailsQueries,
-    organizationUserQueries: OrganizationUserQueries,
+    organizationManagementQueries: OrganizationManagementQueries,
     customerBookQueries: CustomerBookQueries,
     catalogueQueries: CatalogueQueries,
+    authorizationQueries: AuthorizationQueries,
 )
 
 object GatewayItContext {
@@ -63,9 +63,9 @@ object GatewayItContext {
       UserOtpQueries.live,
       UserTokenQueries.live,
       UserActionAttemptQueries.live,
-      OrganizationDetailsQueries.live,
-      OrganizationUserQueries.live,
+      OrganizationManagementQueries.live,
       CustomerBookQueries.live,
       CatalogueQueries.live,
+      AuthorizationQueries.live,
     )
 }

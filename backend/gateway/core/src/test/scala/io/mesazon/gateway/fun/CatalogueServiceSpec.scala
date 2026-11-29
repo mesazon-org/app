@@ -33,14 +33,14 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
       index,
     )
 
-  private def toInsertCatalogueItemInput(
+  private def toCatalogueItemInsertInput(
       catalogueItemPostRequest: CatalogueItemPostRequest
-  ): InsertCatalogueItemInput =
-    InsertCatalogueItemInput(
+  ): CatalogueItemInsertInput =
+    CatalogueItemInsertInput(
       name = catalogueItemPostRequest.name,
       description = catalogueItemPostRequest.description,
       variants = catalogueItemPostRequest.variants.map(catalogueItemVariantInsert =>
-        InsertCatalogueItemVariantInput(
+        CatalogueItemVariantInsertInput(
           sku = catalogueItemVariantInsert.sku,
           label = catalogueItemVariantInsert.label,
           description = catalogueItemVariantInsert.description,
@@ -52,10 +52,10 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
       ),
     )
 
-  private def toUpdateCatalogueItemVariantInput(
+  private def toCatalogueItemVariantUpdateInput(
       catalogueItemVariantUpdate: CatalogueItemVariantUpdate
-  ): UpdateCatalogueItemVariantInput =
-    UpdateCatalogueItemVariantInput(
+  ): CatalogueItemVariantUpdateInput =
+    CatalogueItemVariantUpdateInput(
       catalogueItemVariantID = catalogueItemVariantUpdate.catalogueItemVariantID,
       sku = catalogueItemVariantUpdate.sku,
       label = catalogueItemVariantUpdate.label,
@@ -66,10 +66,10 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
       status = catalogueItemVariantUpdate.status,
     )
 
-  private def toInsertCatalogueItemVariantInput(
+  private def toCatalogueItemVariantInsertInput(
       catalogueItemVariantInsert: CatalogueItemVariantInsert
-  ): InsertCatalogueItemVariantInput =
-    InsertCatalogueItemVariantInput(
+  ): CatalogueItemVariantInsertInput =
+    CatalogueItemVariantInsertInput(
       sku = catalogueItemVariantInsert.sku,
       label = catalogueItemVariantInsert.label,
       description = catalogueItemVariantInsert.description,
@@ -172,7 +172,7 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
         val catalogueItemID = arbitrarySample[CatalogueItemID]
 
         catalogueRepositoryMock.insertCatalogueItem
-          .expects(organizationID, toInsertCatalogueItemInput(catalogueItemPostRequest))
+          .expects(organizationID, toCatalogueItemInsertInput(catalogueItemPostRequest))
           .returningZIO(catalogueItemID)
           .once()
 
@@ -211,7 +211,7 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
           catalogueItemPostRequest.transformInto[smithy.CatalogueItemPostRequest]
 
         catalogueRepositoryMock.insertCatalogueItem
-          .expects(organizationID, toInsertCatalogueItemInput(catalogueItemPostRequest))
+          .expects(organizationID, toCatalogueItemInsertInput(catalogueItemPostRequest))
           .returns(ZIO.fail(repositoryError))
           .once()
 
@@ -248,8 +248,8 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
           .expects(
             organizationID,
             NonEmptyChunk.fromIterable(
-              toInsertCatalogueItemInput(catalogueItemPostRequest1),
-              List(toInsertCatalogueItemInput(catalogueItemPostRequest2)),
+              toCatalogueItemInsertInput(catalogueItemPostRequest1),
+              List(toCatalogueItemInsertInput(catalogueItemPostRequest2)),
             ),
           )
           .returningZIO(NonEmptyChunk.fromIterable(catalogueItemID1, List(catalogueItemID2)))
@@ -321,8 +321,8 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
           .expects(
             organizationID,
             NonEmptyChunk.fromIterable(
-              toInsertCatalogueItemInput(catalogueItemPostRequest1),
-              List(toInsertCatalogueItemInput(catalogueItemPostRequest2)),
+              toCatalogueItemInsertInput(catalogueItemPostRequest1),
+              List(toCatalogueItemInsertInput(catalogueItemPostRequest2)),
             ),
           )
           .returns(ZIO.fail(repositoryError))
@@ -389,8 +389,8 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
             Some(Some(catalogueItemDescription)),
             None,
             catalogueItemPutRequest.status,
-            List(toUpdateCatalogueItemVariantInput(catalogueItemVariantUpdate)),
-            List(toInsertCatalogueItemVariantInput(catalogueItemVariantInsert)),
+            List(toCatalogueItemVariantUpdateInput(catalogueItemVariantUpdate)),
+            List(toCatalogueItemVariantInsertInput(catalogueItemVariantInsert)),
           )
           .returningZIO(())
           .once()
@@ -433,7 +433,7 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
             Some(None),
             None,
             None,
-            List(toUpdateCatalogueItemVariantInput(catalogueItemVariantUpdate)),
+            List(toCatalogueItemVariantUpdateInput(catalogueItemVariantUpdate)),
             Nil,
           )
           .returningZIO(())
@@ -483,8 +483,8 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
             catalogueItemPutRequest.description,
             None,
             catalogueItemPutRequest.status,
-            catalogueItemPutRequest.variantsUpdate.map(toUpdateCatalogueItemVariantInput),
-            catalogueItemPutRequest.variantsInsert.map(toInsertCatalogueItemVariantInput),
+            catalogueItemPutRequest.variantsUpdate.map(toCatalogueItemVariantUpdateInput),
+            catalogueItemPutRequest.variantsInsert.map(toCatalogueItemVariantInsertInput),
           )
           .returns(ZIO.fail(repositoryError))
           .once()

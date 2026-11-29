@@ -58,7 +58,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
       "insert a customer of type Individual and its details row in one transaction" in new TestContext {
         val organizationID                = arbitrarySample[OrganizationID]
         val customerID                    = arbitrarySample[CustomerID]
-        val insertCustomerIndividualInput = arbitrarySample[InsertCustomerIndividualInput]
+        val customerIndividualInsertInput = arbitrarySample[CustomerIndividualInsertInput]
 
         inSequence(
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
@@ -68,17 +68,17 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerIndividualDetailsRowExpected = CustomerIndividualDetailsRow(
           organizationID,
           customerID,
-          insertCustomerIndividualInput.fullName,
-          insertCustomerIndividualInput.emails,
-          insertCustomerIndividualInput.phoneNumbers,
-          insertCustomerIndividualInput.addresses,
-          insertCustomerIndividualInput.language,
+          customerIndividualInsertInput.fullName,
+          customerIndividualInsertInput.emails,
+          customerIndividualInsertInput.phoneNumbers,
+          customerIndividualInsertInput.addresses,
+          customerIndividualInsertInput.language,
           isArchived = false,
           createdAt = CreatedAt(instantNow),
           updatedAt = UpdatedAt(instantNow),
         )
 
-        customerBookRepository.insertCustomerIndividual(organizationID, insertCustomerIndividualInput).zioValue shouldBe
+        customerBookRepository.insertCustomerIndividual(organizationID, customerIndividualInsertInput).zioValue shouldBe
           customerID
 
         postgresClient.executeQuery(customerBookQueries.getAllCustomerIndividualDetailsRowsTesting).zioValue shouldBe
@@ -91,7 +91,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val organizationID                = arbitrarySample[OrganizationID]
         val customerID1                   = arbitrarySample[CustomerID]
         val customerID2                   = arbitrarySample[CustomerID]
-        val insertCustomerIndividualInput = arbitrarySample[InsertCustomerIndividualInput]
+        val customerIndividualInsertInput = arbitrarySample[CustomerIndividualInsertInput]
 
         customerID1 shouldNot equal(customerID2)
 
@@ -102,10 +102,10 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           (() => idGeneratorMock.generateID).expects().returningZIO(customerID2.value).once(),
         )
 
-        customerBookRepository.insertCustomerIndividual(organizationID, insertCustomerIndividualInput).zioValue
+        customerBookRepository.insertCustomerIndividual(organizationID, customerIndividualInsertInput).zioValue
 
         val serviceError =
-          customerBookRepository.insertCustomerIndividual(organizationID, insertCustomerIndividualInput).zioError
+          customerBookRepository.insertCustomerIndividual(organizationID, customerIndividualInsertInput).zioError
         serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
         serviceError.message shouldBe "A customer with the given name already exists in this organization"
         serviceError.underlying.value shouldBe a[DbException]
@@ -121,8 +121,8 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerID                   = arbitrarySample[CustomerID]
         val customerBusinessContactID    = arbitrarySample[CustomerBusinessContactID]
         val customerBusinessContactInput = arbitrarySample[CustomerBusinessContactInput]
-        val insertCustomerBusinessInput  =
-          arbitrarySample[InsertCustomerBusinessInput].copy(customerBusinessContacts =
+        val customerBusinessInsertInput  =
+          arbitrarySample[CustomerBusinessInsertInput].copy(customerBusinessContacts =
             List(customerBusinessContactInput)
           )
 
@@ -135,12 +135,12 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessDetailsRowExpected = CustomerBusinessDetailsRow(
           organizationID,
           customerID,
-          insertCustomerBusinessInput.businessName,
-          insertCustomerBusinessInput.taxID,
-          insertCustomerBusinessInput.emails,
-          insertCustomerBusinessInput.phoneNumbers,
-          insertCustomerBusinessInput.addresses,
-          insertCustomerBusinessInput.language,
+          customerBusinessInsertInput.businessName,
+          customerBusinessInsertInput.taxID,
+          customerBusinessInsertInput.emails,
+          customerBusinessInsertInput.phoneNumbers,
+          customerBusinessInsertInput.addresses,
+          customerBusinessInsertInput.language,
           isArchived = false,
           createdAt = CreatedAt(instantNow),
           updatedAt = UpdatedAt(instantNow),
@@ -158,7 +158,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           isArchived = false,
         )
 
-        customerBookRepository.insertCustomerBusiness(organizationID, insertCustomerBusinessInput).zioValue shouldBe
+        customerBookRepository.insertCustomerBusiness(organizationID, customerBusinessInsertInput).zioValue shouldBe
           customerID
 
         postgresClient
@@ -176,8 +176,8 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val organizationID              = arbitrarySample[OrganizationID]
         val customerID1                 = arbitrarySample[CustomerID]
         val customerID2                 = arbitrarySample[CustomerID]
-        val insertCustomerBusinessInput =
-          arbitrarySample[InsertCustomerBusinessInput].copy(customerBusinessContacts = List.empty)
+        val customerBusinessInsertInput =
+          arbitrarySample[CustomerBusinessInsertInput].copy(customerBusinessContacts = List.empty)
 
         customerID1 shouldNot equal(customerID2)
 
@@ -188,10 +188,10 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           (() => idGeneratorMock.generateID).expects().returningZIO(customerID2.value).once(),
         )
 
-        customerBookRepository.insertCustomerBusiness(organizationID, insertCustomerBusinessInput).zioValue
+        customerBookRepository.insertCustomerBusiness(organizationID, customerBusinessInsertInput).zioValue
 
         val serviceError =
-          customerBookRepository.insertCustomerBusiness(organizationID, insertCustomerBusinessInput).zioError
+          customerBookRepository.insertCustomerBusiness(organizationID, customerBusinessInsertInput).zioError
         serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
         serviceError.message shouldBe "A customer with the given name already exists in this organization"
         serviceError.underlying.value shouldBe a[DbException]
@@ -206,9 +206,9 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val organizationID                = arbitrarySample[OrganizationID]
         val customerIDIndividual          = arbitrarySample[CustomerID]
         val customerIDBusiness            = arbitrarySample[CustomerID]
-        val insertCustomerIndividualInput = arbitrarySample[InsertCustomerIndividualInput]
-        val insertCustomerBusinessInput   =
-          arbitrarySample[InsertCustomerBusinessInput].copy(customerBusinessContacts = List.empty)
+        val customerIndividualInsertInput = arbitrarySample[CustomerIndividualInsertInput]
+        val customerBusinessInsertInput   =
+          arbitrarySample[CustomerBusinessInsertInput].copy(customerBusinessContacts = List.empty)
 
         customerIDIndividual shouldNot equal(customerIDBusiness)
 
@@ -221,11 +221,11 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerIndividualDetailsRowExpected = CustomerIndividualDetailsRow(
           organizationID,
           customerIDIndividual,
-          insertCustomerIndividualInput.fullName,
-          insertCustomerIndividualInput.emails,
-          insertCustomerIndividualInput.phoneNumbers,
-          insertCustomerIndividualInput.addresses,
-          insertCustomerIndividualInput.language,
+          customerIndividualInsertInput.fullName,
+          customerIndividualInsertInput.emails,
+          customerIndividualInsertInput.phoneNumbers,
+          customerIndividualInsertInput.addresses,
+          customerIndividualInsertInput.language,
           isArchived = false,
           createdAt = CreatedAt(instantNow),
           updatedAt = UpdatedAt(instantNow),
@@ -233,19 +233,19 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessDetailsRowExpected = CustomerBusinessDetailsRow(
           organizationID,
           customerIDBusiness,
-          insertCustomerBusinessInput.businessName,
-          insertCustomerBusinessInput.taxID,
-          insertCustomerBusinessInput.emails,
-          insertCustomerBusinessInput.phoneNumbers,
-          insertCustomerBusinessInput.addresses,
-          insertCustomerBusinessInput.language,
+          customerBusinessInsertInput.businessName,
+          customerBusinessInsertInput.taxID,
+          customerBusinessInsertInput.emails,
+          customerBusinessInsertInput.phoneNumbers,
+          customerBusinessInsertInput.addresses,
+          customerBusinessInsertInput.language,
           isArchived = false,
           createdAt = CreatedAt(instantNow),
           updatedAt = UpdatedAt(instantNow),
         )
 
         customerBookRepository
-          .insertCustomers(organizationID, List(insertCustomerIndividualInput), List(insertCustomerBusinessInput))
+          .insertCustomers(organizationID, List(customerIndividualInsertInput), List(customerBusinessInsertInput))
           .zioValue shouldBe List(customerIDIndividual, customerIDBusiness)
 
         postgresClient
@@ -424,18 +424,18 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessContactRowForeign = customerBusinessContactRowUpdate.copy(
           organizationID = customerBusinessDetailsRowForeign.organizationID
         )
-        val updateCustomerBusinessContactInputSecond = UpdateCustomerBusinessContactInput(
+        val customerBusinessContactUpdateInputSecond = CustomerBusinessContactUpdateInput(
           customerBusinessContactRowUpdateSecond.customerBusinessContactID,
           Some(arbitrarySample[CustomerFullName]),
           Some(None),
           Some(None),
           Some(None),
         )
-        val insertCustomerBusinessInput        = arbitrarySample[InsertCustomerBusinessInput]
+        val customerBusinessInsertInput        = arbitrarySample[CustomerBusinessInsertInput]
         val customerTaxID                      = arbitrarySample[CustomerTaxID]
         val customerEmail                      = arbitrarySample[CustomerEmail]
         val customerPhoneNumber                = arbitrarySample[CustomerPhoneNumber]
-        val updateCustomerBusinessContactInput = arbitrarySample[UpdateCustomerBusinessContactInput].copy(
+        val customerBusinessContactUpdateInput = arbitrarySample[CustomerBusinessContactUpdateInput].copy(
           customerBusinessContactID = customerBusinessContactRowUpdate.customerBusinessContactID,
           fullName = Some(arbitrarySample[CustomerFullName]),
           role = Some(Some(arbitrarySample[CustomerBusinessContactRole])),
@@ -448,22 +448,22 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         )
         val customerBusinessContactID          = arbitrarySample[CustomerBusinessContactID]
         val customerBusinessDetailsRowExpected = customerBusinessDetailsRow.copy(
-          businessName = insertCustomerBusinessInput.businessName,
-          emails = insertCustomerBusinessInput.emails,
+          businessName = customerBusinessInsertInput.businessName,
+          emails = customerBusinessInsertInput.emails,
           taxID = Some(customerTaxID),
-          phoneNumbers = insertCustomerBusinessInput.phoneNumbers,
-          addresses = insertCustomerBusinessInput.addresses,
+          phoneNumbers = customerBusinessInsertInput.phoneNumbers,
+          addresses = customerBusinessInsertInput.addresses,
           updatedAt = UpdatedAt(instantNow),
         )
         val customerBusinessContactRowExpectedUpdated = customerBusinessContactRowUpdate.copy(
-          fullName = updateCustomerBusinessContactInput.fullName.value,
-          role = updateCustomerBusinessContactInput.role.value,
+          fullName = customerBusinessContactUpdateInput.fullName.value,
+          role = customerBusinessContactUpdateInput.role.value,
           email = Some(customerEmail),
           phoneNumber = Some(customerPhoneNumber),
           updatedAt = UpdatedAt(instantNow),
         )
         val customerBusinessContactRowExpectedUpdatedSecond = customerBusinessContactRowUpdateSecond.copy(
-          fullName = updateCustomerBusinessContactInputSecond.fullName.value,
+          fullName = customerBusinessContactUpdateInputSecond.fullName.value,
           role = None,
           email = None,
           phoneNumber = None,
@@ -526,15 +526,15 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           .updateCustomerBusiness(
             customerBusinessDetailsRow.organizationID,
             customerBusinessDetailsRow.customerID,
-            businessNameOptUpdate = Some(insertCustomerBusinessInput.businessName),
-            emailsOptUpdate = Some(insertCustomerBusinessInput.emails),
+            businessNameOptUpdate = Some(customerBusinessInsertInput.businessName),
+            emailsOptUpdate = Some(customerBusinessInsertInput.emails),
             taxIDOptUpdate = Some(Some(customerTaxID)),
-            phoneNumbersOptUpdate = Some(insertCustomerBusinessInput.phoneNumbers),
-            addressesOptUpdate = Some(insertCustomerBusinessInput.addresses),
-            updateCustomerBusinessContactInputs =
-              List(updateCustomerBusinessContactInput, updateCustomerBusinessContactInputSecond),
-            customerBusinessContactInputsInsert = List(customerBusinessContactInput),
-            customerBusinessContactIDsArchive = List(customerBusinessContactRowArchive.customerBusinessContactID),
+            phoneNumbersOptUpdate = Some(customerBusinessInsertInput.phoneNumbers),
+            addressesOptUpdate = Some(customerBusinessInsertInput.addresses),
+            customerBusinessContactUpdateInputs =
+              List(customerBusinessContactUpdateInput, customerBusinessContactUpdateInputSecond),
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
+            customerBusinessContactArchiveIDs = List(customerBusinessContactRowArchive.customerBusinessContactID),
           )
           .zioValue shouldBe Some(customerBusinessDetailsRowExpected)
 
@@ -571,7 +571,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           phoneNumber = Some(arbitrarySample[CustomerPhoneNumber]),
           isArchived = false,
         )
-        val updateCustomerBusinessContactInput = UpdateCustomerBusinessContactInput(
+        val customerBusinessContactUpdateInput = CustomerBusinessContactUpdateInput(
           customerBusinessContactRow.customerBusinessContactID,
           None,
           Some(None),
@@ -605,7 +605,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             customerBusinessDetailsRow.customerID,
             taxIDOptUpdate = Some(None),
             languageOptUpdate = None,
-            updateCustomerBusinessContactInputs = List(updateCustomerBusinessContactInput),
+            customerBusinessContactUpdateInputs = List(customerBusinessContactUpdateInput),
           )
           .zioValue shouldBe Some(customerBusinessDetailsRowExpected)
 
@@ -634,7 +634,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           isArchived = false,
         )
         val customerFullName                   = arbitrarySample[CustomerFullName]
-        val updateCustomerBusinessContactInput = UpdateCustomerBusinessContactInput(
+        val customerBusinessContactUpdateInput = CustomerBusinessContactUpdateInput(
           customerBusinessContactRow.customerBusinessContactID,
           Some(customerFullName),
           None,
@@ -670,7 +670,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             phoneNumbersOptUpdate = Some(Nil),
             addressesOptUpdate = Some(Nil),
             languageOptUpdate = None,
-            updateCustomerBusinessContactInputs = List(updateCustomerBusinessContactInput),
+            customerBusinessContactUpdateInputs = List(customerBusinessContactUpdateInput),
           )
           .zioValue shouldBe Some(customerBusinessDetailsRowExpected)
 
@@ -693,15 +693,15 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessContactIDInvalid    = arbitrarySample[CustomerBusinessContactID]
         val customerBusinessDetailsRows         = List(customerBusinessDetailsRow)
         val customerBusinessContactRows         = List(customerBusinessContactRow)
-        val updateCustomerBusinessContactInputs = List(
-          UpdateCustomerBusinessContactInput(
+        val customerBusinessContactUpdateInputs = List(
+          CustomerBusinessContactUpdateInput(
             customerBusinessContactRow.customerBusinessContactID,
             Some(arbitrarySample[CustomerFullName]),
             None,
             None,
             None,
           ),
-          UpdateCustomerBusinessContactInput(
+          CustomerBusinessContactUpdateInput(
             customerBusinessContactIDInvalid,
             Some(arbitrarySample[CustomerFullName]),
             None,
@@ -732,13 +732,13 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             customerBusinessDetailsRow.customerID,
             businessNameOptUpdate = Some(arbitrarySample[CustomerBusinessName]),
             taxIDOptUpdate = Some(None),
-            updateCustomerBusinessContactInputs = updateCustomerBusinessContactInputs,
-            customerBusinessContactInputsInsert = List(customerBusinessContactInput),
+            customerBusinessContactUpdateInputs = customerBusinessContactUpdateInputs,
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
           )
           .zioError
 
         serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-          s"Failed to update customer business with ID: [${customerBusinessDetailsRow.customerID}]. Some customer business contact IDs do not exist, belong to another customer business, or are archived. Requested: [${updateCustomerBusinessContactInputs.map(_.customerBusinessContactID)}], Found: [${List(customerBusinessContactRow)}]"
+          s"Failed to update customer business with ID: [${customerBusinessDetailsRow.customerID}]. Some customer business contact IDs do not exist, belong to another customer business, or are archived. Requested: [${customerBusinessContactUpdateInputs.map(_.customerBusinessContactID)}], Found: [${List(customerBusinessContactRow)}]"
         )
         postgresClient
           .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
@@ -764,15 +764,15 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessContactIDInvalid    = customerBusinessContactRowInvalid.customerBusinessContactID
         val customerBusinessDetailsRows         = List(customerBusinessDetailsRow)
         val customerBusinessContactRows         = List(customerBusinessContactRow, customerBusinessContactRowInvalid)
-        val updateCustomerBusinessContactInputs = List(
-          UpdateCustomerBusinessContactInput(
+        val customerBusinessContactUpdateInputs = List(
+          CustomerBusinessContactUpdateInput(
             customerBusinessContactRow.customerBusinessContactID,
             Some(arbitrarySample[CustomerFullName]),
             None,
             None,
             None,
           ),
-          UpdateCustomerBusinessContactInput(
+          CustomerBusinessContactUpdateInput(
             customerBusinessContactIDInvalid,
             Some(arbitrarySample[CustomerFullName]),
             None,
@@ -803,13 +803,13 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             customerBusinessDetailsRow.customerID,
             businessNameOptUpdate = Some(arbitrarySample[CustomerBusinessName]),
             taxIDOptUpdate = Some(None),
-            updateCustomerBusinessContactInputs = updateCustomerBusinessContactInputs,
-            customerBusinessContactInputsInsert = List(customerBusinessContactInput),
+            customerBusinessContactUpdateInputs = customerBusinessContactUpdateInputs,
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
           )
           .zioError
 
         serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-          s"Failed to update customer business with ID: [${customerBusinessDetailsRow.customerID}]. Some customer business contact IDs do not exist, belong to another customer business, or are archived. Requested: [${updateCustomerBusinessContactInputs.map(_.customerBusinessContactID)}], Found: [${List(customerBusinessContactRow)}]"
+          s"Failed to update customer business with ID: [${customerBusinessDetailsRow.customerID}]. Some customer business contact IDs do not exist, belong to another customer business, or are archived. Requested: [${customerBusinessContactUpdateInputs.map(_.customerBusinessContactID)}], Found: [${List(customerBusinessContactRow)}]"
         )
         postgresClient
           .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
@@ -840,15 +840,15 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessDetailsRows      = List(customerBusinessDetailsRow, customerBusinessDetailsRowForeign)
         val customerBusinessContactRows      = List(customerBusinessContactRow, customerBusinessContactRowInvalid)
         customerBusinessDetailsRowForeign.customerID shouldNot equal(customerBusinessDetailsRow.customerID)
-        val updateCustomerBusinessContactInputs = List(
-          UpdateCustomerBusinessContactInput(
+        val customerBusinessContactUpdateInputs = List(
+          CustomerBusinessContactUpdateInput(
             customerBusinessContactRow.customerBusinessContactID,
             Some(arbitrarySample[CustomerFullName]),
             None,
             None,
             None,
           ),
-          UpdateCustomerBusinessContactInput(
+          CustomerBusinessContactUpdateInput(
             customerBusinessContactIDInvalid,
             Some(arbitrarySample[CustomerFullName]),
             None,
@@ -879,13 +879,13 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             customerBusinessDetailsRow.customerID,
             businessNameOptUpdate = Some(arbitrarySample[CustomerBusinessName]),
             taxIDOptUpdate = Some(None),
-            updateCustomerBusinessContactInputs = updateCustomerBusinessContactInputs,
-            customerBusinessContactInputsInsert = List(customerBusinessContactInput),
+            customerBusinessContactUpdateInputs = customerBusinessContactUpdateInputs,
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
           )
           .zioError
 
         serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-          s"Failed to update customer business with ID: [${customerBusinessDetailsRow.customerID}]. Some customer business contact IDs do not exist, belong to another customer business, or are archived. Requested: [${updateCustomerBusinessContactInputs.map(_.customerBusinessContactID)}], Found: [${List(customerBusinessContactRow)}]"
+          s"Failed to update customer business with ID: [${customerBusinessDetailsRow.customerID}]. Some customer business contact IDs do not exist, belong to another customer business, or are archived. Requested: [${customerBusinessContactUpdateInputs.map(_.customerBusinessContactID)}], Found: [${List(customerBusinessContactRow)}]"
         )
         postgresClient
           .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
@@ -917,15 +917,15 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessDetailsRows      = List(customerBusinessDetailsRow, customerBusinessDetailsRowForeign)
         val customerBusinessContactRows      = List(customerBusinessContactRow, customerBusinessContactRowInvalid)
         customerBusinessDetailsRowForeign.organizationID shouldNot equal(customerBusinessDetailsRow.organizationID)
-        val updateCustomerBusinessContactInputs = List(
-          UpdateCustomerBusinessContactInput(
+        val customerBusinessContactUpdateInputs = List(
+          CustomerBusinessContactUpdateInput(
             customerBusinessContactRow.customerBusinessContactID,
             Some(arbitrarySample[CustomerFullName]),
             None,
             None,
             None,
           ),
-          UpdateCustomerBusinessContactInput(
+          CustomerBusinessContactUpdateInput(
             customerBusinessContactIDInvalid,
             Some(arbitrarySample[CustomerFullName]),
             None,
@@ -956,13 +956,13 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             customerBusinessDetailsRow.customerID,
             businessNameOptUpdate = Some(arbitrarySample[CustomerBusinessName]),
             taxIDOptUpdate = Some(None),
-            updateCustomerBusinessContactInputs = updateCustomerBusinessContactInputs,
-            customerBusinessContactInputsInsert = List(customerBusinessContactInput),
+            customerBusinessContactUpdateInputs = customerBusinessContactUpdateInputs,
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
           )
           .zioError
 
         serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-          s"Failed to update customer business with ID: [${customerBusinessDetailsRow.customerID}]. Some customer business contact IDs do not exist, belong to another customer business, or are archived. Requested: [${updateCustomerBusinessContactInputs.map(_.customerBusinessContactID)}], Found: [${List(customerBusinessContactRow)}]"
+          s"Failed to update customer business with ID: [${customerBusinessDetailsRow.customerID}]. Some customer business contact IDs do not exist, belong to another customer business, or are archived. Requested: [${customerBusinessContactUpdateInputs.map(_.customerBusinessContactID)}], Found: [${List(customerBusinessContactRow)}]"
         )
         postgresClient
           .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
@@ -979,7 +979,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
 
         val customerBusinessContactID          = arbitrarySample[CustomerBusinessContactID]
         val customerBusinessContactInput       = arbitrarySample[CustomerBusinessContactInput]
-        val updateCustomerBusinessContactInput = arbitrarySample[UpdateCustomerBusinessContactInput]
+        val customerBusinessContactUpdateInput = arbitrarySample[CustomerBusinessContactUpdateInput]
 
         inSequence(
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
@@ -992,9 +992,9 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             customerID,
             businessNameOptUpdate = Some(arbitrarySample[CustomerBusinessName]),
             taxIDOptUpdate = Some(None),
-            updateCustomerBusinessContactInputs = List(updateCustomerBusinessContactInput),
-            customerBusinessContactInputsInsert = List(customerBusinessContactInput),
-            customerBusinessContactIDsArchive = customerBusinessContactIDs,
+            customerBusinessContactUpdateInputs = List(customerBusinessContactUpdateInput),
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
+            customerBusinessContactArchiveIDs = customerBusinessContactIDs,
           )
           .zioValue shouldBe None
 
@@ -1023,7 +1023,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
 
         val customerBusinessContactID          = arbitrarySample[CustomerBusinessContactID]
         val customerBusinessContactInput       = arbitrarySample[CustomerBusinessContactInput]
-        val updateCustomerBusinessContactInput = arbitrarySample[UpdateCustomerBusinessContactInput]
+        val customerBusinessContactUpdateInput = arbitrarySample[CustomerBusinessContactUpdateInput]
 
         inSequence(
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
@@ -1036,9 +1036,9 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             customerID,
             businessNameOptUpdate = Some(arbitrarySample[CustomerBusinessName]),
             taxIDOptUpdate = Some(None),
-            updateCustomerBusinessContactInputs = List(updateCustomerBusinessContactInput),
-            customerBusinessContactInputsInsert = List(customerBusinessContactInput),
-            customerBusinessContactIDsArchive = customerBusinessContactIDs,
+            customerBusinessContactUpdateInputs = List(customerBusinessContactUpdateInput),
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
+            customerBusinessContactArchiveIDs = customerBusinessContactIDs,
           )
           .zioValue shouldBe None
 
@@ -1073,7 +1073,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
 
         val customerBusinessContactID          = arbitrarySample[CustomerBusinessContactID]
         val customerBusinessContactInput       = arbitrarySample[CustomerBusinessContactInput]
-        val updateCustomerBusinessContactInput = arbitrarySample[UpdateCustomerBusinessContactInput]
+        val customerBusinessContactUpdateInput = arbitrarySample[CustomerBusinessContactUpdateInput]
 
         inSequence(
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
@@ -1086,9 +1086,9 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             customerID,
             businessNameOptUpdate = Some(arbitrarySample[CustomerBusinessName]),
             taxIDOptUpdate = Some(None),
-            updateCustomerBusinessContactInputs = List(updateCustomerBusinessContactInput),
-            customerBusinessContactInputsInsert = List(customerBusinessContactInput),
-            customerBusinessContactIDsArchive = customerBusinessContactIDs,
+            customerBusinessContactUpdateInputs = List(customerBusinessContactUpdateInput),
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
+            customerBusinessContactArchiveIDs = customerBusinessContactIDs,
           )
           .zioValue shouldBe None
 
@@ -1113,7 +1113,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
 
         val customerBusinessContactID          = arbitrarySample[CustomerBusinessContactID]
         val customerBusinessContactInput       = arbitrarySample[CustomerBusinessContactInput]
-        val updateCustomerBusinessContactInput = arbitrarySample[UpdateCustomerBusinessContactInput]
+        val customerBusinessContactUpdateInput = arbitrarySample[CustomerBusinessContactUpdateInput]
 
         inSequence(
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
@@ -1126,9 +1126,9 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             customerID,
             businessNameOptUpdate = Some(arbitrarySample[CustomerBusinessName]),
             taxIDOptUpdate = Some(None),
-            updateCustomerBusinessContactInputs = List(updateCustomerBusinessContactInput),
-            customerBusinessContactInputsInsert = List(customerBusinessContactInput),
-            customerBusinessContactIDsArchive = customerBusinessContactIDs,
+            customerBusinessContactUpdateInputs = List(customerBusinessContactUpdateInput),
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
+            customerBusinessContactArchiveIDs = customerBusinessContactIDs,
           )
           .zioValue shouldBe None
 
@@ -1170,7 +1170,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           isArchived = false,
         )
         val customerBusinessContactIDMissing  = arbitrarySample[CustomerBusinessContactID]
-        val customerBusinessContactIDsArchive = List(
+        val customerBusinessContactArchiveIDs = List(
           customerBusinessContactRow.customerBusinessContactID,
           customerBusinessContactRowArchived.customerBusinessContactID,
           customerBusinessContactRowOther.customerBusinessContactID,
@@ -1196,7 +1196,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
 
         customerBusinessDetailsRowOther.customerID shouldNot equal(customerBusinessDetailsRow.customerID)
         customerBusinessDetailsRowForeign.organizationID shouldNot equal(customerBusinessDetailsRow.organizationID)
-        customerBusinessContactIDsArchive.distinct should have size customerBusinessContactIDsArchive.size
+        customerBusinessContactArchiveIDs.distinct should have size customerBusinessContactArchiveIDs.size
 
         postgresClient
           .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRows(customerBusinessDetailsRows))
@@ -1214,7 +1214,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           .updateCustomerBusiness(
             customerBusinessDetailsRow.organizationID,
             customerBusinessDetailsRow.customerID,
-            customerBusinessContactIDsArchive = customerBusinessContactIDsArchive,
+            customerBusinessContactArchiveIDs = customerBusinessContactArchiveIDs,
           )
           .zioValue shouldBe Some(customerBusinessDetailsRow.copy(updatedAt = UpdatedAt(instantNow)))
 
@@ -1226,7 +1226,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           .updateCustomerBusiness(
             customerBusinessDetailsRow.organizationID,
             customerBusinessDetailsRow.customerID,
-            customerBusinessContactIDsArchive = customerBusinessContactIDsArchive,
+            customerBusinessContactArchiveIDs = customerBusinessContactArchiveIDs,
           )
           .zioValue shouldBe Some(customerBusinessDetailsRow.copy(updatedAt = UpdatedAt(instantNowNext)))
 
@@ -1256,7 +1256,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           isArchived = false,
         )
         val customerBusinessContactInput       = arbitrarySample[CustomerBusinessContactInput]
-        val updateCustomerBusinessContactInput = UpdateCustomerBusinessContactInput(
+        val customerBusinessContactUpdateInput = CustomerBusinessContactUpdateInput(
           customerBusinessContactRow.customerBusinessContactID,
           Some(arbitrarySample[CustomerFullName]),
           Some(None),
@@ -1290,9 +1290,9 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             customerBusinessDetailsRow.customerID,
             businessNameOptUpdate = Some(arbitrarySample[CustomerBusinessName]),
             taxIDOptUpdate = Some(None),
-            updateCustomerBusinessContactInputs = List(updateCustomerBusinessContactInput),
-            customerBusinessContactInputsInsert = List(customerBusinessContactInput),
-            customerBusinessContactIDsArchive = List(customerBusinessContactRowArchive.customerBusinessContactID),
+            customerBusinessContactUpdateInputs = List(customerBusinessContactUpdateInput),
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
+            customerBusinessContactArchiveIDs = List(customerBusinessContactRowArchive.customerBusinessContactID),
           )
           .zioError
 
@@ -1344,8 +1344,8 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             customerBusinessDetailsRow.organizationID,
             customerBusinessDetailsRow.customerID,
             businessNameOptUpdate = Some(customerBusinessDetailsRowExisting.businessName),
-            customerBusinessContactInputsInsert = List(customerBusinessContactInput),
-            customerBusinessContactIDsArchive = List(customerBusinessContactRow.customerBusinessContactID),
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
+            customerBusinessContactArchiveIDs = List(customerBusinessContactRow.customerBusinessContactID),
           )
           .zioError
 

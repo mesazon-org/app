@@ -4,12 +4,10 @@ import com.dimafeng.testcontainers.*
 import com.github.plokhotnyuk.jsoniter_scala.core.*
 import com.github.plokhotnyuk.jsoniter_scala.macros.*
 import fs2.io.net.Network
-import io.github.iltotore.iron.chimney.given
 import io.mesazon.domain.gateway.*
 import io.mesazon.gateway.it.client.GatewayClient.GatewayClientConfig
 import io.mesazon.gateway.json.tapir.given
 import io.mesazon.gateway.smithy
-import io.scalaland.chimney.dsl.*
 import org.testcontainers.containers.wait.strategy.Wait
 import smithy4s.Nullable
 import sttp.client4.*
@@ -70,13 +68,28 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
     override def nullValue: smithy.AddressType = null
   }
 
-  given JsonValueCodec[smithy.SignUpEmailPostRequest]        = JsonCodecMaker.make[smithy.SignUpEmailPostRequest]
-  given JsonValueCodec[smithy.SignUpVerifyEmailPostRequest]  = JsonCodecMaker.make[smithy.SignUpVerifyEmailPostRequest]
-  given JsonValueCodec[smithy.OnboardPasswordPostRequest]    = JsonCodecMaker.make[smithy.OnboardPasswordPostRequest]
-  given JsonValueCodec[smithy.OnboardDetailsPostRequest]     = JsonCodecMaker.make[smithy.OnboardDetailsPostRequest]
-  given JsonValueCodec[smithy.ForgotPasswordPostRequest]     = JsonCodecMaker.make[smithy.ForgotPasswordPostRequest]
-  given JsonValueCodec[smithy.TokenRefreshPostRequest]       = JsonCodecMaker.make[smithy.TokenRefreshPostRequest]
-  given JsonValueCodec[smithy.CreateOrganizationPostRequest] = JsonCodecMaker.make[smithy.CreateOrganizationPostRequest]
+  given JsonValueCodec[smithy.OrganizationStage] = new JsonValueCodec[smithy.OrganizationStage] {
+    override def decodeValue(in: JsonReader, default: smithy.OrganizationStage): smithy.OrganizationStage = {
+      val organizationStageRaw = in.readString(null)
+      smithy.OrganizationStage
+        .fromString(organizationStageRaw)
+        .getOrElse(in.decodeError(s"Unknown OrganizationStage: [$organizationStageRaw]"))
+    }
+
+    override def encodeValue(organizationStage: smithy.OrganizationStage, out: JsonWriter): Unit =
+      out.writeVal(organizationStage.stringValue)
+
+    override def nullValue: smithy.OrganizationStage = null
+  }
+
+  given JsonValueCodec[smithy.SignUpEmailPostRequest]       = JsonCodecMaker.make[smithy.SignUpEmailPostRequest]
+  given JsonValueCodec[smithy.SignUpVerifyEmailPostRequest] = JsonCodecMaker.make[smithy.SignUpVerifyEmailPostRequest]
+  given JsonValueCodec[smithy.OnboardPasswordPostRequest]   = JsonCodecMaker.make[smithy.OnboardPasswordPostRequest]
+  given JsonValueCodec[smithy.OnboardDetailsPostRequest]    = JsonCodecMaker.make[smithy.OnboardDetailsPostRequest]
+  given JsonValueCodec[smithy.ForgotPasswordPostRequest]    = JsonCodecMaker.make[smithy.ForgotPasswordPostRequest]
+  given JsonValueCodec[smithy.TokenRefreshPostRequest]      = JsonCodecMaker.make[smithy.TokenRefreshPostRequest]
+  given JsonValueCodec[smithy.OrganizationManagementOrganizationPostRequest] =
+    JsonCodecMaker.make[smithy.OrganizationManagementOrganizationPostRequest]
   given JsonValueCodec[smithy.ForgotPasswordResetPostRequest] =
     JsonCodecMaker.make[smithy.ForgotPasswordResetPostRequest]
   given JsonValueCodec[smithy.ForgotPasswordVerifyOTPPostRequest] =
@@ -253,6 +266,10 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
     JsonCodecMaker.make[smithy.CustomerBookBusinessPutRequest](CodecMakerConfig.withTransientEmpty(false))
   given JsonValueCodec[smithy.CustomerBookIndividualPutRequest] =
     JsonCodecMaker.make[smithy.CustomerBookIndividualPutRequest](CodecMakerConfig.withTransientEmpty(false))
+  given JsonValueCodec[smithy.OrganizationManagementOrganizationPutRequest] =
+    JsonCodecMaker.make[smithy.OrganizationManagementOrganizationPutRequest](CodecMakerConfig.withTransientEmpty(false))
+  given JsonValueCodec[smithy.OrganizationManagementOrganizationOwnerPutRequest] =
+    JsonCodecMaker.make[smithy.OrganizationManagementOrganizationOwnerPutRequest]
   given JsonValueCodec[smithy.CustomerBookIndividualPostResponse] =
     JsonCodecMaker.make[smithy.CustomerBookIndividualPostResponse]
   given JsonValueCodec[smithy.CustomerBookBusinessPostResponse] =
@@ -282,9 +299,15 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
     JsonCodecMaker.make[smithy.CatalogueItemSummaryGetResponse]
   given JsonValueCodec[smithy.CatalogueItemUniquenessGetResponse] =
     JsonCodecMaker.make[smithy.CatalogueItemUniquenessGetResponse]
-  given JsonValueCodec[smithy.SignUpEmailPostResponse]        = JsonCodecMaker.make[smithy.SignUpEmailPostResponse]
-  given JsonValueCodec[smithy.CreateOrganizationPostResponse] =
-    JsonCodecMaker.make[smithy.CreateOrganizationPostResponse]
+  given JsonValueCodec[smithy.SignUpEmailPostResponse] = JsonCodecMaker.make[smithy.SignUpEmailPostResponse]
+  given JsonValueCodec[smithy.OrganizationManagementOrganizationPostResponse] =
+    JsonCodecMaker.make[smithy.OrganizationManagementOrganizationPostResponse]
+  given JsonValueCodec[smithy.OrganizationManagementOrganizationGetResponse] =
+    JsonCodecMaker.make[smithy.OrganizationManagementOrganizationGetResponse]
+  given JsonValueCodec[smithy.OrganizationManagementOrganizationUniquenessGetResponse] =
+    JsonCodecMaker.make[smithy.OrganizationManagementOrganizationUniquenessGetResponse]
+  given JsonValueCodec[smithy.OrganizationManagementPublicOrganizationUniquenessGetResponse] =
+    JsonCodecMaker.make[smithy.OrganizationManagementPublicOrganizationUniquenessGetResponse]
   given JsonValueCodec[smithy.TokenRefreshPostResponse]      = JsonCodecMaker.make[smithy.TokenRefreshPostResponse]
   given JsonValueCodec[smithy.ForgotPasswordPostResponse]    = JsonCodecMaker.make[smithy.ForgotPasswordPostResponse]
   given JsonValueCodec[smithy.SignUpVerifyEmailPostResponse] = JsonCodecMaker.make[smithy.SignUpVerifyEmailPostResponse]
@@ -446,39 +469,30 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
       .response(asJsonEitherOrFail[E, smithy.TokenRefreshPostResponse])
       .send(sttpBackend)
 
-  def createOrganizationPost[E: JsonValueCodec](
-      name: OrganizationName,
-      slug: OrganizationSlug,
-      tagline: Option[OrganizationTagline],
-      emails: List[OrganizationEmailEntryRequest],
-      phoneNumbers: List[OrganizationPhoneNumberEntryRequest],
-      addresses: List[OrganizationAddressEntry],
-      companyRegistrationNumberOpt: Option[OrganizationCompanyRegistrationNumber],
-      taxIDOpt: Option[OrganizationTaxID],
+  def organizationManagementOrganizationPost[E: JsonValueCodec](
+      organizationManagementOrganizationPostRequest: smithy.OrganizationManagementOrganizationPostRequest,
       accessTokenOpt: Option[AccessToken],
-  ): Task[Response[Either[E, smithy.CreateOrganizationPostResponse]]] =
+  ): Task[Response[Either[E, smithy.OrganizationManagementOrganizationPostResponse]]] =
     basicRequest
-      .post(externalUri.addPath("create", "organization"))
-      .body(
-        asJson(
-          smithy.CreateOrganizationPostRequest(
-            name = name.value,
-            slug = slug.value,
-            tagline = tagline.map(_.value),
-            emails = emails.map(entry => smithy.OrganizationEmailEntryRequest(entry.email.value, entry.isDefault)),
-            phoneNumbers = phoneNumbers.map(entry =>
-              smithy.OrganizationPhoneNumberEntryRequest(
-                smithy.PhoneNumberRequest(
-                  entry.phoneNumber.value.phoneNationalNumber.value,
-                  entry.phoneNumber.value.phoneCountryCode.value,
-                ),
-                entry.isDefault,
-              )
-            ),
-            addresses = addresses.transformInto[List[smithy.AddressEntryRequest]],
-            companyRegistrationNumber = companyRegistrationNumberOpt.map(_.value),
-            taxID = taxIDOpt.map(_.value),
-          )
+      .post(externalUri.addPath("organization-management", "organization"))
+      .body(asJson(organizationManagementOrganizationPostRequest))
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonEitherOrFail[E, smithy.OrganizationManagementOrganizationPostResponse])
+      .send(sttpBackend)
+
+  def organizationManagementOrganizationGet[E: JsonValueCodec](
+      organizationIDOpt: Option[OrganizationID],
+      accessTokenOpt: Option[AccessToken],
+  ): Task[Response[Either[E, smithy.OrganizationManagementOrganizationGetResponse]]] =
+    basicRequest
+      .get(externalUri.addPath("organization-management", "organization"))
+      .pipe(request =>
+        organizationIDOpt.fold(request)(organizationID =>
+          request.header(OrganizationIDHeader, organizationID.value.toString)
         )
       )
       .pipe(request =>
@@ -486,17 +500,143 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
           request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
         )
       )
-      .response(asJsonEitherOrFail[E, smithy.CreateOrganizationPostResponse])
+      .response(asJsonEitherOrFail[E, smithy.OrganizationManagementOrganizationGetResponse])
       .send(sttpBackend)
 
-  def uploadOrganizationLogoPost[E: JsonValueCodec](
+  def organizationManagementOrganizationPut[E: JsonValueCodec](
+      organizationManagementOrganizationPutRequest: smithy.OrganizationManagementOrganizationPutRequest,
       organizationIDOpt: Option[OrganizationID],
-      organizationLogoImageOriginalFileNameOpt: Option[ImageOriginalFileName],
-      logoBytes: Chunk[Byte],
       accessTokenOpt: Option[AccessToken],
   ): Task[Response[Either[E, Unit]]] =
     basicRequest
-      .post(externalUri.addPath("upload", "organization", "logo"))
+      .put(externalUri.addPath("organization-management", "organization"))
+      .body(asJson(organizationManagementOrganizationPutRequest))
+      .pipe(request =>
+        organizationIDOpt.fold(request)(organizationID =>
+          request.header(OrganizationIDHeader, organizationID.value.toString)
+        )
+      )
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonErrorUnit[E])
+      .send(sttpBackend)
+
+  def organizationManagementOrganizationUniquenessGet[E: JsonValueCodec](
+      slugOpt: Option[String],
+      organizationIDOpt: Option[OrganizationID],
+      accessTokenOpt: Option[AccessToken],
+  ): Task[Response[Either[E, smithy.OrganizationManagementOrganizationUniquenessGetResponse]]] = {
+    val organizationUniquenessUri = slugOpt.fold(
+      externalUri.addPath("organization-management", "organization", "uniqueness")
+    )(slug => externalUri.addPath("organization-management", "organization", "uniqueness").addParam("slug", slug))
+
+    basicRequest
+      .get(organizationUniquenessUri)
+      .pipe(request =>
+        organizationIDOpt.fold(request)(organizationID =>
+          request.header(OrganizationIDHeader, organizationID.value.toString)
+        )
+      )
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonEitherOrFail[E, smithy.OrganizationManagementOrganizationUniquenessGetResponse])
+      .send(sttpBackend)
+  }
+
+  def organizationManagementPublicOrganizationUniquenessGet[E: JsonValueCodec](
+      slugOpt: Option[String],
+      accessTokenOpt: Option[AccessToken],
+  ): Task[Response[Either[E, smithy.OrganizationManagementPublicOrganizationUniquenessGetResponse]]] = {
+    val publicOrganizationUniquenessUri = slugOpt.fold(
+      externalUri.addPath("organization-management", "public", "organization", "uniqueness")
+    )(slug =>
+      externalUri.addPath("organization-management", "public", "organization", "uniqueness").addParam("slug", slug)
+    )
+
+    basicRequest
+      .get(publicOrganizationUniquenessUri)
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonEitherOrFail[E, smithy.OrganizationManagementPublicOrganizationUniquenessGetResponse])
+      .send(sttpBackend)
+  }
+
+  def organizationManagementOrganizationOwnerPut[E: JsonValueCodec](
+      organizationManagementOrganizationOwnerPutRequest: smithy.OrganizationManagementOrganizationOwnerPutRequest,
+      organizationIDOpt: Option[OrganizationID],
+      accessTokenOpt: Option[AccessToken],
+  ): Task[Response[Either[E, Unit]]] =
+    basicRequest
+      .put(externalUri.addPath("organization-management", "organization", "owner"))
+      .body(asJson(organizationManagementOrganizationOwnerPutRequest))
+      .pipe(request =>
+        organizationIDOpt.fold(request)(organizationID =>
+          request.header(OrganizationIDHeader, organizationID.value.toString)
+        )
+      )
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonErrorUnit[E])
+      .send(sttpBackend)
+
+  def organizationManagementOrganizationUserLeavePut[E: JsonValueCodec](
+      organizationIDOpt: Option[OrganizationID],
+      accessTokenOpt: Option[AccessToken],
+  ): Task[Response[Either[E, Unit]]] =
+    basicRequest
+      .put(externalUri.addPath("organization-management", "organization", "user", "leave"))
+      .pipe(request =>
+        organizationIDOpt.fold(request)(organizationID =>
+          request.header(OrganizationIDHeader, organizationID.value.toString)
+        )
+      )
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonErrorUnit[E])
+      .send(sttpBackend)
+
+  def organizationManagementOrganizationArchivePut[E: JsonValueCodec](
+      organizationIDOpt: Option[OrganizationID],
+      accessTokenOpt: Option[AccessToken],
+  ): Task[Response[Either[E, Unit]]] =
+    basicRequest
+      .put(externalUri.addPath("organization-management", "organization", "archive"))
+      .pipe(request =>
+        organizationIDOpt.fold(request)(organizationID =>
+          request.header(OrganizationIDHeader, organizationID.value.toString)
+        )
+      )
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonErrorUnit[E])
+      .send(sttpBackend)
+
+  def organizationManagementFileUploadImageLogoPost[E: JsonValueCodec](
+      organizationIDOpt: Option[OrganizationID],
+      organizationLogoImageOriginalFileNameOpt: Option[ImageOriginalFileName],
+      imageBytes: Chunk[Byte],
+      accessTokenOpt: Option[AccessToken],
+  ): Task[Response[Either[E, Unit]]] =
+    basicRequest
+      .post(externalUri.addPath("organization-management", "file", "upload", "image", "logo"))
       .pipe(request =>
         organizationIDOpt.fold(request)(organizationID =>
           request.header(OrganizationIDHeader, organizationID.value.toString)
@@ -512,7 +652,7 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
           request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
         )
       )
-      .body(logoBytes.toArray)
+      .body(imageBytes.toArray)
       .contentType(MediaType.ApplicationOctetStream)
       .response(asJsonErrorUnit[E])
       .send(sttpBackend)

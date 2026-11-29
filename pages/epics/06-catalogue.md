@@ -32,7 +32,7 @@ The catalogue records what an organization sells. Each item has one or more vari
 #### Non-functional
 
 1. Every request identifies an organization. The person must be signed in, have completed personal onboarding, and belong to that organization.
-2. Owners, admins, and ordinary members can read. Only owners and admins can add, update, archive, or upload an image.
+2. Owners, admins, and ordinary users can read. Only owners and admins can add, update, archive, or upload an image.
 3. Price amounts use exactly two decimal places after validation without rounding. Selling-unit validation preserves the supplied decimal value, but very precise HTTP inputs can be rounded before validation; see [gap 11](#11-very-precise-input-numbers-can-be-rounded).
 4. A price currency is exactly the uppercase `EUR`, `USD`, or `GBP` code. Invalid currency values are rejected before field validation.
 5. When several validation problems are present, all are returned together in a deterministic order.
@@ -95,7 +95,7 @@ These are separate operations on a catalogue rather than one required journey.
 | 5. A name or SKU is already reserved by a non-archived record | - The request is rejected as a conflict |
 | 6. Several validation problems occur in one request | - Every problem is returned together in a deterministic order |
 | 7. A batch contains no items or one item fails | - The request is rejected and no item is stored |
-| 8. A member without an owner or admin role tries to add an item | - The request is rejected |
+| 8. A user without an owner or admin role tries to add an item | - The request is rejected |
 
 #### Requirements
 
@@ -173,7 +173,7 @@ Only item identifiers are returned. Variant identifiers are available when the i
 | 400 | `VALIDATION_ERROR` | A batch is empty, or one or more fields are invalid; all validation problems are returned together |
 | 400 | `BAD_REQUEST_ERROR` | The organization is missing, a required selling unit is missing, or the currency is not an exact supported code |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
-| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete or the person's role cannot add items |
+| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete or the person's role cannot add items. The organization is archived |
 | 409 | `CONFLICT_ERROR` | A non-archived item already has the name, or a non-archived variant already has the SKU |
 | 500 | `INTERNAL_SERVER_ERROR` | The person does not belong to the organization, or an unexpected error occurs |
 
@@ -193,7 +193,7 @@ Only item identifiers are returned. Variant identifiers are available when the i
 | 2. User uploads another image | - The new image replaces the previous image |
 | 3. The file is not a supported image or its name does not match its contents | - The request is rejected and the image is not stored |
 | 4. The item is missing, archived, or belongs to another organization | - The request is rejected and the image is not stored |
-| 5. A member without an owner or admin role tries to upload | - The request is rejected |
+| 5. A user without an owner or admin role tries to upload | - The request is rejected |
 
 #### Requirements
 
@@ -229,12 +229,12 @@ Response is empty.
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | A required request value is missing, the filename is unsupported, or the filename and image contents disagree |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
-| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete or the person's role cannot upload images |
+| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete or the person's role cannot upload images. The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | The person does not belong to the organization, the item cannot be found or is archived, the image cannot be processed, or an unexpected error occurs |
 
 ### 3. User Browses the Catalogue
 
-**Who can reach this step: any member of the organization.**
+**Who can reach this step: any user of the organization.**
 
 - The user sees every non-archived item and its non-archived variants.
 
@@ -249,7 +249,7 @@ Response is empty.
 
 #### Requirements
 
-1. Any organization member may browse the catalogue.
+1. Any organization user may browse the catalogue.
 2. Only non-archived items and variants are returned.
 3. Variant summaries include their optional price and SKU, required selling unit and status.
 4. Items and variants are returned in catalogue order.
@@ -297,12 +297,12 @@ Nothing changes.
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | The organization is missing |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
-| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete |
+| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete. The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | The person does not belong to the organization, or an unexpected error occurs |
 
 ### 4. User Opens an Item
 
-**Who can reach this step: any member of the organization.**
+**Who can reach this step: any user of the organization.**
 
 - The user opens one non-archived item to see its full details and variants.
 
@@ -363,7 +363,7 @@ Nothing changes.
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | The organization or item identifier is missing or malformed |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
-| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete |
+| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete. The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | The item does not exist, is archived, belongs to another organization, or an unexpected error occurs |
 
 ### 5. User Updates an Item
@@ -384,7 +384,7 @@ Nothing changes.
 | 5. An item is missing or archived | - The update succeeds without changing anything |
 | 6. A named variant is missing, archived, or belongs to another item | - The update is rejected and no changes are stored |
 | 7. A new name or SKU is already reserved | - The update is rejected as a conflict and no changes are stored |
-| 8. A member without an owner or admin role tries to update | - The request is rejected |
+| 8. A user without an owner or admin role tries to update | - The request is rejected |
 
 #### Requirements
 
@@ -440,7 +440,7 @@ Response is empty.
 | 400 | `VALIDATION_ERROR` | One or more item or variant fields are invalid; all such problems are returned together |
 | 400 | `BAD_REQUEST_ERROR` | The organization is missing, a required selling unit is missing, or a currency or status value is invalid |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
-| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete or the person's role cannot update items |
+| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete or the person's role cannot update items. The organization is archived |
 | 409 | `CONFLICT_ERROR` | A non-archived item already has the name, or a non-archived variant already has the SKU |
 | 500 | `INTERNAL_SERVER_ERROR` | A referenced variant is missing, archived, belongs to another item, or an unexpected error occurs |
 
@@ -486,7 +486,7 @@ The item and its variants are no longer returned by catalogue reads, while their
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | The organization or item identifier is missing or malformed |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
-| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete or the person's role cannot archive items |
+| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete or the person's role cannot archive items. The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | The person does not belong to the organization, or an unexpected error occurs |
 
 ### 7. User Archives a Variant
@@ -533,12 +533,12 @@ The selected variant is omitted from catalogue reads and its SKU becomes free. I
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | The organization or identifier is missing or malformed |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
-| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete, the person's role cannot archive variants, or the variant is the item's last non-archived variant |
+| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete, the person's role cannot archive variants, or the variant is the item's last non-archived variant. The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | The person does not belong to the organization, or an unexpected error occurs |
 
 ### 8. User Looks Up Chosen Items
 
-**Who can reach this step: any member of the organization.**
+**Who can reach this step: any user of the organization.**
 
 - The user may provide item identifiers to filter the same summaries returned by browsing.
 - No identifiers, or an empty list, returns every non-archived item.
@@ -555,7 +555,7 @@ The selected variant is omitted from catalogue reads and its SKU becomes free. I
 
 #### Requirements
 
-1. Any organization member may use this lookup.
+1. Any organization user may use this lookup.
 2. The identifier filter is optional and repeated identifiers do not duplicate results.
 3. Results use the same non-archived item and variant summaries as browsing.
 
@@ -583,12 +583,12 @@ Nothing changes.
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | The organization or an identifier is missing or malformed |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
-| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete |
+| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete. The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | The person does not belong to the organization, or an unexpected error occurs |
 
 ### 9. User Checks a Name or SKU Is Free
 
-**Who can reach this step: any member of the organization.**
+**Who can reach this step: any user of the organization.**
 
 - Before adding or updating an item, the user may check whether its name or a variant SKU is available.
 - While updating, the user may name the item and the variant being edited, so that their own current name and SKU are not counted against them.
@@ -610,7 +610,7 @@ Nothing changes.
 
 #### Requirements
 
-1. Any organization member may check availability.
+1. Any organization user may check availability.
 2. At least one of name and SKU must be supplied. When neither is supplied, both fields are named in the validation response.
 3. Name and SKU checks use the same non-archived scope and case-insensitive SKU rule as add and update.
 4. An optional item identifier leaves that item out of the name check, and an optional variant identifier leaves that variant out of the SKU check, for use while updating. Each identifier affects only its own check. When an identifier is left out, as when checking a new item or variant, every non-archived record counts. *Before this round, the check took no identifiers and counted the record being edited, so an unchanged name or SKU was reported as taken (user decision).*
@@ -645,7 +645,7 @@ Nothing changes and no name or SKU is reserved.
 | 400 | `VALIDATION_ERROR` | Neither a name nor a SKU was supplied, or a supplied name or SKU is invalid; both fields are named when neither is supplied |
 | 400 | `BAD_REQUEST_ERROR` | The organization is missing. A malformed item or variant identifier is refused with 400 but without this code ([gap 15](#15-unreadable-request-values-lack-the-bad-request-code)) |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
-| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete |
+| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete. The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | The person does not belong to the organization, or an unexpected error occurs |
 
 ### 10. User Extracts Catalogue Items from an Image or File
@@ -687,7 +687,7 @@ It reports inferred, missing and duplicate fields the same way as [extracting cu
 | 18. The file cannot be read as a CSV or Excel file, or is larger than 20 MB | - The request fails and no candidate result is returned |
 | 19. The AI service has a temporary failure | - The service tries again up to two more times - If every attempt fails, the request fails with no partial result |
 | 20. The AI service rejects the request or sends back an unusable answer | - The request fails without retrying that response |
-| 21. A member without an owner or admin role tries this step | - The request is rejected |
+| 21. A user without an owner or admin role tries this step | - The request is rejected |
 | 22. The user reads the same image or file again | - The read is allowed and nothing from the previous read is reused or stored |
 | 23. The user sends an Excel workbook with several sheets | - Only the first sheet is read |
 | 24. The user sends a legacy `.xls` file | - It is read in the same way as an `.xlsx` file |
@@ -847,7 +847,7 @@ Examples:
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | The organization is missing, the file name is missing or malformed, the file name and content do not agree, or the processing message exceeds 2,000 characters after trimming |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
-| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete or the person's role does not allow extraction |
+| 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete or the person's role does not allow extraction. The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | The upload cannot be read, is larger than 20 MB, is not genuinely readable as a CSV or Excel file, the person does not belong to the organization, the AI service fails (including a PDF it cannot read because it is password-protected, damaged or too long, or because its content is not a PDF), or an unexpected error occurs |
 
 ### Known gaps and open questions
@@ -868,7 +868,7 @@ The product limit is 20 MB, but the current streaming transport can stall on an 
 
 Naming an organization that the signed-in person does not belong to returns a server error. This is the same unresolved organization-membership behavior described in [Organization Onboarding gap 3]({{ site.baseurl }}{% link epics/04-organization-onboarding.md %}#3-not-belonging-to-an-organization-is-reported-as-a-server-error).
 
-**To decide:** whether a non-member should receive the same refusal as a member without the required role, or a response that identifies the organization access problem.
+**To decide:** whether someone who is not a user of the organization should receive the same refusal as a user without the required role, or a response that identifies the organization access problem.
 
 #### 4. Very large valid requests can fail during persistence
 

@@ -1,5 +1,6 @@
 package io.mesazon.gateway.repository
 
+import cats.data.NonEmptyList
 import io.github.gaelrenoux.tranzactio.*
 import io.mesazon.clock.TimeProvider
 import io.mesazon.domain.gateway.*
@@ -25,6 +26,8 @@ trait UserDetailsRepository {
   def getUserDetails(userID: UserID): IO[ServiceError, Option[UserDetailsRow]]
 
   def getUserDetailsByEmail(email: Email): IO[ServiceError, Option[UserDetailsRow]]
+
+  def getUserDetailsByUserIDs(userIDs: NonEmptyChunk[UserID]): IO[ServiceError, List[UserDetailsRow]]
 }
 
 object UserDetailsRepository {
@@ -106,6 +109,15 @@ object UserDetailsRepository {
         )
         .mapError(e =>
           ServiceError.InternalServerError.RepositoryError(s"Failed to getUserDetailsByEmail: [$email]", e)
+        )
+
+    override def getUserDetailsByUserIDs(userIDs: NonEmptyChunk[UserID]): IO[ServiceError, List[UserDetailsRow]] =
+      database
+        .transactionOrWiden(
+          userDetailsQueries.getUserDetailsByUserIDs(NonEmptyList(userIDs.head, userIDs.tail.toList))
+        )
+        .mapError(e =>
+          ServiceError.InternalServerError.RepositoryError(s"Failed to getUserDetailsByUserIDs: [$userIDs]", e)
         )
 
     private val uniqueConstraintViolationMessage: PartialFunction[String, String] = {

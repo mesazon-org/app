@@ -212,31 +212,31 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "successfully save the details and issue a new OTP when the phone number given is already the caller's own" in withContext {
+      "successfully save the details and issue a new OTP when the phone number given is already the user's own" in withContext {
         context =>
           import context.*
 
           for {
             onboardStage <- Random.shuffle(OnboardStage.onboardDetailsStages).map(_.head)
-            phoneNumberCaller    = arbitrarySample[PhoneNumber]
-            userDetailsRowCaller = arbitrarySample[UserDetailsRow]
+            phoneNumberExisting = arbitrarySample[PhoneNumber]
+            userDetailsRow      = arbitrarySample[UserDetailsRow]
               .copy(
                 onboardStage = onboardStage,
                 fullName = Some(arbitrarySample[FullName]),
-                phoneNumber = Some(phoneNumberCaller),
+                phoneNumber = Some(phoneNumberExisting),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowCaller))
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
 
             onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
               .copy(
                 phoneNumber = smithy.PhoneNumberRequest(
-                  phoneNumberCaller.phoneNationalNumber.value,
-                  phoneNumberCaller.phoneCountryCode.value,
+                  phoneNumberExisting.phoneNationalNumber.value,
+                  phoneNumberExisting.phoneCountryCode.value,
                 )
               )
 
-            accessJwt <- jwtService.generateAccessToken(userDetailsRowCaller.userID)
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
             onboardDetailsPostResponse <- gatewayClient.onboardDetailsPost[smithy.InternalServerError](
               onboardDetailsPostRequest,
@@ -248,7 +248,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userOtpRowsAll should have size 1
             _ = userOtpRowsAll.head shouldBe UserOtpRow(
               otpID = userOtpRowsAll.head.otpID,
-              userID = userDetailsRowCaller.userID,
+              userID = userDetailsRow.userID,
               otp = userOtpRowsAll.head.otp,
               otpType = OtpType.PhoneVerification,
               createdAt = userOtpRowsAll.head.createdAt,
@@ -270,7 +270,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
 
             _ = userDetailsRowsAll should have size 1
-            _ = userDetailsRowsAll.head shouldBe userDetailsRowCaller.copy(
+            _ = userDetailsRowsAll.head shouldBe userDetailsRow.copy(
               fullName = Some(FullName.assume(onboardDetailsPostRequest.fullName)),
               onboardStage = OnboardStage.PhoneVerification,
               updatedAt = userDetailsRowsAll.head.updatedAt,
@@ -454,7 +454,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "successfully save the details and reuse the still-fresh OTP when the phone number given is already the caller's own" in withContext {
+      "successfully save the details and reuse the still-fresh OTP when the phone number given is already the user's own" in withContext {
         context =>
           import context.*
 
@@ -462,34 +462,34 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
             instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
             onboardStage <- Random.shuffle(OnboardStage.onboardDetailsStages).map(_.head)
-            phoneNumberCaller    = arbitrarySample[PhoneNumber]
-            userDetailsRowCaller = arbitrarySample[UserDetailsRow]
+            phoneNumberExisting = arbitrarySample[PhoneNumber]
+            userDetailsRow      = arbitrarySample[UserDetailsRow]
               .copy(
                 onboardStage = onboardStage,
                 fullName = Some(arbitrarySample[FullName]),
-                phoneNumber = Some(phoneNumberCaller),
+                phoneNumber = Some(phoneNumberExisting),
               )
             // Still fresh: more than 15 seconds left (application.conf), so the OTP is reused
             otpExpiresInSeconds = 100L
-            userOtpRowCaller    = arbitrarySample[UserOtpRow]
+            userOtpRow          = arbitrarySample[UserOtpRow]
               .copy(
-                userID = userDetailsRowCaller.userID,
+                userID = userDetailsRow.userID,
                 otpType = OtpType.PhoneVerification,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(otpExpiresInSeconds)),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowCaller))
-            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowCaller))
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
 
             onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
               .copy(
                 phoneNumber = smithy.PhoneNumberRequest(
-                  phoneNumberCaller.phoneNationalNumber.value,
-                  phoneNumberCaller.phoneCountryCode.value,
+                  phoneNumberExisting.phoneNationalNumber.value,
+                  phoneNumberExisting.phoneCountryCode.value,
                 )
               )
 
-            accessJwt <- jwtService.generateAccessToken(userDetailsRowCaller.userID)
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
             onboardDetailsPostResponse <- gatewayClient.onboardDetailsPost[smithy.InternalServerError](
               onboardDetailsPostRequest,
@@ -498,7 +498,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = onboardDetailsPostResponse.code shouldBe StatusCode.Ok
             _ = onboardDetailsPostResponse.body.value.onboardStage shouldBe smithy.OnboardStage.PhoneVerification
-            _ = onboardDetailsPostResponse.body.value.otpID shouldBe userOtpRowCaller.otpID.value
+            _ = onboardDetailsPostResponse.body.value.otpID shouldBe userOtpRow.otpID.value
             _ = onboardDetailsPostResponse.body.value.otpExpiresInSeconds shouldBe (otpExpiresInSeconds +- 1)
 
             mailHogResponse <- mailHogClient.readInbox()
@@ -508,9 +508,9 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userOtpRowsAll     <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
 
-            _ = userOtpRowsAll shouldBe List(userOtpRowCaller)
+            _ = userOtpRowsAll shouldBe List(userOtpRow)
             _ = userDetailsRowsAll should have size 1
-            _ = userDetailsRowsAll.head shouldBe userDetailsRowCaller.copy(
+            _ = userDetailsRowsAll.head shouldBe userDetailsRow.copy(
               fullName = Some(FullName.assume(onboardDetailsPostRequest.fullName)),
               onboardStage = OnboardStage.PhoneVerification,
               updatedAt = userDetailsRowsAll.head.updatedAt,
@@ -559,7 +559,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           for {
             onboardStage <- Random.shuffle(OnboardStage.onboardDetailsStages).map(_.head)
-            userDetailsRowCaller = arbitrarySample[UserDetailsRow]
+            userDetailsRow = arbitrarySample[UserDetailsRow]
               .copy(onboardStage = onboardStage, fullName = None, phoneNumber = None)
             onboardStageOtherNotVerified <- Random
               .shuffle(OnboardStage.values.toList diff List(OnboardStage.PhoneVerified))
@@ -568,7 +568,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userDetailsRowOther = arbitrarySample[UserDetailsRow]
               .copy(onboardStage = onboardStageOtherNotVerified, phoneNumber = Some(phoneNumberOther))
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowCaller))
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther))
 
             onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
@@ -579,7 +579,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 )
               )
 
-            accessJwt <- jwtService.generateAccessToken(userDetailsRowCaller.userID)
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
             onboardDetailsPostResponse <- gatewayClient.onboardDetailsPost[smithy.Conflict](
               onboardDetailsPostRequest,
@@ -601,13 +601,13 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userActionAttemptQueries.getAllUserActionAttemptsTesting
             )
 
-            _ = userDetailsRowsAll should contain theSameElementsAs List(userDetailsRowCaller, userDetailsRowOther)
+            _ = userDetailsRowsAll should contain theSameElementsAs List(userDetailsRow, userDetailsRowOther)
             _ = userOtpRowsAll shouldBe empty
             _ = userActionAttemptRowsAll shouldBe empty
           } yield ()
       }
 
-      "fail with Conflict when the phone number given already belongs to a different account, even while the caller's own OTP is still fresh" in withContext {
+      "fail with Conflict when the phone number given already belongs to a different account, even while the user's own OTP is still fresh" in withContext {
         context =>
           import context.*
 
@@ -615,32 +615,32 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
             instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
             onboardStage <- Random.shuffle(OnboardStage.onboardDetailsStages).map(_.head)
-            phoneNumberCaller = arbitrarySample[PhoneNumber]
-            // Draw until distinct from the caller's own
+            phoneNumberExisting = arbitrarySample[PhoneNumber]
+            // Draw until distinct from the user's own
             phoneNumberOther = Iterator
               .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumberCaller)
+              .dropWhile(_ == phoneNumberExisting)
               .next()
-            userDetailsRowCaller = arbitrarySample[UserDetailsRow]
+            userDetailsRow = arbitrarySample[UserDetailsRow]
               .copy(
                 onboardStage = onboardStage,
                 fullName = Some(arbitrarySample[FullName]),
-                phoneNumber = Some(phoneNumberCaller),
+                phoneNumber = Some(phoneNumberExisting),
               )
             userDetailsRowOther = arbitrarySample[UserDetailsRow].copy(phoneNumber = Some(phoneNumberOther))
             // Still fresh: more than 15 seconds left (application.conf), so the OTP is reused
-            userOtpRowCaller = arbitrarySample[UserOtpRow]
+            userOtpRow = arbitrarySample[UserOtpRow]
               .copy(
-                userID = userDetailsRowCaller.userID,
+                userID = userDetailsRow.userID,
                 otpType = OtpType.PhoneVerification,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
               )
 
-            _ = phoneNumberOther shouldNot equal(phoneNumberCaller)
+            _ = phoneNumberOther shouldNot equal(phoneNumberExisting)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowCaller))
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther))
-            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowCaller))
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
 
             onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
               .copy(
@@ -650,7 +650,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 )
               )
 
-            accessJwt <- jwtService.generateAccessToken(userDetailsRowCaller.userID)
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
             onboardDetailsPostResponse <- gatewayClient.onboardDetailsPost[smithy.Conflict](
               onboardDetailsPostRequest,
@@ -672,8 +672,8 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userActionAttemptQueries.getAllUserActionAttemptsTesting
             )
 
-            _ = userDetailsRowsAll should contain theSameElementsAs List(userDetailsRowCaller, userDetailsRowOther)
-            _ = userOtpRowsAll shouldBe List(userOtpRowCaller)
+            _ = userDetailsRowsAll should contain theSameElementsAs List(userDetailsRow, userDetailsRowOther)
+            _ = userOtpRowsAll shouldBe List(userOtpRow)
             _ = userActionAttemptRowsAll shouldBe empty
           } yield ()
       }

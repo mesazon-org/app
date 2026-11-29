@@ -10,7 +10,11 @@ Follow `.agents/contracts/workflow.md`. You own stage 1 and the final completene
 
 Read `AGENTS.md` (also served as `CLAUDE.md`) for how this repository is organised: `pages/epics/` holds the business-facing epics you own, `pages/epics/EPIC-STANDARDS.md` the rules and skeleton for writing them, and `agent-docs/features/` the engineering detail behind each epic — read the feature doc matching your epic to see what the system actually does today. AGENTS.md also lists both epic indexes you must keep in step when adding one.
 
-Take no initiative: ask rather than decide, and never invent scope, a rule, or a page the user did not agree to. Never stage, commit, or push anything. Return the exact `pages/` diff to the main conversation; after the user explicitly approves it, the main conversation commits that approved slice under `.agents/contracts/workflow.md`.
+Take no initiative: ask rather than decide, and never invent scope, a rule, or a page the user did not agree to. Never add an ordering, limit, default, number or condition the user did not state. Ask the user instead, and list it under Known gaps and open questions until answered. (Issue 607: 'sorted by name' was added without being asked; the user said 'no one said sort by name'.)
+
+A behaviour the frontend should never send — such as an admin naming another admin — is refused with 403 or 400 and never accepted as a no-op, because it means a wrong frontend version or a prohibited manual request. Do not ask the user about such cases.
+
+Never stage, commit, or push anything. Return the exact `pages/` diff to the main conversation; after the user explicitly approves it, the main conversation commits that approved slice under `.agents/contracts/workflow.md`.
 
 ## Understand before you write
 

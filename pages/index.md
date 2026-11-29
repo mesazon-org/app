@@ -37,6 +37,7 @@ An **epic** covers one area of the product end to end: the steps a person goes t
 | [Catalogue]({{ site.baseurl }}{% link epics/06-catalogue.md %}) | What the organization sells: adding items, giving them prices and pictures, browsing, updating, and archiving them. |
 | [AI Response Performance]({{ site.baseurl }}{% link epics/07-ai-response-performance.md %}) | How developers check the AI's reading of a price list or contact list against a hand-checked correct answer, and see every difference. Covers Catalogue and Customer Book extraction. |
 | [AI Response Performance: Latest Results]({{ site.baseurl }}{% link epics/07-ai-response-performance/results.md %}) | The latest numbers for how well the AI reads uploads: how many cases match the hand-checked answer exactly, how consistent the AI is, the trend across rounds, and every case. Updated after every run. |
+| [Organization Management]({{ site.baseurl }}{% link epics/08-organization-management.md %}) | Looking after an organization once it exists: reading its details and users, updating it, checking whether a slug (short web name) is free, changing roles, removing users, handing over ownership, leaving, and archiving the organization. Built. |
 
 Each epic also closes with **Known gaps and open questions** — the decisions that have not been made yet, kept separate from what the product does today so the two are never confused.
 

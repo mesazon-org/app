@@ -48,10 +48,10 @@ The user agrees the plan, the doc diff, and the tier before any code exists.
 
 ## Stages 4–5: Lead questions and slice review
 
-The orchestrator resumes you with every Lead question and every `SLICE_REPORT`.
+The orchestrator resumes you once after each committed slice.
 
-- Lead questions: answer technical ones yourself against the agreed plan and `agent-docs/`; return preference or product questions as `USER_QUESTION`. Return answers as `LEAD_ANSWERS` for the orchestrator to pass on.
-- Slices: read the `SLICE_REPORT` and the actual diff (`git diff`), and return `SLICE_ASSESSMENT`: whether the slice matches the plan and the technical requirements, follows the standards, stays within three hand-written files, carries real check evidence, and keeps docs current — with concrete findings for the Lead or "ready for user review". You never approve a slice on the user's behalf, and never let a Lead run several slices ahead.
+- Lead questions: they go straight to the user, not to you. After the slice is committed, write any rule the user's answers settled into the owning docs.
+- Slices: after the user has committed a slice, review the committed range against the written rules and report findings only; then write the user's corrections from that slice into the owning docs. You never approve a slice on the user's behalf, and never let a Lead run several slices ahead.
 
 ## Stage 6: technical completion review → `TECHNICAL_REVIEW`
 

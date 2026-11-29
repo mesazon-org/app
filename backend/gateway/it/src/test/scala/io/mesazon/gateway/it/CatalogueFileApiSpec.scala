@@ -34,6 +34,7 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
         _ <- postgresClient.truncateTable(
           repositoryConfig.schema,
           repositoryConfig.userDetailsTable,
+          repositoryConfig.organizationDetailsTable,
           repositoryConfig.organizationUserTable,
           repositoryConfig.catalogueItemTable,
           repositoryConfig.catalogueItemVariantTable,
@@ -65,16 +66,22 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
             organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
               organizationID = catalogueItemRow.organizationID,
               userID = userDetailsRow.userID,
               userRole = organizationUserRoleAllowed,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -195,16 +202,22 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
             organizationID = catalogueItemRow.organizationID,
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -262,15 +275,21 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -327,15 +346,21 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -405,16 +430,22 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
             organizationID = catalogueItemRow.organizationID,
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -470,16 +501,22 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
             organizationID = catalogueItemRow.organizationID,
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -538,16 +575,22 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
             organizationID = catalogueItemRow.organizationID,
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -603,16 +646,22 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
             organizationID = catalogueItemRow.organizationID,
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -668,16 +717,22 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
             organizationID = catalogueItemRow.organizationID,
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -718,15 +773,21 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -784,16 +845,22 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
             organizationID = catalogueItemRowArchived.organizationID,
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -850,16 +917,22 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
             organizationID = catalogueItemRow.organizationID,
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -917,15 +990,21 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
             organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
               userID = userDetailsRow.userID,
               userRole = organizationUserRoleAllowed,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -982,16 +1061,22 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
             organizationID = catalogueItemRow.organizationID,
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1039,9 +1124,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1123,9 +1215,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1207,9 +1306,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1291,9 +1397,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1375,9 +1488,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1460,9 +1580,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRoleAllowed,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1648,9 +1775,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRoleAllowed,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1758,9 +1892,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRoleAllowed,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1844,9 +1985,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1891,9 +2039,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1939,9 +2094,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRoleAllowed,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1989,9 +2151,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2038,9 +2207,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2085,9 +2261,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2132,9 +2315,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2179,9 +2369,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2227,9 +2424,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRoleAllowed,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2274,9 +2478,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2323,9 +2534,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRoleAllowed,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2372,9 +2590,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               userRole = organizationUserRoleAllowed,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2642,9 +2867,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -2726,9 +2958,16 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRoleInvalid)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -2806,8 +3045,15 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+            )
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
+            )
 
             catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -2876,7 +3122,7 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "fail with an InternalServerError when the user is not a member of the organization on every endpoint" in withContext {
+      "fail with an InternalServerError when the user does not belong to the organization on every endpoint" in withContext {
         context =>
           import context.*
 
@@ -2953,6 +3199,99 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = organizationMediaS3BucketKeysAll shouldBe empty
           } yield ()
+      }
+
+      "fail with a Forbidden when the organization is archived on every endpoint" in withContext { context =>
+        import context.*
+
+        for {
+          onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+          userDetailsRowOwner = arbitrarySample[UserDetailsRow]
+            .copy(onboardStage = onboardStage)
+
+          organizationID   = arbitrarySample[OrganizationID]
+          catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+            organizationID = organizationID,
+            imageAsset = None,
+            isArchived = false,
+          )
+          catalogueItemVariantRow = arbitrarySample[CatalogueItemVariantRow].copy(
+            organizationID = organizationID,
+            catalogueItemID = catalogueItemRow.catalogueItemID,
+            isArchived = false,
+          )
+          catalogueItemVariantRowSibling = arbitrarySample[CatalogueItemVariantRow].copy(
+            organizationID = organizationID,
+            catalogueItemID = catalogueItemRow.catalogueItemID,
+            isArchived = false,
+          )
+
+          _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow))
+          _ <- postgresClient.executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(
+              List(catalogueItemVariantRow, catalogueItemVariantRowSibling)
+            )
+          )
+
+          catalogueItemImageOriginalFileName = ImageOriginalFileName.assume("image-1.jpeg")
+          catalogueFileExtractFileName       = CatalogueFileExtractFileName.assume("image-1.jpeg")
+          catalogueImageFileBytes <- ZStream
+            .fromResource(s"assets-test/CatalogueFileApiSpec/${catalogueItemImageOriginalFileName.value}")
+            .runCollect
+
+          organizationDetailsRowArchived = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationID, isArchived = true)
+          organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowOwner.userID,
+              userRole = OrganizationUserRole.Owner,
+            )
+
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRowOwner,
+              organizationDetailsRowArchived,
+              organizationUserRowOwner,
+            )
+          )
+
+          accessJwtOwner <- jwtService.generateAccessToken(userDetailsRowOwner.userID)
+
+          responses <- ZIO.collectAllPar(
+            List(
+              gatewayClient.catalogueFileUploadImageItemPost[smithy.Forbidden](
+                Some(organizationID),
+                Some(catalogueItemRow.catalogueItemID),
+                Some(catalogueItemImageOriginalFileName),
+                catalogueImageFileBytes,
+                Some(accessJwtOwner.accessToken),
+              ),
+              gatewayClient.catalogueFileAiExtractPost[smithy.Forbidden](
+                Some(organizationID),
+                Some(catalogueFileExtractFileName),
+                catalogueImageFileBytes,
+                Some(accessJwtOwner.accessToken),
+                None,
+              ),
+            )
+          )
+
+          _ = responses.map(_.code) shouldBe List.fill(2)(StatusCode.Forbidden)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(2)(Some(smithy.Forbidden()))
+
+          catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
+          catalogueItemVariantRowsAll <- postgresClient.executeQuery(
+            catalogueQueries.getAllCatalogueItemVariantRowsTesting
+          )
+
+          _ = catalogueItemRowsAll shouldBe List(catalogueItemRow)
+          _ = catalogueItemVariantRowsAll.toSet shouldBe Set(catalogueItemVariantRow, catalogueItemVariantRowSibling)
+
+          organizationMediaS3BucketKeysAll <- s3TestClient.listObjectKeys(organizationMediaBucket)
+
+          _ = organizationMediaS3BucketKeysAll shouldBe empty
+        } yield ()
       }
     }
   }
