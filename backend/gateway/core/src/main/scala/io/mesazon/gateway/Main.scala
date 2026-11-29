@@ -50,7 +50,7 @@ object Main extends ZIOAppDefault {
       AuthenticationService.live,
       AuthorizationService.smithy,
       AuthorizationService.tapir,
-      FileService.live,
+      OrganizationManagementFileService.live,
       CatalogueFileService.live,
       CustomerBookFileService.live,
       HealthCheckService.live,
@@ -76,6 +76,7 @@ object Main extends ZIOAppDefault {
       UserCredentialsRepository.live,
       UserActionAttemptRepository.live,
       OrganizationManagementRepository.live,
+      AuthorizationRepository.live,
       CustomerBookRepository.live,
       CatalogueRepository.live,
 
@@ -86,8 +87,8 @@ object Main extends ZIOAppDefault {
       UserDetailsQueries.live,
       UserCredentialsQueries.live,
       UserActionAttemptQueries.live,
-      OrganizationDetailsQueries.live,
-      OrganizationUserQueries.live,
+      OrganizationManagementQueries.live,
+      AuthorizationQueries.live,
       CustomerBookQueries.live,
       CatalogueQueries.live,
 
@@ -117,7 +118,7 @@ object Main extends ZIOAppDefault {
       UserForgotPasswordConfig.live,
       OrganizationManagementConfig.live,
       S3ClientOrganizationMediaConfig.live,
-      FileServiceConfig.live,
+      OrganizationManagementFileServiceConfig.live,
       CatalogueFileServiceConfig.live,
       CustomerBookFileServiceConfig.live,
 

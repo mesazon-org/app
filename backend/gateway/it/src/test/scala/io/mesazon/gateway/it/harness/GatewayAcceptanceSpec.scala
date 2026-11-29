@@ -15,7 +15,7 @@ class GatewayAcceptanceSpec extends Suite, DockerComposeBase {
     new UserTokenRefreshApiSpec(withContainers(identity)),
     new OrganizationManagementApiSpec(withContainers(identity)),
     new UserSignInApiSpec(withContainers(identity)),
-    new FileApiSpec(withContainers(identity)),
+    new OrganizationManagementFileApiSpec(withContainers(identity)),
     new UserSignUpApiSpec(withContainers(identity)),
     new UserForgotPasswordApiSpec(withContainers(identity)),
     new UserOnboardApiSpec(withContainers(identity)),

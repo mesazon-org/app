@@ -363,7 +363,7 @@ final class CustomerBookQueries(
 
   // Archive (soft-delete) a customer: type-agnostic (matches by id regardless of `customer_type`),
   // but only an *active* one — a missing or already-archived customer matches nothing and returns
-  // `None` (a silent no-op for the caller). Removing a row from the active set can never violate the
+  // `None` (a silent no-op). Removing a row from the active set can never violate the
   // partial `uq_customer_name` index.
   def archiveCustomerRow(
       organizationID: OrganizationID,

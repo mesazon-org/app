@@ -39,7 +39,9 @@ Pair it with `@organizationUserRolesAllowed(roles: [...])`; values are quoted an
 
 Keep the role marker identical to the trait. Missing organization header → `400`; disallowed role → `403`; absent membership → `500`.
 
-Tapir mirrors stage/role markers: global stage marker in `FileServiceEndpoints.allRoutesAndDocsEndpoints`; roles via `requiredOrganizationRolesDescription(roles)` using the enforced list.
+An operation that must work before the caller has any organization (organization creation; Organization Management's public slug check, issue 607) omits both the mixin and the role trait; it is gated only by bearer auth and completed onboarding. Never make the header optional.
+
+Tapir mirrors stage/role markers: global stage marker in each file-service endpoints object's OpenAPI `Info` (for example `CatalogueFileServiceEndpoints.openApiDocs`); roles via `requiredOrganizationRolesDescription(roles)` using the enforced list.
 
 ## Smithy errors
 

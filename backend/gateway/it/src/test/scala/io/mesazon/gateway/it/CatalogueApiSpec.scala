@@ -34,6 +34,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
       postgresClient.truncateTable(
         repositoryConfig.schema,
         repositoryConfig.userDetailsTable,
+        repositoryConfig.organizationDetailsTable,
         repositoryConfig.organizationUserTable,
         repositoryConfig.catalogueItemTable,
         repositoryConfig.catalogueItemVariantTable,
@@ -53,9 +54,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemVariantSku1    = arbitrarySample(Gen.option(Gen.const(CatalogueItemVariantSku.assume("sku1"))))
           catalogueItemVariantSku2    = arbitrarySample(Gen.option(Gen.const(CatalogueItemVariantSku.assume("sku2"))))
@@ -147,9 +155,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemPostRequest = smithy.CatalogueItemPostRequest(
             name = arbitrarySample[CatalogueItemName].value,
@@ -188,9 +203,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemVariantInsert = arbitrarySample[CatalogueItemVariantInsert]
             .transformInto[smithy.CatalogueItemVariantInsert]
@@ -234,9 +256,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemPostRequest = arbitrarySample[CatalogueItemPostRequest]
           catalogueItemRowExisting = arbitrarySample[CatalogueItemRow].copy(
@@ -290,9 +319,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemVariantSkuConflicting = arbitrarySample[CatalogueItemVariantSku]
             catalogueItemName                  = CatalogueItemName.assume("item-new")
@@ -356,9 +392,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemVariantSku1 =
             arbitrarySample(Gen.option(Gen.const(CatalogueItemVariantSku.assume("batch-sku1"))))
@@ -494,9 +537,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemBatchPostRequest = smithy.CatalogueItemBatchPostRequest(catalogueItems = Nil)
 
@@ -533,9 +583,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemPostRequestValid1    = arbitrarySample[smithy.CatalogueItemPostRequest]
           catalogueItemPostRequestInvalid1  = arbitrarySample[smithy.CatalogueItemPostRequest].copy(name = "")
@@ -590,9 +647,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemRowExisting = arbitrarySample[CatalogueItemRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -665,9 +729,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemVariantSkuDuplicated = CatalogueItemVariantSku.assume("duplicated-sku")
             catalogueItemPostRequest1         = CatalogueItemPostRequest(
@@ -723,9 +794,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -794,9 +872,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -865,9 +950,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -956,9 +1048,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -1046,9 +1145,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -1136,9 +1242,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -1203,9 +1316,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -1277,9 +1397,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -1357,12 +1484,19 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
-            organizationIDForeign = arbitrarySample[OrganizationID]
+            organizationIDForeign  = arbitrarySample[OrganizationID]
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
             _ = organizationIDForeign shouldNot equal(organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -1441,9 +1575,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -1506,9 +1647,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -1578,9 +1726,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -1660,9 +1815,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -1713,9 +1875,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -1823,9 +1992,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -1922,9 +2098,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemID = arbitrarySample[CatalogueItemID]
 
@@ -1959,9 +2142,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemRowArchived = arbitrarySample[CatalogueItemRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -2010,12 +2200,19 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
-            organizationIDForeign = arbitrarySample[OrganizationID]
+            organizationIDForeign  = arbitrarySample[OrganizationID]
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
             _ = organizationIDForeign shouldNot equal(organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemRowForeign = arbitrarySample[CatalogueItemRow].copy(
               organizationID = organizationIDForeign,
@@ -2065,9 +2262,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2101,9 +2305,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             createdAtBaseline           = arbitrarySample[CreatedAt]
             createdAtOrderOffsetSeconds = 1L
@@ -2246,9 +2457,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             createdAtBaseline           = arbitrarySample[CreatedAt]
             createdAtOrderOffsetSeconds = 1L
@@ -2408,12 +2626,19 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
-          organizationIDForeign = arbitrarySample[OrganizationID]
+          organizationIDForeign  = arbitrarySample[OrganizationID]
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
           _ = organizationIDForeign shouldNot equal(organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
             organizationID = organizationUserRow.organizationID,
@@ -2560,9 +2785,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemName       = arbitrarySample[CatalogueItemName]
           catalogueItemVariantSku = arbitrarySample[CatalogueItemVariantSku]
@@ -2618,9 +2850,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
               sku = Some(catalogueItemVariantSku),
               isArchived = false,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
             _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRows(List(catalogueItemRow)))
             _ <- postgresClient.executeQuery(
               catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow))
@@ -2675,9 +2914,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             catalogueItemID = catalogueItemRow.catalogueItemID,
             isArchived = false,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
           _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRows(List(catalogueItemRow)))
           _ <- postgresClient.executeQuery(
             catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow))
@@ -2731,9 +2977,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             sku = Some(catalogueItemVariantSku),
             isArchived = false,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
           _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRows(List(catalogueItemRow)))
           _ <- postgresClient.executeQuery(
             catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow))
@@ -2789,9 +3042,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             sku = Some(catalogueItemVariantSku),
             isArchived = true,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
           _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRows(List(catalogueItemRowArchived)))
           _ <- postgresClient.executeQuery(
             catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRowArchived))
@@ -2849,11 +3109,18 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
               sku = Some(catalogueItemVariantSku),
               isArchived = false,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
             _ = organizationIDForeign shouldNot equal(organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
             _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRows(List(catalogueItemRowForeign)))
             _ <- postgresClient.executeQuery(
               catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRowForeign))
@@ -2908,9 +3175,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             sku = Some(catalogueItemVariantSkuStored),
             isArchived = false,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
           _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRows(List(catalogueItemRow)))
           _ <- postgresClient.executeQuery(
             catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow))
@@ -2965,9 +3239,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             catalogueItemID = catalogueItemRow.catalogueItemID,
             isArchived = false,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
           _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRows(List(catalogueItemRow)))
           _ <- postgresClient.executeQuery(
             catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow))
@@ -3037,9 +3318,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
               sku = Some(catalogueItemVariantSkuEdited),
               isArchived = false,
             )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
             _ <- postgresClient.executeQuery(
               catalogueQueries.insertCatalogueItemRows(List(catalogueItemRow, catalogueItemRowEdited))
             )
@@ -3089,9 +3377,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -3129,9 +3424,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow]
             .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           catalogueItemNameInvalid       = ""
           catalogueItemVariantSkuInvalid = ""
@@ -3470,9 +3772,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -3579,9 +3888,16 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow]
               .copy(userID = userDetailsRow.userID, userRole = organizationUserRoleInvalid)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
               organizationID = organizationUserRow.organizationID,
@@ -3755,7 +4071,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "fail with an InternalServerError when the user is not a member of the organization on every endpoint" in withContext {
+      "fail with an InternalServerError when the user does not belong to the organization on every endpoint" in withContext {
         context =>
           import context.*
 
@@ -3857,6 +4173,130 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = catalogueItemRowsAll shouldBe List(catalogueItemRow)
             _ = catalogueItemVariantRowsAll.toSet shouldBe Set(catalogueItemVariantRow, catalogueItemVariantRowSibling)
           } yield ()
+      }
+
+      "fail with a Forbidden when the organization is archived on every endpoint" in withContext { context =>
+        import context.*
+
+        for {
+          onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+          userDetailsRowOwner = arbitrarySample[UserDetailsRow]
+            .copy(onboardStage = onboardStage)
+
+          organizationID   = arbitrarySample[OrganizationID]
+          catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+            organizationID = organizationID,
+            isArchived = false,
+          )
+          catalogueItemVariantRow = arbitrarySample[CatalogueItemVariantRow].copy(
+            organizationID = organizationID,
+            catalogueItemID = catalogueItemRow.catalogueItemID,
+            isArchived = false,
+          )
+          catalogueItemVariantRowSibling = arbitrarySample[CatalogueItemVariantRow].copy(
+            organizationID = organizationID,
+            catalogueItemID = catalogueItemRow.catalogueItemID,
+            isArchived = false,
+          )
+
+          _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow))
+          _ <- postgresClient.executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(
+              List(catalogueItemVariantRow, catalogueItemVariantRowSibling)
+            )
+          )
+
+          catalogueItemPostRequest      = arbitrarySample[smithy.CatalogueItemPostRequest]
+          catalogueItemBatchPostRequest = arbitrarySample[smithy.CatalogueItemBatchPostRequest]
+          catalogueItemPutRequest       = arbitrarySample[smithy.CatalogueItemPutRequest]
+          catalogueItemName             = arbitrarySample[CatalogueItemName]
+
+          userDetailsRowUser             = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
+          organizationDetailsRowArchived = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationID, isArchived = true)
+          organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowOwner.userID,
+              userRole = OrganizationUserRole.Owner,
+            )
+          organizationUserRowUser = arbitrarySample[OrganizationUserRow]
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowUser.userID,
+              userRole = OrganizationUserRole.User,
+            )
+
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              List(userDetailsRowOwner, userDetailsRowUser),
+              organizationDetailsRowArchived,
+              List(organizationUserRowOwner, organizationUserRowUser),
+            )
+          )
+
+          accessJwtOwner <- jwtService.generateAccessToken(userDetailsRowOwner.userID)
+          accessJwtUser  <- jwtService.generateAccessToken(userDetailsRowUser.userID)
+
+          responses <- ZIO.collectAllPar(
+            List(
+              gatewayClient.catalogueItemPost[smithy.Forbidden](
+                catalogueItemPostRequest,
+                Some(organizationID),
+                Some(accessJwtOwner.accessToken),
+              ),
+              gatewayClient.catalogueItemBatchPost[smithy.Forbidden](
+                catalogueItemBatchPostRequest,
+                Some(organizationID),
+                Some(accessJwtOwner.accessToken),
+              ),
+              gatewayClient.catalogueItemPut[smithy.Forbidden](
+                catalogueItemPutRequest,
+                catalogueItemRow.catalogueItemID,
+                Some(organizationID),
+                Some(accessJwtOwner.accessToken),
+              ),
+              gatewayClient.catalogueItemArchivePut[smithy.Forbidden](
+                catalogueItemRow.catalogueItemID,
+                Some(organizationID),
+                Some(accessJwtOwner.accessToken),
+              ),
+              gatewayClient.catalogueItemVariantArchivePut[smithy.Forbidden](
+                catalogueItemRow.catalogueItemID,
+                catalogueItemVariantRow.catalogueItemVariantID,
+                Some(organizationID),
+                Some(accessJwtOwner.accessToken),
+              ),
+              gatewayClient.catalogueItemGet[smithy.Forbidden](
+                catalogueItemRow.catalogueItemID,
+                Some(organizationID),
+                Some(accessJwtUser.accessToken),
+              ),
+              gatewayClient.catalogueItemSummaryGet[smithy.Forbidden](
+                Nil,
+                Some(organizationID),
+                Some(accessJwtUser.accessToken),
+              ),
+              gatewayClient.catalogueItemUniquenessGet[smithy.Forbidden](
+                Some(catalogueItemName.value),
+                None,
+                Some(organizationID),
+                Some(accessJwtUser.accessToken),
+              ),
+            )
+          )
+
+          _ = responses.map(_.code) shouldBe List.fill(8)(StatusCode.Forbidden)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(8)(Some(smithy.Forbidden()))
+
+          catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
+          catalogueItemVariantRowsAll <- postgresClient.executeQuery(
+            catalogueQueries.getAllCatalogueItemVariantRowsTesting
+          )
+
+          _ = catalogueItemRowsAll shouldBe List(catalogueItemRow)
+          _ = catalogueItemVariantRowsAll.toSet shouldBe Set(catalogueItemVariantRow, catalogueItemVariantRowSibling)
+        } yield ()
       }
     }
   }

@@ -6,6 +6,7 @@ Apply behavior-driven development (BDD), domain-driven design (DDD), and test-dr
 
 - PO captures product requirements as concrete examples; EM checks them against the code and identifies material edge cases. For clear requests, EM can use the supplied examples directly.
 - Describe relevant scenarios as **Given** an initial state, **When** an action occurs, **Then** the observable outcome follows. Include meaningful rejection cases and whether state or external side effects change.
+- Implement only the product details the epic or the user stated. An ordering, limit, default or condition nobody stated is a question for the user, never an implementation choice (issue 607: users are listed in user ID order; nobody asked for "sort by name").
 - Resolve unclear outcomes with the user before implementing them. Carry the agreed examples into the existing epic/feature doc and appropriate functional or acceptance tests; do not create a duplicate specification.
 - Plain English and descriptive test names are sufficient. Gherkin files, Cucumber, and Given/When/Then code comments are not required. Keep the existing epic layout and Scala test conventions.
 

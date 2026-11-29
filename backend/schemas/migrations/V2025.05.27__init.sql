@@ -71,26 +71,40 @@ create table organization_details
     phone_numbers              jsonb       not null,
     organization_stage         text        not null,
     addresses                  jsonb       not null,
-    company_registration_number text,
+    registration_number        text,
     tax_id                      text,
     image_original_s3_bucket_key   text,
     image_normalized_s3_bucket_key text,
     image_original_file_name       text,
+    is_archived                boolean     not null,
     created_at                 timestamptz not null,
     updated_at                 timestamptz not null,
     primary key (organization_id),
-    unique (slug)
+    constraint uq_organization_details_slug unique (slug)
 );
 
 create table organization_user
 (
-    organization_id uuid        not null,
-    user_id         uuid        not null,
-    user_role       text        not null,
-    created_at      timestamptz not null,
-    updated_at      timestamptz not null,
-    primary key (organization_id, user_id)
+    organization_id      uuid        not null,
+    organization_user_id uuid        not null,
+    user_id              uuid        not null,
+    user_role            text        not null,
+    is_archived          boolean     not null,
+    created_at           timestamptz not null,
+    updated_at           timestamptz not null,
+    primary key (organization_id, organization_user_id),
+    constraint fk_organization_user_organization_details
+        foreign key (organization_id) references organization_details (organization_id)
+        on delete restrict
 );
+
+create unique index uq_organization_user_active_user
+    on organization_user (organization_id, user_id)
+    where is_archived = false;
+
+create unique index uq_organization_user_owner
+    on organization_user (organization_id)
+    where user_role = 'Owner' and is_archived = false;
 
 CREATE INDEX idx_organization_user_user_id_created_at ON organization_user (user_id, created_at DESC, organization_id);
 

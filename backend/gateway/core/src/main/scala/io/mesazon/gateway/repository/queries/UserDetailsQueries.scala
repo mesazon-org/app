@@ -81,6 +81,17 @@ final class UserDetailsQueries(config: RepositoryConfig) {
       q.query[UserDetailsRow].option
     }
 
+  def getUserDetailsByUserIDs(userIDs: NonEmptyList[UserID]): TranzactIO[List[UserDetailsRow]] =
+    tzio {
+      val q =
+        fr"SELECT" ++ frUserDetailsFields ++
+          fr"FROM" ++ frTable ++
+          whereAnd(in(fr"user_id", userIDs)) ++
+          fr"ORDER BY user_id ASC"
+
+      q.query[UserDetailsRow].to[List]
+    }
+
   def getUserDetailsByEmail(email: Email): TranzactIO[Option[UserDetailsRow]] =
     tzio {
       val q =

@@ -27,7 +27,7 @@ object CustomerBookService {
       )
       customerID <- customerBookRepository.insertCustomerIndividual(
         OrganizationID(organizationID),
-        customerBookIndividualPostRequest.transformInto[InsertCustomerIndividualInput],
+        customerBookIndividualPostRequest.transformInto[CustomerIndividualInsertInput],
       )
     } yield smithy.CustomerBookIndividualPostResponse(customerID.value)
 
@@ -40,7 +40,7 @@ object CustomerBookService {
       )
       customerID <- customerBookRepository.insertCustomerBusiness(
         OrganizationID(organizationID),
-        customerBookBusinessPostRequest.transformInto[InsertCustomerBusinessInput],
+        customerBookBusinessPostRequest.transformInto[CustomerBusinessInsertInput],
       )
     } yield smithy.CustomerBookBusinessPostResponse(
       customerID.value
@@ -55,8 +55,8 @@ object CustomerBookService {
       )
       customerIDs <- customerBookRepository.insertCustomers(
         OrganizationID(organizationID),
-        customerBookBatchPostRequest.customerIndividuals.transformInto[List[InsertCustomerIndividualInput]],
-        customerBookBatchPostRequest.customerBusinesses.transformInto[List[InsertCustomerBusinessInput]],
+        customerBookBatchPostRequest.customerIndividuals.transformInto[List[CustomerIndividualInsertInput]],
+        customerBookBatchPostRequest.customerBusinesses.transformInto[List[CustomerBusinessInsertInput]],
       )
     } yield smithy.CustomerBookBatchPostResponse(
       customerIDs = customerIDs.transformInto[List[UUID]]
@@ -100,11 +100,11 @@ object CustomerBookService {
           customerBookBusinessPutRequest.phoneNumbers.transformInto[Option[List[CustomerPhoneNumberEntryInput]]],
         addressesOptUpdate = customerBookBusinessPutRequest.addresses,
         languageOptUpdate = customerBookBusinessPutRequest.language,
-        updateCustomerBusinessContactInputs = customerBookBusinessPutRequest.customerBusinessContactsUpdate
-          .transformInto[List[UpdateCustomerBusinessContactInput]],
-        customerBusinessContactInputsInsert = customerBookBusinessPutRequest.customerBusinessContactsInsert
+        customerBusinessContactUpdateInputs = customerBookBusinessPutRequest.customerBusinessContactsUpdate
+          .transformInto[List[CustomerBusinessContactUpdateInput]],
+        customerBusinessContactInsertInputs = customerBookBusinessPutRequest.customerBusinessContactsInsert
           .transformInto[List[CustomerBusinessContactInput]],
-        customerBusinessContactIDsArchive =
+        customerBusinessContactArchiveIDs =
           customerBookBusinessPutRequest.customerBusinessContactsArchive.map(_.customerBusinessContactID),
       )
     } yield ()

@@ -17,12 +17,12 @@ trait CatalogueRepository {
 
   def insertCatalogueItem(
       organizationID: OrganizationID,
-      insertCatalogueItemInput: InsertCatalogueItemInput,
+      catalogueItemInsertInput: CatalogueItemInsertInput,
   ): IO[ServiceError, CatalogueItemID]
 
   def insertCatalogueItems(
       organizationID: OrganizationID,
-      insertCatalogueItemInputs: NonEmptyChunk[InsertCatalogueItemInput],
+      catalogueItemInsertInputs: NonEmptyChunk[CatalogueItemInsertInput],
   ): IO[ServiceError, NonEmptyChunk[CatalogueItemID]]
 
   def updateCatalogueItem(
@@ -32,8 +32,8 @@ trait CatalogueRepository {
       descriptionOptUpdate: Option[Option[CatalogueItemDescription]] = None,
       imageAssetOptUpdate: Option[CatalogueItemImageAsset] = None,
       statusOptUpdate: Option[CatalogueItemStatus] = None,
-      updateCatalogueItemVariantInputs: List[UpdateCatalogueItemVariantInput],
-      insertCatalogueItemVariantInputs: List[InsertCatalogueItemVariantInput],
+      catalogueItemVariantUpdateInputs: List[CatalogueItemVariantUpdateInput],
+      catalogueItemVariantInsertInputs: List[CatalogueItemVariantInsertInput],
   ): IO[ServiceError, Unit]
 
   def archiveCatalogueItem(
@@ -76,13 +76,13 @@ trait CatalogueRepository {
 
 object CatalogueRepository {
 
-  case class InsertCatalogueItemInput(
+  case class CatalogueItemInsertInput(
       name: CatalogueItemName,
       description: Option[CatalogueItemDescription],
-      variants: NonEmptyChunk[InsertCatalogueItemVariantInput],
+      variants: NonEmptyChunk[CatalogueItemVariantInsertInput],
   )
 
-  case class InsertCatalogueItemVariantInput(
+  case class CatalogueItemVariantInsertInput(
       sku: Option[CatalogueItemVariantSku],
       label: Option[CatalogueItemVariantLabel],
       description: Option[CatalogueItemVariantDescription],
@@ -92,7 +92,7 @@ object CatalogueRepository {
       status: CatalogueItemVariantStatus,
   )
 
-  case class UpdateCatalogueItemVariantInput(
+  case class CatalogueItemVariantUpdateInput(
       catalogueItemVariantID: CatalogueItemVariantID,
       sku: Option[Option[CatalogueItemVariantSku]],
       label: Option[Option[CatalogueItemVariantLabel]],
@@ -112,23 +112,23 @@ object CatalogueRepository {
 
     override def insertCatalogueItem(
         organizationID: OrganizationID,
-        insertCatalogueItemInput: InsertCatalogueItemInput,
+        catalogueItemInsertInput: CatalogueItemInsertInput,
     ): IO[ServiceError, CatalogueItemID] = for {
       instantNow                        <- timeProvider.instantNow
       catalogueItemID                   <- generateCatalogueItemID
-      catalogueItemVariantIDsWithInputs <- ZIO.foreach(insertCatalogueItemInput.variants)(
-        insertCatalogueItemVariantInput =>
+      catalogueItemVariantIDsWithInputs <- ZIO.foreach(catalogueItemInsertInput.variants)(
+        catalogueItemVariantInsertInput =>
           generateCatalogueItemVariantID.map(catalogueItemVariantID =>
             (
               catalogueItemVariantID = catalogueItemVariantID,
-              insertCatalogueItemVariantInput = insertCatalogueItemVariantInput,
+              catalogueItemVariantInsertInput = catalogueItemVariantInsertInput,
             )
           )
       )
       catalogueItemRow = buildCatalogueItemRow(
         organizationID,
         catalogueItemID,
-        insertCatalogueItemInput,
+        catalogueItemInsertInput,
         instantNow,
       )
       catalogueItemVariantRows = catalogueItemVariantIDsWithInputs.map(catalogueItemVariantIDWithInput =>
@@ -136,7 +136,7 @@ object CatalogueRepository {
           organizationID,
           catalogueItemID,
           catalogueItemVariantIDWithInput.catalogueItemVariantID,
-          catalogueItemVariantIDWithInput.insertCatalogueItemVariantInput,
+          catalogueItemVariantIDWithInput.catalogueItemVariantInsertInput,
           instantNow,
         )
       )
@@ -155,21 +155,21 @@ object CatalogueRepository {
 
     override def insertCatalogueItems(
         organizationID: OrganizationID,
-        insertCatalogueItemInputs: NonEmptyChunk[InsertCatalogueItemInput],
+        catalogueItemInsertInputs: NonEmptyChunk[CatalogueItemInsertInput],
     ): IO[ServiceError, NonEmptyChunk[CatalogueItemID]] = for {
       instantNow                 <- timeProvider.instantNow
-      catalogueItemIDsWithInputs <- ZIO.foreach(insertCatalogueItemInputs)(insertCatalogueItemInput =>
+      catalogueItemIDsWithInputs <- ZIO.foreach(catalogueItemInsertInputs)(catalogueItemInsertInput =>
         generateCatalogueItemID.map(catalogueItemID =>
-          (catalogueItemID = catalogueItemID, insertCatalogueItemInput = insertCatalogueItemInput)
+          (catalogueItemID = catalogueItemID, catalogueItemInsertInput = catalogueItemInsertInput)
         )
       )
       catalogueItemRowsWithVariantRows <- ZIO.foreach(catalogueItemIDsWithInputs) { catalogueItemIDWithInput =>
         ZIO
-          .foreach(catalogueItemIDWithInput.insertCatalogueItemInput.variants)(insertCatalogueItemVariantInput =>
+          .foreach(catalogueItemIDWithInput.catalogueItemInsertInput.variants)(catalogueItemVariantInsertInput =>
             generateCatalogueItemVariantID.map(catalogueItemVariantID =>
               (
                 catalogueItemVariantID = catalogueItemVariantID,
-                insertCatalogueItemVariantInput = insertCatalogueItemVariantInput,
+                catalogueItemVariantInsertInput = catalogueItemVariantInsertInput,
               )
             )
           )
@@ -178,7 +178,7 @@ object CatalogueRepository {
               catalogueItemRow = buildCatalogueItemRow(
                 organizationID,
                 catalogueItemIDWithInput.catalogueItemID,
-                catalogueItemIDWithInput.insertCatalogueItemInput,
+                catalogueItemIDWithInput.catalogueItemInsertInput,
                 instantNow,
               ),
               catalogueItemVariantRows = catalogueItemVariantIDsWithInputs.map(catalogueItemVariantIDWithInput =>
@@ -186,7 +186,7 @@ object CatalogueRepository {
                   organizationID,
                   catalogueItemIDWithInput.catalogueItemID,
                   catalogueItemVariantIDWithInput.catalogueItemVariantID,
-                  catalogueItemVariantIDWithInput.insertCatalogueItemVariantInput,
+                  catalogueItemVariantIDWithInput.catalogueItemVariantInsertInput,
                   instantNow,
                 )
               ),
@@ -215,17 +215,17 @@ object CatalogueRepository {
         descriptionOptUpdate: Option[Option[CatalogueItemDescription]],
         imageAssetOptUpdate: Option[CatalogueItemImageAsset],
         statusOptUpdate: Option[CatalogueItemStatus],
-        updateCatalogueItemVariantInputs: List[UpdateCatalogueItemVariantInput],
-        insertCatalogueItemVariantInputs: List[InsertCatalogueItemVariantInput],
+        catalogueItemVariantUpdateInputs: List[CatalogueItemVariantUpdateInput],
+        catalogueItemVariantInsertInputs: List[CatalogueItemVariantInsertInput],
     ): IO[ServiceError, Unit] = for {
       instantNow <- timeProvider.instantNow
       updatedAt = UpdatedAt(instantNow)
-      insertCatalogueItemVariantIDsWithInputs <- ZIO.foreach(insertCatalogueItemVariantInputs)(
-        insertCatalogueItemVariantInput =>
+      catalogueItemVariantIDsWithInsertInputs <- ZIO.foreach(catalogueItemVariantInsertInputs)(
+        catalogueItemVariantInsertInput =>
           generateCatalogueItemVariantID.map(catalogueItemVariantID =>
             (
               catalogueItemVariantID = catalogueItemVariantID,
-              insertCatalogueItemVariantInput = insertCatalogueItemVariantInput,
+              catalogueItemVariantInsertInput = catalogueItemVariantInsertInput,
             )
           )
       )
@@ -244,29 +244,29 @@ object CatalogueRepository {
             if (affectedItemRows == 0) ZIO.unit
             else
               for {
-                updateCatalogueItemVariantInputsOptNonEmpty = NonEmptyList.fromList(updateCatalogueItemVariantInputs)
+                catalogueItemVariantUpdateInputsOptNonEmpty = NonEmptyList.fromList(catalogueItemVariantUpdateInputs)
                 catalogueItemVariantRowsOpt <- ZIO.foreach(
-                  updateCatalogueItemVariantInputsOptNonEmpty
-                )(updateCatalogueItemVariantInputsNonEmpty =>
+                  catalogueItemVariantUpdateInputsOptNonEmpty
+                )(catalogueItemVariantUpdateInputsNonEmpty =>
                   catalogueQueries.getCatalogueItemVariantRowsByIDs(
                     organizationID,
                     catalogueItemID,
-                    updateCatalogueItemVariantInputsNonEmpty.map(_.catalogueItemVariantID),
+                    catalogueItemVariantUpdateInputsNonEmpty.map(_.catalogueItemVariantID),
                   )
                 )
                 _ <- catalogueItemVariantRowsOpt match {
                   case None                           => ZIO.unit
                   case Some(catalogueItemVariantRows) =>
-                    if (catalogueItemVariantRows.size != updateCatalogueItemVariantInputs.size)
+                    if (catalogueItemVariantRows.size != catalogueItemVariantUpdateInputs.size)
                       ZIO.fail(
                         ServiceError.InternalServerError.UnexpectedError(
-                          s"Failed to update catalogue item with ID: [$catalogueItemID]. Some catalogue item variant IDs do not exist, belong to another catalogue item, or are archived. Requested: [${updateCatalogueItemVariantInputs.map(_.catalogueItemVariantID)}], Found: [${catalogueItemVariantRows}]"
+                          s"Failed to update catalogue item with ID: [$catalogueItemID]. Some catalogue item variant IDs do not exist, belong to another catalogue item, or are archived. Requested: [${catalogueItemVariantUpdateInputs.map(_.catalogueItemVariantID)}], Found: [${catalogueItemVariantRows}]"
                         )
                       )
                     else ZIO.unit
                 }
-                catalogueItemVariantRowsOptUpdated = mergeUpdateCatalogueItemVariantInputs(
-                  updateCatalogueItemVariantInputsOptNonEmpty,
+                catalogueItemVariantRowsOptUpdated = mergeCatalogueItemVariantUpdateInputs(
+                  catalogueItemVariantUpdateInputsOptNonEmpty,
                   catalogueItemVariantRowsOpt.getOrElse(Nil),
                   updatedAt,
                 )
@@ -277,13 +277,13 @@ object CatalogueRepository {
                     catalogueItemVariantRowsUpdated,
                   )
                 )
-                catalogueItemVariantRows = insertCatalogueItemVariantIDsWithInputs.map(
+                catalogueItemVariantRows = catalogueItemVariantIDsWithInsertInputs.map(
                   catalogueItemVariantIDWithInput =>
                     buildCatalogueItemVariantRow(
                       organizationID,
                       catalogueItemID,
                       catalogueItemVariantIDWithInput.catalogueItemVariantID,
-                      catalogueItemVariantIDWithInput.insertCatalogueItemVariantInput,
+                      catalogueItemVariantIDWithInput.catalogueItemVariantInsertInput,
                       instantNow,
                     )
                 )
@@ -448,29 +448,29 @@ object CatalogueRepository {
       case "uq_catalogue_item_name" => "A catalogue item with the given name already exists in this organization"
     }
 
-    private def mergeUpdateCatalogueItemVariantInputs(
-        updateCatalogueItemVariantInputs: Option[NonEmptyList[UpdateCatalogueItemVariantInput]],
+    private def mergeCatalogueItemVariantUpdateInputs(
+        catalogueItemVariantUpdateInputs: Option[NonEmptyList[CatalogueItemVariantUpdateInput]],
         catalogueItemVariantRowsExisting: List[CatalogueItemVariantRow],
         updatedAt: UpdatedAt,
     ): Option[NonEmptyList[CatalogueItemVariantRow]] =
-      updateCatalogueItemVariantInputs
-        .flatMap(updateCatalogueItemVariantInputsNonEmpty =>
-          updateCatalogueItemVariantInputsNonEmpty.traverse { updateCatalogueItemVariantInput =>
+      catalogueItemVariantUpdateInputs
+        .flatMap(catalogueItemVariantUpdateInputsNonEmpty =>
+          catalogueItemVariantUpdateInputsNonEmpty.traverse { catalogueItemVariantUpdateInput =>
             val catalogueItemVariantRowOptExisting = catalogueItemVariantRowsExisting.find(
-              _.catalogueItemVariantID == updateCatalogueItemVariantInput.catalogueItemVariantID
+              _.catalogueItemVariantID == catalogueItemVariantUpdateInput.catalogueItemVariantID
             )
             catalogueItemVariantRowOptExisting.map { catalogueItemVariantRowExisting =>
               catalogueItemVariantRowExisting.copy(
-                sku = updateCatalogueItemVariantInput.sku.getOrElse(catalogueItemVariantRowExisting.sku),
-                label = updateCatalogueItemVariantInput.label.getOrElse(catalogueItemVariantRowExisting.label),
+                sku = catalogueItemVariantUpdateInput.sku.getOrElse(catalogueItemVariantRowExisting.sku),
+                label = catalogueItemVariantUpdateInput.label.getOrElse(catalogueItemVariantRowExisting.label),
                 description =
-                  updateCatalogueItemVariantInput.description.getOrElse(catalogueItemVariantRowExisting.description),
+                  catalogueItemVariantUpdateInput.description.getOrElse(catalogueItemVariantRowExisting.description),
                 attributes =
-                  updateCatalogueItemVariantInput.attributes.getOrElse(catalogueItemVariantRowExisting.attributes),
-                price = updateCatalogueItemVariantInput.price.getOrElse(catalogueItemVariantRowExisting.price),
+                  catalogueItemVariantUpdateInput.attributes.getOrElse(catalogueItemVariantRowExisting.attributes),
+                price = catalogueItemVariantUpdateInput.price.getOrElse(catalogueItemVariantRowExisting.price),
                 sellingUnit =
-                  updateCatalogueItemVariantInput.sellingUnit.getOrElse(catalogueItemVariantRowExisting.sellingUnit),
-                status = updateCatalogueItemVariantInput.status.getOrElse(catalogueItemVariantRowExisting.status),
+                  catalogueItemVariantUpdateInput.sellingUnit.getOrElse(catalogueItemVariantRowExisting.sellingUnit),
+                status = catalogueItemVariantUpdateInput.status.getOrElse(catalogueItemVariantRowExisting.status),
                 updatedAt = updatedAt,
               )
             }
@@ -502,7 +502,7 @@ object CatalogueRepository {
     private def buildCatalogueItemRow(
         organizationID: OrganizationID,
         catalogueItemID: CatalogueItemID,
-        input: InsertCatalogueItemInput,
+        input: CatalogueItemInsertInput,
         instantNow: Instant,
     ): CatalogueItemRow =
       CatalogueItemRow(
@@ -521,7 +521,7 @@ object CatalogueRepository {
         organizationID: OrganizationID,
         catalogueItemID: CatalogueItemID,
         catalogueItemVariantID: CatalogueItemVariantID,
-        input: InsertCatalogueItemVariantInput,
+        input: CatalogueItemVariantInsertInput,
         instantNow: Instant,
     ): CatalogueItemVariantRow =
       CatalogueItemVariantRow(

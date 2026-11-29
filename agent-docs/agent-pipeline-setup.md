@@ -6,7 +6,7 @@ Both hosts use the [shared workflow](../.agents/commands/feature.md). Every issu
 2. **User approves** the `PRODUCT_BRIEF` and the `pages/` diff.
 3. EM (a spawned `engineering-manager`) captures the technical requirements the brief leaves out, reads the code, raises technical concerns (new dependency, refactor blast radius, approach, contradictions, risk), gets the user's answers, updates the engineering docs, and proposes a plan with ordered ≤3-file slices and a `MEDIUM`/`HIGH` classification.
 4. **User approves** the plan, docs, and tier.
-5. The selected Lead delivers the skeleton slice (interfaces and failing tests), then implements slice by slice, keeping docs current inside each slice and stopping for approval each time.
+5. The selected Lead delivers the skeleton slice (interfaces and failing tests), then implements slice by slice, keeping docs current inside each slice and stopping for approval each time. Its questions go straight to the user; the user's corrections go straight to the Lead. After the user commits each slice, EM reviews the committed range against the written rules (findings only) and writes the user's corrections down as rules.
 6. EM reviews the real diff, docs, and evidence for technical completeness against the plan.
 7. PO reviews the delivered behavior and the tests against the brief and the epic for product completeness, returning `PRODUCT_ACCEPTANCE` or gaps.
 8. EM routes any gap to its owner and closes with the user.

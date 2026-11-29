@@ -31,11 +31,11 @@ object CatalogueService {
         catalogueItemID          <- catalogueRepository.insertCatalogueItem(
           OrganizationID(organizationID),
           catalogueItemPostRequest
-            .into[InsertCatalogueItemInput]
+            .into[CatalogueItemInsertInput]
             .withFieldComputed(
               _.variants,
               _.variants.map(
-                _.into[InsertCatalogueItemVariantInput]
+                _.into[CatalogueItemVariantInsertInput]
                   .withFieldConst(_.status, CatalogueItemVariantStatus.Active)
                   .transform
               ),
@@ -53,11 +53,11 @@ object CatalogueService {
         catalogueItemIDs              <- catalogueRepository.insertCatalogueItems(
           OrganizationID(organizationID),
           catalogueItemBatchPostRequest.catalogueItems.map(
-            _.into[InsertCatalogueItemInput]
+            _.into[CatalogueItemInsertInput]
               .withFieldComputed(
                 _.variants,
                 _.variants.map(
-                  _.into[InsertCatalogueItemVariantInput]
+                  _.into[CatalogueItemVariantInsertInput]
                     .withFieldConst(_.status, CatalogueItemVariantStatus.Active)
                     .transform
                 ),
@@ -81,10 +81,10 @@ object CatalogueService {
           descriptionOptUpdate = catalogueItemPutRequest.description,
           imageAssetOptUpdate = None,
           statusOptUpdate = catalogueItemPutRequest.status,
-          updateCatalogueItemVariantInputs = catalogueItemPutRequest.variantsUpdate
-            .transformInto[List[UpdateCatalogueItemVariantInput]],
-          insertCatalogueItemVariantInputs = catalogueItemPutRequest.variantsInsert.map(
-            _.into[InsertCatalogueItemVariantInput]
+          catalogueItemVariantUpdateInputs = catalogueItemPutRequest.variantsUpdate
+            .transformInto[List[CatalogueItemVariantUpdateInput]],
+          catalogueItemVariantInsertInputs = catalogueItemPutRequest.variantsInsert.map(
+            _.into[CatalogueItemVariantInsertInput]
               .withFieldConst(_.status, CatalogueItemVariantStatus.Active)
               .transform
           ),

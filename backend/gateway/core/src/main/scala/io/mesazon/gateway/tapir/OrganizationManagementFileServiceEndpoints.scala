@@ -13,17 +13,13 @@ import sttp.tapir.docs.openapi.*
 import sttp.tapir.ztapir.*
 import zio.*
 
-object FileServiceEndpoints {
-
-  lazy val smithy4sDocsID = new smithy4s.HasId {
-    override def id: smithy4s.ShapeId = smithy4s.ShapeId("io.mesazon.gateway.smithy", "FileService")
-  }
+object OrganizationManagementFileServiceEndpoints {
 
   private inline val FileNameHeader = "X-File-Name"
 
-  private val uploadOrganizationLogoPostEndpoint =
+  private val organizationManagementFileUploadImageLogoPostEndpoint =
     securedEndpoint.post
-      .in("upload" / "organization" / "logo")
+      .in("organization-management" / "file" / "upload" / "image" / "logo")
       .in(header[ImageOriginalFileName](FileNameHeader))
       .in(streamBinaryBody(ZioStreams)(CodecFormat.OctetStream()))
       .out(statusCode(StatusCode.Ok))
@@ -46,49 +42,53 @@ object FileServiceEndpoints {
 
   def allRoutesAndDocsEndpoints(
       enableDocs: Boolean
-  ): ZIO[FileService[TapirTask] & AuthorizationService[TapirTask], Nothing, TapirEndpoints] =
+  ): ZIO[OrganizationManagementFileService[TapirTask] & AuthorizationService[TapirTask], Nothing, TapirEndpoints] =
     for {
-      fileService          <- ZIO.service[FileService[TapirTask]]
-      authorizationService <- ZIO.service[AuthorizationService[TapirTask]]
+      organizationManagementFileService <- ZIO.service[OrganizationManagementFileService[TapirTask]]
+      authorizationService              <- ZIO.service[AuthorizationService[TapirTask]]
       streamEndpoints: List[ZServerEndpoint[Any, ZioStreams]] = List(
-        uploadOrganizationLogoPostEndpoint.zServerSecurityLogic { case (accessToken, organizationID) =>
-          authorizationService
-            .auth(
-              accessToken = accessToken,
-              requiresCompletedOnboardStage = true,
-              organizationIDOpt = Some(organizationID),
-              organizationUserRolesAllowedOpt = Some(OrganizationUserRole.adminRoles),
-            )
-            .as(organizationID)
+        organizationManagementFileUploadImageLogoPostEndpoint.zServerSecurityLogic {
+          case (accessToken, organizationID) =>
+            authorizationService
+              .auth(
+                accessToken = accessToken,
+                requiresCompletedOnboardStage = true,
+                organizationIDOpt = Some(organizationID),
+                organizationUserRolesAllowedOpt = Some(OrganizationUserRole.adminRoles),
+              )
+              .as(organizationID)
         }
           .serverLogic(organizationID => {
             case (organizationLogoImageOriginalFileName, organizationLogoImageByteStream) =>
-              fileService
-                .uploadOrganizationLogo(
+              organizationManagementFileService
+                .uploadImageLogo(
                   organizationID,
                   organizationLogoImageOriginalFileName,
                   organizationLogoImageByteStream,
                 )
           })
       )
-      openApiDocsOpt = Option.when(enableDocs)(
-        OpenAPIDocsInterpreter()
-          .toOpenAPI(
-            List(
-              uploadOrganizationLogoPostEndpoint
-            ),
-            Info(
-              title = "FileService",
-              version = "1.0",
-              description = Some("**Required Onboard Stage:** COMPLETED"),
-            ),
-          )
-          .asJson
-          .deepDropNullValues
-          .spaces2
-      )
-      docsEndpointOpt: Option[ZServerEndpoint[Any, Any]] = openApiDocsOpt.map(openApiDocs =>
+      docsEndpointOpt: Option[ZServerEndpoint[Any, Any]] = Option.when(enableDocs)(
         docsEndpoint.zServerLogic(_ => ZIO.succeed(openApiDocs))
       )
     } yield (streamEndpoints, docsEndpointOpt)
+
+  lazy val smithy4sDocsID = new smithy4s.HasId {
+    override def id: smithy4s.ShapeId =
+      smithy4s.ShapeId("io.mesazon.gateway.smithy", "OrganizationManagementFileService")
+  }
+
+  lazy val openApiDocs: String =
+    OpenAPIDocsInterpreter()
+      .toOpenAPI(
+        List(organizationManagementFileUploadImageLogoPostEndpoint),
+        Info(
+          title = "OrganizationManagementFileService",
+          version = "1.0",
+          description = Some("**Required Onboard Stage:** COMPLETED"),
+        ),
+      )
+      .asJson
+      .deepDropNullValues
+      .spaces2
 }

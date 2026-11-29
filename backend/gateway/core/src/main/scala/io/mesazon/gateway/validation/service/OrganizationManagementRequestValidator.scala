@@ -6,7 +6,10 @@ import io.mesazon.domain.gateway.*
 import io.mesazon.domain.gateway.ServiceError.BadRequestError.InvalidFieldError
 import io.mesazon.gateway.smithy
 import io.mesazon.gateway.validation.domain.*
+import io.scalaland.chimney.dsl.*
 import zio.*
+
+import java.util.UUID
 
 final class OrganizationManagementRequestValidator(
     emailValidator: EmailValidator,
@@ -14,60 +17,249 @@ final class OrganizationManagementRequestValidator(
     addressValidator: AddressValidator,
 ) {
 
-  def validatedCreateOrganizationPostRequest(
-      request: smithy.CreateOrganizationPostRequest
-  ): IO[ServiceError.BadRequestError.ValidationError, CreateOrganizationPostRequest] =
-    toValidatedRequestIO(validateCreateOrganization(request))
+  def validatedOrganizationManagementOrganizationPostRequest(
+      organizationManagementOrganizationPostRequestSmithy: smithy.OrganizationManagementOrganizationPostRequest
+  ): IO[ServiceError.BadRequestError.ValidationError, OrganizationManagementOrganizationPostRequest] =
+    toValidatedRequestIO(
+      validateOrganizationManagementOrganizationPost(organizationManagementOrganizationPostRequestSmithy)
+    )
 
-  private def validateCreateOrganization(
-      request: smithy.CreateOrganizationPostRequest
-  ): UIO[ValidatedNec[InvalidFieldError, CreateOrganizationPostRequest]] =
-    validateOrganizationEmails(request.emails)
-      .zip(validateOrganizationPhoneNumbers(request.phoneNumbers))
-      .zip(validateOrganizationAddresses(request.addresses))
+  def validatedOrganizationManagementOrganizationPutRequest(
+      organizationManagementOrganizationPutRequestSmithy: smithy.OrganizationManagementOrganizationPutRequest,
+      userID: UserID,
+  ): IO[ServiceError.BadRequestError.ValidationError, OrganizationManagementOrganizationPutRequest] =
+    toValidatedRequestIO(
+      validateOrganizationManagementOrganizationPut(organizationManagementOrganizationPutRequestSmithy, userID)
+    )
+
+  def validatedOrganizationManagementOrganizationUniquenessGetRequest(
+      organizationManagementOrganizationUniquenessGetInputSmithy: smithy.OrganizationManagementOrganizationUniquenessGetInput
+  ): IO[ServiceError.BadRequestError.ValidationError, OrganizationManagementOrganizationUniquenessGetRequest] =
+    toValidatedRequestIO(
+      ZIO.succeed(
+        validateOrganizationSlugRequired(organizationManagementOrganizationUniquenessGetInputSmithy.slug)
+          .map(OrganizationManagementOrganizationUniquenessGetRequest.apply)
+      )
+    )
+
+  def validatedOrganizationManagementPublicOrganizationUniquenessGetRequest(
+      organizationManagementPublicOrganizationUniquenessGetInputSmithy: smithy.OrganizationManagementPublicOrganizationUniquenessGetInput
+  ): IO[ServiceError.BadRequestError.ValidationError, OrganizationManagementPublicOrganizationUniquenessGetRequest] =
+    toValidatedRequestIO(
+      ZIO.succeed(
+        validateOrganizationSlugRequired(organizationManagementPublicOrganizationUniquenessGetInputSmithy.slug)
+          .map(OrganizationManagementPublicOrganizationUniquenessGetRequest.apply)
+      )
+    )
+
+  private def validateOrganizationManagementOrganizationPost(
+      organizationManagementOrganizationPostRequestSmithy: smithy.OrganizationManagementOrganizationPostRequest
+  ): UIO[ValidatedNec[InvalidFieldError, OrganizationManagementOrganizationPostRequest]] =
+    validateOrganizationEmailEntries(organizationManagementOrganizationPostRequestSmithy.emails)
+      .zip(validateOrganizationPhoneNumberEntries(organizationManagementOrganizationPostRequestSmithy.phoneNumbers))
+      .zip(validateOrganizationAddressEntries(organizationManagementOrganizationPostRequestSmithy.addresses))
       .map((emailsValidated, phoneNumbersValidated, addressesValidated) =>
         (
-          validateRequiredField("name", request.name, OrganizationName.either),
-          validateRequiredField("slug", request.slug, OrganizationSlug.either),
-          validateOptionalField("tagline", request.tagline, OrganizationTagline.either),
+          validateRequiredField(
+            "name",
+            organizationManagementOrganizationPostRequestSmithy.name,
+            OrganizationName.either,
+          ),
+          validateRequiredField(
+            "slug",
+            organizationManagementOrganizationPostRequestSmithy.slug,
+            OrganizationSlug.either,
+          ),
+          validateOptionalField(
+            "tagline",
+            organizationManagementOrganizationPostRequestSmithy.tagline,
+            OrganizationTagline.either,
+          ),
           emailsValidated,
           phoneNumbersValidated,
           addressesValidated,
           validateOptionalField(
-            "companyRegistrationNumber",
-            request.companyRegistrationNumber,
-            OrganizationCompanyRegistrationNumber.either,
+            "registrationNumber",
+            organizationManagementOrganizationPostRequestSmithy.registrationNumber,
+            OrganizationRegistrationNumber.either,
           ),
-          validateOptionalField("taxID", request.taxID, OrganizationTaxID.either),
-        ).mapN(CreateOrganizationPostRequest.apply)
+          validateOptionalField(
+            "taxID",
+            organizationManagementOrganizationPostRequestSmithy.taxID,
+            OrganizationTaxID.either,
+          ),
+        ).mapN(OrganizationManagementOrganizationPostRequest.apply)
       )
 
-  private def validateOrganizationEmails(
-      emails: List[smithy.OrganizationEmailEntryRequest]
-  ): UIO[ValidatedNec[InvalidFieldError, List[OrganizationEmailEntryRequest]]] =
-    validateAll(emails)(email =>
-      emailValidator
-        .validate(email.email, OrganizationEmail.either)
-        .map(_.map(validated => OrganizationEmailEntryRequest(validated, email.isDefault)))
-    ).map(_.andThen(entries => validateSingleDefault("emails", entries)(_.isDefault)))
+  private def validateOrganizationManagementOrganizationPut(
+      organizationManagementOrganizationPutRequestSmithy: smithy.OrganizationManagementOrganizationPutRequest,
+      userID: UserID,
+  ): UIO[ValidatedNec[InvalidFieldError, OrganizationManagementOrganizationPutRequest]] =
+    validateOptionalOrganizationEntries(organizationManagementOrganizationPutRequestSmithy.emails)(
+      validateOrganizationEmailEntries
+    )
+      .zip(
+        validateOptionalOrganizationEntries(organizationManagementOrganizationPutRequestSmithy.phoneNumbers)(
+          validateOrganizationPhoneNumberEntries
+        )
+      )
+      .zip(
+        validateOptionalOrganizationEntries(organizationManagementOrganizationPutRequestSmithy.addresses)(
+          validateOrganizationAddressEntries
+        )
+      )
+      .map((emailsValidated, phoneNumbersValidated, addressesValidated) =>
+        (
+          validateOptionalField(
+            "name",
+            organizationManagementOrganizationPutRequestSmithy.name,
+            OrganizationName.either,
+          ),
+          validateOptionalField(
+            "slug",
+            organizationManagementOrganizationPutRequestSmithy.slug,
+            OrganizationSlug.either,
+          ),
+          validateNullableField(
+            "tagline",
+            organizationManagementOrganizationPutRequestSmithy.tagline,
+            OrganizationTagline.either,
+          ),
+          emailsValidated,
+          phoneNumbersValidated,
+          addressesValidated,
+          validateNullableField(
+            "registrationNumber",
+            organizationManagementOrganizationPutRequestSmithy.registrationNumber,
+            OrganizationRegistrationNumber.either,
+          ),
+          validateNullableField(
+            "taxID",
+            organizationManagementOrganizationPutRequestSmithy.taxID,
+            OrganizationTaxID.either,
+          ),
+          validateOrganizationUserUpdates(organizationManagementOrganizationPutRequestSmithy.usersUpdate),
+          validateUsersArchive(organizationManagementOrganizationPutRequestSmithy.usersArchive, userID),
+        ).mapN(OrganizationManagementOrganizationPutRequest.apply)
+      )
 
-  private def validateOrganizationPhoneNumbers(
-      phoneNumbers: List[smithy.OrganizationPhoneNumberEntryRequest]
-  ): UIO[ValidatedNec[InvalidFieldError, List[OrganizationPhoneNumberEntryRequest]]] =
-    validateAll(phoneNumbers)(phoneNumber =>
-      phoneNumberDomainValidator
-        .validate(phoneNumber.phoneNumber.phoneCountryCode, phoneNumber.phoneNumber.phoneNationalNumber)
+  private def validateOptionalOrganizationEntries[A, B](
+      organizationEntriesSmithyOpt: Option[List[A]]
+  )(
+      validateOrganizationEntries: List[A] => UIO[ValidatedNec[InvalidFieldError, List[B]]]
+  ): UIO[ValidatedNec[InvalidFieldError, Option[List[B]]]] =
+    ZIO.foreach(organizationEntriesSmithyOpt)(validateOrganizationEntries).map(_.sequence)
+
+  private def validateOrganizationUserUpdates(
+      organizationUserUpdatesSmithy: List[smithy.OrganizationUserUpdate]
+  ): ValidatedNec[InvalidFieldError, List[OrganizationUserUpdate]] = {
+    val userIDs =
+      organizationUserUpdatesSmithy.map(organizationUserUpdateSmithy => UserID(organizationUserUpdateSmithy.userID))
+
+    organizationUserUpdatesSmithy.zipWithIndex.traverse { case (organizationUserUpdateSmithy, index) =>
+      val userID               = UserID(organizationUserUpdateSmithy.userID)
+      val organizationUserRole = organizationUserUpdateSmithy.userRole.transformInto[OrganizationUserRole]
+      val userRoleValidated    =
+        if (organizationUserRole == OrganizationUserRole.Owner)
+          InvalidFieldError(
+            "userRole",
+            "Role must be Admin or User",
+            List(organizationUserRole.toString),
+            index = index,
+          ).invalidNec
+        else organizationUserRole.validNec
+      val userIDValidated =
+        if (userIDs.take(index).contains(userID))
+          InvalidFieldError(
+            "userID",
+            "User ID must be unique within this list",
+            List(userID.value.toString),
+            index = index,
+          ).invalidNec
+        else userID.validNec
+
+      (userIDValidated, userRoleValidated).mapN(OrganizationUserUpdate.apply)
+    }
+  }
+
+  private def validateUsersArchive(
+      userIDsArchiveSmithy: List[UUID],
+      userID: UserID,
+  ): ValidatedNec[InvalidFieldError, List[UserID]] = {
+    val userIDsArchive = userIDsArchiveSmithy.map(UserID(_))
+
+    userIDsArchive.zipWithIndex.traverse { case (userIDArchive, index) =>
+      val userIDSelfValidated =
+        if (userIDArchive == userID)
+          InvalidFieldError(
+            "usersArchive",
+            "Cannot remove yourself; leave the organization instead",
+            List(userIDArchive.value.toString),
+            index = index,
+          ).invalidNec
+        else ().validNec
+      val userIDRepeatedValidated =
+        if (userIDsArchive.take(index).contains(userIDArchive))
+          InvalidFieldError(
+            "usersArchive",
+            "User ID must be unique within this list",
+            List(userIDArchive.value.toString),
+            index = index,
+          ).invalidNec
+        else ().validNec
+
+      (userIDSelfValidated, userIDRepeatedValidated).mapN((_, _) => userIDArchive)
+    }
+  }
+
+  private def validateOrganizationSlugRequired(
+      organizationSlugRawOpt: Option[String]
+  ): ValidatedNec[InvalidFieldError, OrganizationSlug] =
+    organizationSlugRawOpt match {
+      case None                      => InvalidFieldError("slug", "Slug is required", Seq.empty).invalidNec
+      case Some(organizationSlugRaw) => validateRequiredField("slug", organizationSlugRaw, OrganizationSlug.either)
+    }
+
+  private def validateOrganizationEmailEntries(
+      organizationEmailEntriesSmithy: List[smithy.OrganizationEmailEntry]
+  ): UIO[ValidatedNec[InvalidFieldError, List[OrganizationEmailEntry]]] =
+    validateAll(organizationEmailEntriesSmithy)(organizationEmailEntrySmithy =>
+      emailValidator
+        .validate(organizationEmailEntrySmithy.email, OrganizationEmail.either)
         .map(
-          _.map(validated =>
-            OrganizationPhoneNumberEntryRequest(OrganizationPhoneNumber(validated), phoneNumber.isDefault)
+          _.map(organizationEmail => OrganizationEmailEntry(organizationEmail, organizationEmailEntrySmithy.isDefault))
+        )
+    ).map(_.andThen(organizationEmailEntries => validateSingleDefault("emails", organizationEmailEntries)(_.isDefault)))
+
+  private def validateOrganizationPhoneNumberEntries(
+      organizationPhoneNumberEntriesSmithy: List[smithy.OrganizationPhoneNumberEntry]
+  ): UIO[ValidatedNec[InvalidFieldError, List[OrganizationPhoneNumberEntry]]] =
+    validateAll(organizationPhoneNumberEntriesSmithy)(organizationPhoneNumberEntrySmithy =>
+      phoneNumberDomainValidator
+        .validate(
+          organizationPhoneNumberEntrySmithy.phoneNumber.phoneCountryCode,
+          organizationPhoneNumberEntrySmithy.phoneNumber.phoneNationalNumber,
+        )
+        .map(
+          _.map(phoneNumber =>
+            OrganizationPhoneNumberEntry(
+              OrganizationPhoneNumber(phoneNumber),
+              organizationPhoneNumberEntrySmithy.isDefault,
+            )
           )
         )
-    ).map(_.andThen(entries => validateSingleDefault("phoneNumbers", entries)(_.isDefault)))
+    ).map(
+      _.andThen(organizationPhoneNumberEntries =>
+        validateSingleDefault("phoneNumbers", organizationPhoneNumberEntries)(_.isDefault)
+      )
+    )
 
-  private def validateOrganizationAddresses(
-      addresses: List[smithy.AddressEntryRequest]
+  private def validateOrganizationAddressEntries(
+      organizationAddressEntriesSmithy: List[smithy.OrganizationAddressEntry]
   ): UIO[ValidatedNec[InvalidFieldError, List[OrganizationAddressEntry]]] =
-    addressValidator.validateAddressEntries(addresses).map(_.map(_.map(OrganizationAddressEntry(_))))
+    addressValidator
+      .validateAddressEntries(organizationAddressEntriesSmithy.transformInto[List[smithy.AddressEntryRequest]])
+      .map(_.map(_.map(OrganizationAddressEntry(_))))
 }
 
 object OrganizationManagementRequestValidator {

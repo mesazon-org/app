@@ -36,7 +36,7 @@ Every request in this epic names the organization it applies to, and only touche
 #### Non-functional
 
 1. Every request needs a signed-in person who has finished personal onboarding, and who belongs to the organization named in the request.
-2. Reading is open to any member. Adding, changing, archiving and managing contacts are limited to owners and admins.
+2. Reading is open to any user of the organization. Adding, changing, archiving and managing contacts are limited to owners and admins.
 3. When a request contains several problems at once, all of them are reported together rather than one at a time, and each is tied to the exact entry that caused it — including the position of a contact inside a business.
 4. Adding several customers at once is all-or-nothing. If any one of them fails, none of them are stored.
 5. A missing, invalid, or expired access token is refused with the same error code used everywhere else in the product for a rejected access token.
@@ -58,7 +58,7 @@ Unlike the earlier epics, these steps are not a single journey. They are the sta
 
 **Which organization** — every request names the organization whose book it is touching, and the person must belong to it.
 
-**Roles** — what a member may do here:
+**Roles** — what an organization user may do here:
 
 | **Role** | **May read** | **May add, change, archive** |
 | --- | --- | --- |
@@ -101,7 +101,7 @@ Unlike the earlier epics, these steps are not a single journey. They are the sta
 | 5. User gives two contacts at the same business the same email or phone number | - Accepted - Contacts may share email and phone values, leave them blank, or have neither |
 | 6. User submits several bad entries at once | - Every problem is reported together - Each is tied to the entry that caused it, including which contact inside which business |
 | 7. User leaves the contact lists empty | - Accepted. The customer simply has no recorded contact details |
-| 8. A member with the ordinary user role tries to add a customer | - Rejected. Reading is open to everyone; changing is not |
+| 8. Someone with the ordinary user role tries to add a customer | - Rejected. Reading is open to everyone; changing is not |
 | 9. User adds a customer with one address for both shipping and billing, or a shipping address and a billing address, where each address has at least one non-empty text field | - Every address is stored with its type - None is marked as a default - An empty list is accepted; the customer simply has no recorded address |
 | 10. User gives an address with some text fields missing, but at least one field has content | - Accepted - The address is stored with the content that was supplied |
 | 11. User gives an address whose text fields are all empty, with a type other than shipping, billing, or both, or any other combination of addresses | - Rejected and nothing is stored |
@@ -240,13 +240,13 @@ Adding one person or one business returns only the new customer's identifier. A 
 | 400 | `VALIDATION_ERROR` | - One or more fields are invalid, reported together with the entry each belongs to |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - A language other than `en`, `el` or `ru`, including `EN` or `en-GB`; rejected before other field errors are reported |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
-| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes |
+| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes - The organization is archived |
 | 409 | `CONFLICT_ERROR` | - A customer of this kind already has that name |
 | 500 | `INTERNAL_SERVER_ERROR` | - The person does not belong to the organization - Unexpected error |
 
 ### 2. User Browses the Customer Book
 
-**Who can reach this step: any member of the organization.**
+**Who can reach this step: any user of the organization.**
 
 - User opens the customer book and sees everyone currently in it.
 - User may provide a set of customer identifiers to see only those customers.
@@ -264,7 +264,7 @@ Adding one person or one business returns only the new customer's identifier. A 
 
 #### Requirements
 
-1. Any member may read the customer book, whatever their role.
+1. Any user of the organization may read the customer book, whatever their role.
 2. The list contains only active customers.
 3. Each entry carries enough to show a row and open it: the identifier, the name, and whether it is a person or a business.
 4. The list is sorted by name, ignoring capitalisation.
@@ -304,12 +304,12 @@ Nothing changes. This step only reads.
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
-| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished |
+| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | - The person does not belong to the organization - Unexpected error |
 
 ### 3. User Opens a Customer
 
-**Who can reach this step: any member of the organization.**
+**Who can reach this step: any user of the organization.**
 
 - User picks a customer from the book.
 - The summary says whether the customer is a person or a business, and the app uses that kind to choose the matching details request.
@@ -383,7 +383,7 @@ Nothing changes. This step only reads.
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
-| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished |
+| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | - No available customer of that kind with that identifier - The person does not belong to the organization - Unexpected error |
 
 ### 4. User Updates a Customer
@@ -402,7 +402,7 @@ Nothing changes. This step only reads.
 | 2. User renames a customer to a name another active customer of the same kind already has | - Rejected as a conflict |
 | 3. User changes a customer that has been archived | - Nothing happens, and the change is reported as successful - See [gap 2](#2-changes-to-an-archived-customer-are-silently-discarded) |
 | 4. User changes a customer that does not exist | - Nothing happens, and it is reported as successful |
-| 5. A member with the ordinary user role tries to make a change | - Rejected |
+| 5. Someone with the ordinary user role tries to make a change | - Rejected |
 | 6. User replaces an address with some text fields missing, but at least one field has content | - Accepted - The partial address is stored |
 | 7. User replaces an address whose text fields are all empty | - Rejected and nothing is stored |
 | 8. User changes a business and its contacts together | - Customer fields and all contact changes are applied atomically |
@@ -488,7 +488,7 @@ Response is empty. A successful change answers with nothing but a success status
 | 400 | `VALIDATION_ERROR` | - One or more fields are invalid - A contact ID is duplicated or appears in both the update and archive lists |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - A language other than `en`, `el` or `ru`, including `EN` or `en-GB`; rejected before other field errors are reported |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
-| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes |
+| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes - The organization is archived |
 | 409 | `CONFLICT_ERROR` | - An active customer of this kind already has that name |
 | 500 | `INTERNAL_SERVER_ERROR` | - The person does not belong to the organization - A contact named for update is missing, archived, or belongs to another business - Unexpected error |
 
@@ -563,7 +563,7 @@ Response is empty.
 | 400 | `VALIDATION_ERROR` | - One or more contacts are invalid - A contact ID is duplicated or appears in both the update and archive lists |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - A language other than `en`, `el` or `ru`, including `EN` or `en-GB`; rejected before other field errors are reported |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
-| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes |
+| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes - The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | - The person does not belong to the organization - A contact named for update is missing, archived, or belongs to another business - Unexpected error |
 
 ### 6. User Archives a Customer
@@ -610,12 +610,12 @@ Response is empty, whether the customer was archived just now, was already archi
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
-| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes |
+| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes - The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | - The person does not belong to the organization - Unexpected error |
 
 ### 7. User Checks Whether a Customer Name Is Free
 
-**Who can reach this step: any member of the organization.**
+**Who can reach this step: any user of the organization.**
 
 - Before adding or renaming a customer, the user may check whether the name is available for that kind of customer.
 - The check reserves nothing. A later add or update can still lose a race and return a conflict.
@@ -667,7 +667,7 @@ Nothing changes and the check reserves nothing.
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - The customer kind is not `Individual` or `Business` |
 | 400 | `VALIDATION_ERROR` | - The name or customer kind is missing, or the name is invalid |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
-| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished |
+| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | - The person does not belong to the organization - Unexpected error |
 
 ### 8. User Extracts Customers from an Image or File
@@ -702,7 +702,7 @@ This step helps a business move its existing customer list into the product quic
 | 9. The file cannot really be read as a CSV or Excel file, or is larger than 20 MB | - Rejected with a server error |
 | 10. The AI service has a temporary failure that does not clear | - A server error and no candidates |
 | 11. The AI service rejects the request or sends back something unusable | - A server error |
-| 12. A member with the ordinary user role tries this step | - Rejected, the same as adding a customer |
+| 12. Someone with the ordinary user role tries this step | - Rejected, the same as adding a customer |
 | 13. User reads the same image or file again | - Allowed freely; nothing is ever stored |
 | 14. The source shows a contact person for a business | - The business candidate includes that contact only when it is on the business's own entry or row, under a clear contact label or grouping, or, in a spreadsheet, on a following row with no name of its own that only adds contact details - An uncertain link is noted - A separate entry with its own name is never made a contact just because it shares the company name - A detail on the business's own line, card heading or row, such as an email on its own company domain, the main phone or the address, stays with the business; a detail next to or under the contact's name, or an email named after the contact, goes to the contact; when it is unclear, the business keeps it, and a readable phone is never dropped for this reason |
 | 15. User uploads an Excel workbook with several sheets | - Only the first sheet is read; the others are never mentioned |
@@ -920,7 +920,7 @@ Examples: `Processed 12 of 16 entries`, `Empty rows (2) at [3, 5]`, and `Unident
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | - The organization id header is missing - The required file name header is missing or malformed - The filename extension is missing, unsupported, or does not match the actual file, including a file that is not a supported image, PDF, CSV or Excel file - The processing message is longer than 2,000 characters after trimming |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
-| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow this |
+| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow this - The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | - The upload could not be read, or is larger than 20 MB - The file is not genuinely readable as a CSV or Excel file - The person does not belong to the organization - The AI service could not be reached, or sent back something that could not be used, including a PDF it cannot read because it is password-protected, damaged or too long, or because its content is not a PDF - Unexpected error |
 
 ### Known gaps and open questions

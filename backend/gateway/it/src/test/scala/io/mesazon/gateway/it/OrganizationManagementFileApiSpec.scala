@@ -15,7 +15,7 @@ import zio.*
 import zio.stream.ZStream
 
 @DoNotDiscover
-class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
+class OrganizationManagementFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
     extends GatewayAcceptanceTest(dockerComposeContainer),
       SmithyArbitraries,
       RepositoryArbitraries,
@@ -43,8 +43,8 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
     }
   }
 
-  "File Service API" when {
-    "/upload/organization/logo" should {
+  "Organization Management File Service API" when {
+    "/organization-management/file/upload/image/logo" should {
       "successfully upload the logo, store the original and normalized objects in S3, save the logo asset and move the organization to LogoProvided" in withContext {
         context =>
           import context.*
@@ -55,12 +55,8 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 logoImageAsset = None
               )
 
-            _ <- postgresClient.executeQuery(organizationDetailsQueries.insert(organizationDetailsRow))
-
             onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
-
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
 
             organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
@@ -69,52 +65,61 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userRole = organizationUserRoleAllowed,
             )
 
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
             organizationLogoImageOriginalFileName = ImageOriginalFileName.assume("image-1.jpeg")
             organizationID                        = organizationDetailsRow.organizationID
-            logoBytes <- ZStream
-              .fromResource(s"assets-test/FileApiSpec/${organizationLogoImageOriginalFileName.value}")
+            organizationLogoImageBytes <- ZStream
+              .fromResource(
+                s"assets-test/OrganizationManagementFileApiSpec/${organizationLogoImageOriginalFileName.value}"
+              )
               .runCollect
 
-            uploadOrganizationLogoResponse <- gatewayClient.uploadOrganizationLogoPost[smithy.InternalServerError](
-              Some(organizationID),
-              Some(organizationLogoImageOriginalFileName),
-              logoBytes,
-              Some(accessJwt.accessToken),
-            )
+            organizationManagementFileUploadImageLogoPostResponse <- gatewayClient
+              .organizationManagementFileUploadImageLogoPost[smithy.InternalServerError](
+                Some(organizationID),
+                Some(organizationLogoImageOriginalFileName),
+                organizationLogoImageBytes,
+                Some(accessJwt.accessToken),
+              )
 
-            _ = uploadOrganizationLogoResponse.code shouldBe StatusCode.Ok
-            _ = assert(uploadOrganizationLogoResponse.body.isRight)
+            _ = organizationManagementFileUploadImageLogoPostResponse.code shouldBe StatusCode.Ok
+            _ = assert(organizationManagementFileUploadImageLogoPostResponse.body.isRight)
 
             expectedBucketKeyPrefix = s"$organizationLogoBucketPathPrefix/${organizationID.value}"
 
-            logoOriginalObjectBytes <- s3TestClient.getObject(
+            organizationLogoImageOriginalObjectBytes <- s3TestClient.getObject(
               organizationMediaBucket,
               s"$expectedBucketKeyPrefix/original",
             )
-            logoNormalizedObjectBytes <- s3TestClient.getObject(
+            organizationLogoImageNormalizedObjectBytes <- s3TestClient.getObject(
               organizationMediaBucket,
               s"$expectedBucketKeyPrefix/normalized",
             )
 
-            _ = logoOriginalObjectBytes shouldBe logoBytes
+            _ = organizationLogoImageOriginalObjectBytes shouldBe organizationLogoImageBytes
 
-            _ = logoNormalizedObjectBytes.size should be > 0
+            _ = organizationLogoImageNormalizedObjectBytes.size should be > 0
 
             organizationDetailsRowUpdated <- postgresClient
-              .executeQuery(organizationDetailsQueries.getAllOrganizationDetailsTesting)
+              .executeQuery(organizationManagementQueries.getAllOrganizationDetailsRowsTesting)
               .map(_.head)
 
             _ = organizationDetailsRowUpdated.organizationStage shouldBe OrganizationStage.LogoProvided
 
-            logoImageAssetValue = organizationDetailsRowUpdated.logoImageAsset.value.value
+            imageAsset = organizationDetailsRowUpdated.logoImageAsset.value.value
 
-            _ = logoImageAssetValue.imageOriginalFileName shouldBe organizationLogoImageOriginalFileName
-            _ = logoImageAssetValue.imageOriginalS3BucketKey.value shouldBe s"$expectedBucketKeyPrefix/original"
-            _ = logoImageAssetValue.imageNormalizedS3BucketKey.value shouldBe s"$expectedBucketKeyPrefix/normalized"
+            _ = imageAsset.imageOriginalFileName shouldBe organizationLogoImageOriginalFileName
+            _ = imageAsset.imageOriginalS3BucketKey.value shouldBe s"$expectedBucketKeyPrefix/original"
+            _ = imageAsset.imageNormalizedS3BucketKey.value shouldBe s"$expectedBucketKeyPrefix/normalized"
           } yield ()
       }
 
@@ -127,12 +132,8 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               logoImageAsset = None
             )
 
-          _ <- postgresClient.executeQuery(organizationDetailsQueries.insert(organizationDetailsRow))
-
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
-
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
 
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
@@ -141,36 +142,46 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userRole = organizationUserRoleAllowed,
           )
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
           organizationLogoImageOriginalFileNameFirst  = ImageOriginalFileName.assume("organization-logo-first.jpeg")
           organizationLogoImageOriginalFileNameSecond = ImageOriginalFileName.assume("organization-logo-second.jpeg")
           organizationID                              = organizationDetailsRow.organizationID
-          logoBytes <- ZStream.fromResource("assets-test/FileApiSpec/image-1.jpeg").runCollect
+          organizationLogoImageBytes <- ZStream
+            .fromResource("assets-test/OrganizationManagementFileApiSpec/image-1.jpeg")
+            .runCollect
 
-          uploadOrganizationLogoResponseFirst <- gatewayClient.uploadOrganizationLogoPost[smithy.InternalServerError](
-            Some(organizationID),
-            Some(organizationLogoImageOriginalFileNameFirst),
-            logoBytes,
-            Some(accessJwt.accessToken),
-          )
+          organizationManagementFileUploadImageLogoPostResponseFirst <- gatewayClient
+            .organizationManagementFileUploadImageLogoPost[smithy.InternalServerError](
+              Some(organizationID),
+              Some(organizationLogoImageOriginalFileNameFirst),
+              organizationLogoImageBytes,
+              Some(accessJwt.accessToken),
+            )
 
-          _ = uploadOrganizationLogoResponseFirst.code shouldBe StatusCode.Ok
+          _ = organizationManagementFileUploadImageLogoPostResponseFirst.code shouldBe StatusCode.Ok
 
           organizationDetailsRowAfterFirstUpload <- postgresClient
-            .executeQuery(organizationDetailsQueries.getAllOrganizationDetailsTesting)
+            .executeQuery(organizationManagementQueries.getAllOrganizationDetailsRowsTesting)
             .map(_.head)
 
-          uploadOrganizationLogoResponseSecond <- gatewayClient.uploadOrganizationLogoPost[smithy.InternalServerError](
-            Some(organizationID),
-            Some(organizationLogoImageOriginalFileNameSecond),
-            logoBytes,
-            Some(accessJwt.accessToken),
-          )
+          organizationManagementFileUploadImageLogoPostResponseSecond <- gatewayClient
+            .organizationManagementFileUploadImageLogoPost[smithy.InternalServerError](
+              Some(organizationID),
+              Some(organizationLogoImageOriginalFileNameSecond),
+              organizationLogoImageBytes,
+              Some(accessJwt.accessToken),
+            )
 
-          _ = uploadOrganizationLogoResponseSecond.code shouldBe StatusCode.Ok
+          _ = organizationManagementFileUploadImageLogoPostResponseSecond.code shouldBe StatusCode.Ok
 
           expectedBucketKeyPrefix          = s"$organizationLogoBucketPathPrefix/${organizationID.value}"
           organizationLogoImageAssetSecond = OrganizationLogoImageAsset.assume(
@@ -182,7 +193,7 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           )
 
           organizationDetailsRowsAll <- postgresClient.executeQuery(
-            organizationDetailsQueries.getAllOrganizationDetailsTesting
+            organizationManagementQueries.getAllOrganizationDetailsRowsTesting
           )
 
           _ = organizationDetailsRowsAll should have size 1
@@ -199,12 +210,12 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             s"$expectedBucketKeyPrefix/normalized",
           )
 
-          logoOriginalObjectBytes <- s3TestClient.getObject(
+          organizationLogoImageOriginalObjectBytes <- s3TestClient.getObject(
             organizationMediaBucket,
             s"$expectedBucketKeyPrefix/original",
           )
 
-          _ = logoOriginalObjectBytes shouldBe logoBytes
+          _ = organizationLogoImageOriginalObjectBytes shouldBe organizationLogoImageBytes
         } yield ()
       }
 
@@ -215,35 +226,44 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
             userID = userDetailsRow.userID,
             userRole = organizationUserRoleAllowed,
           )
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-          logoBytes <- ZStream.fromResource("assets-test/FileApiSpec/image-1.jpeg").runCollect
+          organizationLogoImageBytes <- ZStream
+            .fromResource("assets-test/OrganizationManagementFileApiSpec/image-1.jpeg")
+            .runCollect
 
-          uploadOrganizationLogoResponse <- gatewayClient.uploadOrganizationLogoPost[smithy.BadRequest](
-            Some(organizationUserRow.organizationID),
-            None,
-            logoBytes,
-            Some(accessJwt.accessToken),
-          )
+          organizationManagementFileUploadImageLogoPostResponse <- gatewayClient
+            .organizationManagementFileUploadImageLogoPost[smithy.BadRequest](
+              Some(organizationUserRow.organizationID),
+              None,
+              organizationLogoImageBytes,
+              Some(accessJwt.accessToken),
+            )
 
-          _ = uploadOrganizationLogoResponse.code shouldBe StatusCode.BadRequest
-          _ = uploadOrganizationLogoResponse.body.left.value shouldBe smithy.BadRequest()
+          _ = organizationManagementFileUploadImageLogoPostResponse.code shouldBe StatusCode.BadRequest
+          _ = organizationManagementFileUploadImageLogoPostResponse.body.left.value shouldBe smithy.BadRequest()
 
           organizationDetailsRowsAll <- postgresClient.executeQuery(
-            organizationDetailsQueries.getAllOrganizationDetailsTesting
+            organizationManagementQueries.getAllOrganizationDetailsRowsTesting
           )
 
-          _ = organizationDetailsRowsAll shouldBe empty
+          _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
 
           organizationMediaS3BucketKeysAll <- s3TestClient.listObjectKeys(organizationMediaBucket)
 
@@ -260,12 +280,8 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               logoImageAsset = None
             )
 
-          _ <- postgresClient.executeQuery(organizationDetailsQueries.insert(organizationDetailsRow))
-
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
-
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
 
           organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
@@ -274,44 +290,54 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userRole = organizationUserRoleAllowed,
           )
 
-          _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
           organizationLogoImageOriginalFileName = ImageOriginalFileName.assume("malformed-1.png")
           organizationID                        = organizationDetailsRow.organizationID
-          logoBytes <- ZStream
-            .fromResource(s"assets-test/FileApiSpec/${organizationLogoImageOriginalFileName.value}")
+          organizationLogoImageBytes <- ZStream
+            .fromResource(
+              s"assets-test/OrganizationManagementFileApiSpec/${organizationLogoImageOriginalFileName.value}"
+            )
             .runCollect
 
-          uploadOrganizationLogoResponse <- gatewayClient.uploadOrganizationLogoPost[smithy.InternalServerError](
-            Some(organizationID),
-            Some(organizationLogoImageOriginalFileName),
-            logoBytes,
-            Some(accessJwt.accessToken),
-          )
+          organizationManagementFileUploadImageLogoPostResponse <- gatewayClient
+            .organizationManagementFileUploadImageLogoPost[smithy.InternalServerError](
+              Some(organizationID),
+              Some(organizationLogoImageOriginalFileName),
+              organizationLogoImageBytes,
+              Some(accessJwt.accessToken),
+            )
 
-          _ = uploadOrganizationLogoResponse.code shouldBe StatusCode.InternalServerError
-          _ = uploadOrganizationLogoResponse.body.left.value shouldBe smithy.InternalServerError()
+          _ = organizationManagementFileUploadImageLogoPostResponse.code shouldBe StatusCode.InternalServerError
+          _ = organizationManagementFileUploadImageLogoPostResponse.body.left.value shouldBe smithy
+            .InternalServerError()
 
           organizationDetailsRowsAll <- postgresClient.executeQuery(
-            organizationDetailsQueries.getAllOrganizationDetailsTesting
+            organizationManagementQueries.getAllOrganizationDetailsRowsTesting
           )
 
           _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
 
           expectedBucketKeyPrefix = s"$organizationLogoBucketPathPrefix/${organizationID.value}"
 
-          logoOriginalObjectBytesEither <- s3TestClient
+          organizationLogoImageOriginalObjectBytesEither <- s3TestClient
             .getObject(organizationMediaBucket, s"$expectedBucketKeyPrefix/original")
             .either
-          logoNormalizedObjectBytesEither <- s3TestClient
+          organizationLogoImageNormalizedObjectBytesEither <- s3TestClient
             .getObject(organizationMediaBucket, s"$expectedBucketKeyPrefix/normalized")
             .either
 
-          _ = logoOriginalObjectBytesEither.isLeft shouldBe true
+          _ = organizationLogoImageOriginalObjectBytesEither.isLeft shouldBe true
 
-          _ = logoNormalizedObjectBytesEither.isLeft shouldBe true
+          _ = organizationLogoImageNormalizedObjectBytesEither.isLeft shouldBe true
         } yield ()
       }
     }
@@ -324,7 +350,9 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
             .copy(logoImageAsset = None)
 
-          _ <- postgresClient.executeQuery(organizationDetailsQueries.insert(organizationDetailsRow))
+          _ <- postgresClient.executeQuery(
+            organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+          )
 
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
@@ -334,16 +362,18 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
           organizationLogoImageOriginalFileName = ImageOriginalFileName.assume("image-1.jpeg")
-          logoBytes <- ZStream
-            .fromResource(s"assets-test/FileApiSpec/${organizationLogoImageOriginalFileName.value}")
+          organizationLogoImageBytes <- ZStream
+            .fromResource(
+              s"assets-test/OrganizationManagementFileApiSpec/${organizationLogoImageOriginalFileName.value}"
+            )
             .runCollect
 
           responses <- ZIO.collectAllPar(
             List(
-              gatewayClient.uploadOrganizationLogoPost[smithy.BadRequest](
+              gatewayClient.organizationManagementFileUploadImageLogoPost[smithy.BadRequest](
                 None,
                 Some(organizationLogoImageOriginalFileName),
-                logoBytes,
+                organizationLogoImageBytes,
                 Some(accessJwt.accessToken),
               )
             )
@@ -353,7 +383,7 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = responses.map(_.body.left.toOption) shouldBe List.fill(1)(Some(smithy.BadRequest()))
 
           organizationDetailsRowsAll <- postgresClient.executeQuery(
-            organizationDetailsQueries.getAllOrganizationDetailsTesting
+            organizationManagementQueries.getAllOrganizationDetailsRowsTesting
           )
 
           _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
@@ -371,19 +401,23 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
             .copy(logoImageAsset = None)
 
-          _ <- postgresClient.executeQuery(organizationDetailsQueries.insert(organizationDetailsRow))
+          _ <- postgresClient.executeQuery(
+            organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+          )
 
           organizationLogoImageOriginalFileName = ImageOriginalFileName.assume("image-1.jpeg")
-          logoBytes <- ZStream
-            .fromResource(s"assets-test/FileApiSpec/${organizationLogoImageOriginalFileName.value}")
+          organizationLogoImageBytes <- ZStream
+            .fromResource(
+              s"assets-test/OrganizationManagementFileApiSpec/${organizationLogoImageOriginalFileName.value}"
+            )
             .runCollect
 
           responses <- ZIO.collectAllPar(
             List(
-              gatewayClient.uploadOrganizationLogoPost[smithy.Unauthorized](
+              gatewayClient.organizationManagementFileUploadImageLogoPost[smithy.Unauthorized](
                 Some(organizationDetailsRow.organizationID),
                 Some(organizationLogoImageOriginalFileName),
-                logoBytes,
+                organizationLogoImageBytes,
                 None,
               )
             )
@@ -393,7 +427,7 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = responses.map(_.body.left.toOption) shouldBe List.fill(1)(Some(smithy.Unauthorized()))
 
           organizationDetailsRowsAll <- postgresClient.executeQuery(
-            organizationDetailsQueries.getAllOrganizationDetailsTesting
+            organizationManagementQueries.getAllOrganizationDetailsRowsTesting
           )
 
           _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
@@ -411,19 +445,23 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
             .copy(logoImageAsset = None)
 
-          _ <- postgresClient.executeQuery(organizationDetailsQueries.insert(organizationDetailsRow))
+          _ <- postgresClient.executeQuery(
+            organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+          )
 
           organizationLogoImageOriginalFileName = ImageOriginalFileName.assume("image-1.jpeg")
-          logoBytes <- ZStream
-            .fromResource(s"assets-test/FileApiSpec/${organizationLogoImageOriginalFileName.value}")
+          organizationLogoImageBytes <- ZStream
+            .fromResource(
+              s"assets-test/OrganizationManagementFileApiSpec/${organizationLogoImageOriginalFileName.value}"
+            )
             .runCollect
 
           responses <- ZIO.collectAllPar(
             List(
-              gatewayClient.uploadOrganizationLogoPost[smithy.Unauthorized](
+              gatewayClient.organizationManagementFileUploadImageLogoPost[smithy.Unauthorized](
                 Some(organizationDetailsRow.organizationID),
                 Some(organizationLogoImageOriginalFileName),
-                logoBytes,
+                organizationLogoImageBytes,
                 Some(AccessToken("invalidtoken")),
               )
             )
@@ -433,7 +471,7 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = responses.map(_.body.left.toOption) shouldBe List.fill(1)(Some(smithy.Unauthorized()))
 
           organizationDetailsRowsAll <- postgresClient.executeQuery(
-            organizationDetailsQueries.getAllOrganizationDetailsTesting
+            organizationManagementQueries.getAllOrganizationDetailsRowsTesting
           )
 
           _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
@@ -452,14 +490,10 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
               .copy(logoImageAsset = None)
 
-            _ <- postgresClient.executeQuery(organizationDetailsQueries.insert(organizationDetailsRow))
-
             onboardStageInvalid <- Random
               .shuffle(OnboardStage.values.toList diff OnboardStage.completedStages)
               .map(_.head)
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStageInvalid)
-
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
 
             organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
             organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
@@ -468,21 +502,29 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userRole = organizationUserRoleAllowed,
             )
 
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
             organizationLogoImageOriginalFileName = ImageOriginalFileName.assume("image-1.jpeg")
-            logoBytes <- ZStream
-              .fromResource(s"assets-test/FileApiSpec/${organizationLogoImageOriginalFileName.value}")
+            organizationLogoImageBytes <- ZStream
+              .fromResource(
+                s"assets-test/OrganizationManagementFileApiSpec/${organizationLogoImageOriginalFileName.value}"
+              )
               .runCollect
 
             responses <- ZIO.collectAllPar(
               List(
-                gatewayClient.uploadOrganizationLogoPost[smithy.Forbidden](
+                gatewayClient.organizationManagementFileUploadImageLogoPost[smithy.Forbidden](
                   Some(organizationDetailsRow.organizationID),
                   Some(organizationLogoImageOriginalFileName),
-                  logoBytes,
+                  organizationLogoImageBytes,
                   Some(accessJwt.accessToken),
                 )
               )
@@ -492,7 +534,7 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = responses.map(_.body.left.toOption) shouldBe List.fill(1)(Some(smithy.Forbidden()))
 
             organizationDetailsRowsAll <- postgresClient.executeQuery(
-              organizationDetailsQueries.getAllOrganizationDetailsTesting
+              organizationManagementQueries.getAllOrganizationDetailsRowsTesting
             )
 
             _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
@@ -511,12 +553,8 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
               .copy(logoImageAsset = None)
 
-            _ <- postgresClient.executeQuery(organizationDetailsQueries.insert(organizationDetailsRow))
-
             onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
-
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
 
             organizationUserRoleInvalid <- Random
               .shuffle(OrganizationUserRole.values.toList diff OrganizationUserRole.adminRoles)
@@ -527,21 +565,29 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userRole = organizationUserRoleInvalid,
             )
 
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
             organizationLogoImageOriginalFileName = ImageOriginalFileName.assume("image-1.jpeg")
-            logoBytes <- ZStream
-              .fromResource(s"assets-test/FileApiSpec/${organizationLogoImageOriginalFileName.value}")
+            organizationLogoImageBytes <- ZStream
+              .fromResource(
+                s"assets-test/OrganizationManagementFileApiSpec/${organizationLogoImageOriginalFileName.value}"
+              )
               .runCollect
 
             responses <- ZIO.collectAllPar(
               List(
-                gatewayClient.uploadOrganizationLogoPost[smithy.Forbidden](
+                gatewayClient.organizationManagementFileUploadImageLogoPost[smithy.Forbidden](
                   Some(organizationDetailsRow.organizationID),
                   Some(organizationLogoImageOriginalFileName),
-                  logoBytes,
+                  organizationLogoImageBytes,
                   Some(accessJwt.accessToken),
                 )
               )
@@ -551,7 +597,7 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = responses.map(_.body.left.toOption) shouldBe List.fill(1)(Some(smithy.Forbidden()))
 
             organizationDetailsRowsAll <- postgresClient.executeQuery(
-              organizationDetailsQueries.getAllOrganizationDetailsTesting
+              organizationManagementQueries.getAllOrganizationDetailsRowsTesting
             )
 
             _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
@@ -570,7 +616,9 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
               .copy(logoImageAsset = None)
 
-            _ <- postgresClient.executeQuery(organizationDetailsQueries.insert(organizationDetailsRow))
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+            )
 
             userID = arbitrarySample[UserID]
 
@@ -581,21 +629,25 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userRole = organizationUserRoleAllowed,
             )
 
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
+            )
 
             accessJwt <- jwtService.generateAccessToken(userID)
 
             organizationLogoImageOriginalFileName = ImageOriginalFileName.assume("image-1.jpeg")
-            logoBytes <- ZStream
-              .fromResource(s"assets-test/FileApiSpec/${organizationLogoImageOriginalFileName.value}")
+            organizationLogoImageBytes <- ZStream
+              .fromResource(
+                s"assets-test/OrganizationManagementFileApiSpec/${organizationLogoImageOriginalFileName.value}"
+              )
               .runCollect
 
             responses <- ZIO.collectAllPar(
               List(
-                gatewayClient.uploadOrganizationLogoPost[smithy.InternalServerError](
+                gatewayClient.organizationManagementFileUploadImageLogoPost[smithy.InternalServerError](
                   Some(organizationDetailsRow.organizationID),
                   Some(organizationLogoImageOriginalFileName),
-                  logoBytes,
+                  organizationLogoImageBytes,
                   Some(accessJwt.accessToken),
                 )
               )
@@ -605,7 +657,7 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = responses.map(_.body.left.toOption) shouldBe List.fill(1)(Some(smithy.InternalServerError()))
 
             organizationDetailsRowsAll <- postgresClient.executeQuery(
-              organizationDetailsQueries.getAllOrganizationDetailsTesting
+              organizationManagementQueries.getAllOrganizationDetailsRowsTesting
             )
 
             _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
@@ -616,7 +668,7 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "fail with an InternalServerError when the user is not a member of the organization on every endpoint" in withContext {
+      "fail with an InternalServerError when the user does not belong to the organization on every endpoint" in withContext {
         context =>
           import context.*
 
@@ -624,7 +676,9 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
               .copy(logoImageAsset = None)
 
-            _ <- postgresClient.executeQuery(organizationDetailsQueries.insert(organizationDetailsRow))
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+            )
 
             onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
@@ -634,16 +688,18 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
             organizationLogoImageOriginalFileName = ImageOriginalFileName.assume("image-1.jpeg")
-            logoBytes <- ZStream
-              .fromResource(s"assets-test/FileApiSpec/${organizationLogoImageOriginalFileName.value}")
+            organizationLogoImageBytes <- ZStream
+              .fromResource(
+                s"assets-test/OrganizationManagementFileApiSpec/${organizationLogoImageOriginalFileName.value}"
+              )
               .runCollect
 
             responses <- ZIO.collectAllPar(
               List(
-                gatewayClient.uploadOrganizationLogoPost[smithy.InternalServerError](
+                gatewayClient.organizationManagementFileUploadImageLogoPost[smithy.InternalServerError](
                   Some(organizationDetailsRow.organizationID),
                   Some(organizationLogoImageOriginalFileName),
-                  logoBytes,
+                  organizationLogoImageBytes,
                   Some(accessJwt.accessToken),
                 )
               )
@@ -653,7 +709,7 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = responses.map(_.body.left.toOption) shouldBe List.fill(1)(Some(smithy.InternalServerError()))
 
             organizationDetailsRowsAll <- postgresClient.executeQuery(
-              organizationDetailsQueries.getAllOrganizationDetailsTesting
+              organizationManagementQueries.getAllOrganizationDetailsRowsTesting
             )
 
             _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
@@ -662,6 +718,65 @@ class FileApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = organizationMediaS3BucketKeysAll shouldBe empty
           } yield ()
+      }
+
+      "fail with a Forbidden when the organization is archived on every endpoint" in withContext { context =>
+        import context.*
+
+        for {
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(logoImageAsset = None, isArchived = true)
+
+          onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+          userDetailsRowOwner = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
+
+          organizationUserRowOwner = arbitrarySample[OrganizationUserRow].copy(
+            organizationID = organizationDetailsRow.organizationID,
+            userID = userDetailsRowOwner.userID,
+            userRole = OrganizationUserRole.Owner,
+          )
+
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRowOwner,
+              organizationDetailsRow,
+              organizationUserRowOwner,
+            )
+          )
+
+          accessJwtOwner <- jwtService.generateAccessToken(userDetailsRowOwner.userID)
+
+          organizationLogoImageOriginalFileName = ImageOriginalFileName.assume("image-1.jpeg")
+          organizationLogoImageBytes <- ZStream
+            .fromResource(
+              s"assets-test/OrganizationManagementFileApiSpec/${organizationLogoImageOriginalFileName.value}"
+            )
+            .runCollect
+
+          responses <- ZIO.collectAllPar(
+            List(
+              gatewayClient.organizationManagementFileUploadImageLogoPost[smithy.Forbidden](
+                Some(organizationDetailsRow.organizationID),
+                Some(organizationLogoImageOriginalFileName),
+                organizationLogoImageBytes,
+                Some(accessJwtOwner.accessToken),
+              )
+            )
+          )
+
+          _ = responses.map(_.code) shouldBe List.fill(1)(StatusCode.Forbidden)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(1)(Some(smithy.Forbidden()))
+
+          organizationDetailsRowsAll <- postgresClient.executeQuery(
+            organizationManagementQueries.getAllOrganizationDetailsRowsTesting
+          )
+
+          _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
+
+          organizationMediaS3BucketKeysAll <- s3TestClient.listObjectKeys(organizationMediaBucket)
+
+          _ = organizationMediaS3BucketKeysAll shouldBe empty
+        } yield ()
       }
     }
   }

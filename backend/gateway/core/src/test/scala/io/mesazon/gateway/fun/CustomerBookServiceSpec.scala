@@ -31,12 +31,12 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
         val organizationID                    = arbitrarySample[OrganizationID]
         val customerBookIndividualPostRequest =
           arbitrarySample[CustomerBookIndividualPostRequest]
-        val insertCustomerIndividualInput =
-          customerBookIndividualPostRequest.transformInto[InsertCustomerIndividualInput]
+        val customerIndividualInsertInput =
+          customerBookIndividualPostRequest.transformInto[CustomerIndividualInsertInput]
         val customerID = arbitrarySample[CustomerID]
 
         customerBookRepositoryMock.insertCustomerIndividual
-          .expects(organizationID, insertCustomerIndividualInput)
+          .expects(organizationID, customerIndividualInsertInput)
           .returningZIO(customerID)
           .once()
 
@@ -73,11 +73,11 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
         val organizationID                    = arbitrarySample[OrganizationID]
         val customerBookIndividualPostRequest =
           arbitrarySample[CustomerBookIndividualPostRequest]
-        val insertCustomerIndividualInput =
-          customerBookIndividualPostRequest.transformInto[InsertCustomerIndividualInput]
+        val customerIndividualInsertInput =
+          customerBookIndividualPostRequest.transformInto[CustomerIndividualInsertInput]
 
         customerBookRepositoryMock.insertCustomerIndividual
-          .expects(organizationID, insertCustomerIndividualInput)
+          .expects(organizationID, customerIndividualInsertInput)
           .returns(ZIO.fail(repositoryError))
           .once()
 
@@ -97,11 +97,11 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
         val organizationID                  = arbitrarySample[OrganizationID]
         val customerBookBusinessPostRequest =
           arbitrarySample[CustomerBookBusinessPostRequest]
-        val insertCustomerBusinessInput = customerBookBusinessPostRequest.transformInto[InsertCustomerBusinessInput]
+        val customerBusinessInsertInput = customerBookBusinessPostRequest.transformInto[CustomerBusinessInsertInput]
         val customerID                  = arbitrarySample[CustomerID]
 
         customerBookRepositoryMock.insertCustomerBusiness
-          .expects(organizationID, insertCustomerBusinessInput)
+          .expects(organizationID, customerBusinessInsertInput)
           .returningZIO(customerID)
           .once()
 
@@ -140,7 +140,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
           arbitrarySample[CustomerBookBusinessPostRequest]
 
         customerBookRepositoryMock.insertCustomerBusiness
-          .expects(organizationID, customerBookBusinessPostRequest.transformInto[InsertCustomerBusinessInput])
+          .expects(organizationID, customerBookBusinessPostRequest.transformInto[CustomerBusinessInsertInput])
           .returns(ZIO.fail(repositoryError))
           .once()
 
@@ -166,10 +166,10 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
             arbitrarySample[CustomerBookIndividualPostRequest]
           ),
         )
-        val insertCustomerIndividualInputs =
-          customerBookBatchPostRequest.customerIndividuals.transformInto[List[InsertCustomerIndividualInput]]
-        val insertCustomerBusinessInputs =
-          customerBookBatchPostRequest.customerBusinesses.transformInto[List[InsertCustomerBusinessInput]]
+        val customerIndividualInsertInputs =
+          customerBookBatchPostRequest.customerIndividuals.transformInto[List[CustomerIndividualInsertInput]]
+        val customerBusinessInsertInputs =
+          customerBookBatchPostRequest.customerBusinesses.transformInto[List[CustomerBusinessInsertInput]]
         val customerIDIndividual = arbitrarySample[CustomerID]
         val customerIDBusiness   = arbitrarySample[CustomerID]
         val customerIDs          = List(customerIDIndividual, customerIDBusiness)
@@ -177,7 +177,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
         customerIDIndividual shouldNot equal(customerIDBusiness)
 
         customerBookRepositoryMock.insertCustomers
-          .expects(organizationID, insertCustomerIndividualInputs, insertCustomerBusinessInputs)
+          .expects(organizationID, customerIndividualInsertInputs, customerBusinessInsertInputs)
           .returningZIO(customerIDs)
           .once()
 
@@ -233,13 +233,13 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
             arbitrarySample[CustomerBookIndividualPostRequest]
           ),
         )
-        val insertCustomerIndividualInputs =
-          customerBookBatchPostRequest.customerIndividuals.transformInto[List[InsertCustomerIndividualInput]]
-        val insertCustomerBusinessInputs =
-          customerBookBatchPostRequest.customerBusinesses.transformInto[List[InsertCustomerBusinessInput]]
+        val customerIndividualInsertInputs =
+          customerBookBatchPostRequest.customerIndividuals.transformInto[List[CustomerIndividualInsertInput]]
+        val customerBusinessInsertInputs =
+          customerBookBatchPostRequest.customerBusinesses.transformInto[List[CustomerBusinessInsertInput]]
 
         customerBookRepositoryMock.insertCustomers
-          .expects(organizationID, insertCustomerIndividualInputs, insertCustomerBusinessInputs)
+          .expects(organizationID, customerIndividualInsertInputs, customerBusinessInsertInputs)
           .returns(ZIO.fail(repositoryError))
           .once()
 
@@ -483,7 +483,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
             customerBookBusinessPutRequest.addresses,
             customerBookBusinessPutRequest.language,
             List(
-              UpdateCustomerBusinessContactInput(
+              CustomerBusinessContactUpdateInput(
                 customerBusinessContactUpdate.customerBusinessContactID,
                 customerBusinessContactUpdate.fullName,
                 customerBusinessContactUpdate.role,
@@ -574,7 +574,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
             Some(Nil),
             None,
             List(
-              UpdateCustomerBusinessContactInput(customerBusinessContactID, None, Some(None), Some(None), Some(None))
+              CustomerBusinessContactUpdateInput(customerBusinessContactID, None, Some(None), Some(None), Some(None))
             ),
             Nil,
             Nil,

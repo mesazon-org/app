@@ -33,9 +33,54 @@ object AuthorizationService {
   private final class AuthorizationServiceImpl(
       authState: AuthState,
       jwtService: JwtService,
-      userDetailsRepository: UserDetailsRepository,
-      organizationManagementRepository: OrganizationManagementRepository,
+      authorizationRepository: AuthorizationRepository,
   ) extends AuthorizationService[ServiceTask] {
+
+    private def verifyCompletedOnboardStage(
+        userID: UserID,
+        requiresCompletedOnboardStage: Boolean,
+    ): ServiceTask[Unit] =
+      ZIO.whenDiscard(requiresCompletedOnboardStage)(
+        for {
+          userAccessRow <- authorizationRepository
+            .getUserAccess(userID)
+            .someOrFail(
+              ServiceError.InternalServerError.UnexpectedError(s"User details not found for user ID: $userID")
+            )
+          _ <- verifyOnboardStage(userID, userAccessRow.onboardStage, OnboardStage.completedStages)
+        } yield ()
+      )
+
+    private def verifyOrganizationAccess(
+        userID: UserID,
+        organizationID: OrganizationID,
+        requiresCompletedOnboardStage: Boolean,
+        organizationRolesAllowed: List[OrganizationUserRole],
+    ): ServiceTask[Unit] =
+      for {
+        organizationAccessRow <- authorizationRepository
+          .getOrganizationAccess(organizationID, userID)
+          .someOrFail(ServiceError.InternalServerError.UnexpectedError(s"User details not found for user ID: $userID"))
+        _ <- ZIO.whenDiscard(requiresCompletedOnboardStage)(
+          verifyOnboardStage(userID, organizationAccessRow.onboardStage, OnboardStage.completedStages)
+        )
+        _ <- ZIO.whenDiscard(organizationAccessRow.isArchived.contains(true))(
+          ZIO.fail(ServiceError.ForbiddenError.OrganizationArchived(organizationID))
+        )
+        organizationUserRole <- ZIO
+          .fromOption(organizationAccessRow.userRole)
+          .orElseFail(
+            ServiceError.InternalServerError.UnexpectedError(
+              s"Organization user not found for organization ID: [$organizationID] and user ID: [$userID]"
+            )
+          )
+        _ <- ZIO.unlessDiscard(organizationRolesAllowed.contains(organizationUserRole))(
+          ZIO.fail(
+            ServiceError.ForbiddenError
+              .InvalidOrganizationRole(organizationID, userID, organizationUserRole, organizationRolesAllowed)
+          )
+        )
+      } yield ()
 
     override def auth(
         request: Request[Task],
@@ -76,51 +121,22 @@ object AuthorizationService {
     ): ServiceTask[Unit] =
       for {
         authedUserAccess <- jwtService.verifyAccessToken(accessToken)
-        _                <-
-          if (requiresCompletedOnboardStage)
-            for {
-              userDetails <- userDetailsRepository
-                .getUserDetails(authedUserAccess.userID)
-                .someOrFail(
-                  ServiceError.InternalServerError
-                    .UnexpectedError(s"User details not found for user ID: ${authedUserAccess.userID}")
-                )
-              _ <- verifyOnboardStage(
-                authedUserAccess.userID,
-                userDetails.onboardStage,
-                OnboardStage.completedStages,
-              )
-            } yield ()
-          else ZIO.unit
-        _ <- ZIO.foreachDiscard(organizationUserRolesAllowedOpt)(
-          verifyOrganizationRole(authedUserAccess.userID, organizationIDOpt, _)
-        )
+        _                <- (organizationUserRolesAllowedOpt, organizationIDOpt) match {
+          case (Some(organizationUserRolesAllowed), Some(organizationID)) =>
+            verifyOrganizationAccess(
+              authedUserAccess.userID,
+              organizationID,
+              requiresCompletedOnboardStage,
+              organizationUserRolesAllowed,
+            )
+          case (Some(_), None) =>
+            ZIO.fail(ServiceError.BadRequestError.HeaderMissingError(OrganizationIDHeader.toString))
+          case (None, _) =>
+            verifyCompletedOnboardStage(authedUserAccess.userID, requiresCompletedOnboardStage)
+        }
         _ <- authState.set(AuthedUser(authedUserAccess.userID))
       } yield ()
 
-    private def verifyOrganizationRole(
-        userID: UserID,
-        organizationIDOpt: Option[OrganizationID],
-        organizationRolesAllowed: List[OrganizationUserRole],
-    ): ServiceTask[Unit] =
-      for {
-        organizationID <- ZIO.getOrFailWith(
-          ServiceError.BadRequestError.HeaderMissingError(OrganizationIDHeader.toString)
-        )(organizationIDOpt)
-        organizationUserRow <- organizationManagementRepository
-          .getOrganizationUser(organizationID, userID)
-          .someOrFail(
-            ServiceError.InternalServerError.UnexpectedError(
-              s"Organization user not found for organization ID: [$organizationID] and user ID: [$userID]"
-            )
-          )
-        _ <- ZIO.unlessDiscard(organizationRolesAllowed.contains(organizationUserRow.userRole))(
-          ZIO.fail(
-            ServiceError.ForbiddenError
-              .InvalidOrganizationRole(organizationID, userID, organizationUserRow.userRole, organizationRolesAllowed)
-          )
-        )
-      } yield ()
   }
 
   private def observedSmithy(service: AuthorizationService[ServiceTask]): AuthorizationService[Task] =

@@ -249,8 +249,8 @@ object CatalogueFileService {
           descriptionOptUpdate = None,
           imageAssetOptUpdate = Some(catalogueItemImageAsset),
           statusOptUpdate = None,
-          updateCatalogueItemVariantInputs = Nil,
-          insertCatalogueItemVariantInputs = Nil,
+          catalogueItemVariantUpdateInputs = Nil,
+          catalogueItemVariantInsertInputs = Nil,
         )
       } yield ())
 

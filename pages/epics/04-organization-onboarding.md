@@ -11,8 +11,9 @@ Once someone has finished setting up their own account, they set up the business
 ### Related / Out of scope
 
 - **Related** — [User Onboarding]({{ site.baseurl }}{% link epics/01-user-onboarding.md %}). A person must finish that first. Verifying a phone number is the last step of personal onboarding and the thing that unlocks this one.
+- **Related** — [Organization Management]({{ site.baseurl }}{% link epics/08-organization-management.md %}). Reading and updating the organization, checking whether a slug is free, changing users' roles, removing users, handing over ownership, leaving, and archiving the organization.
 - **Out of scope** — What people do inside an organization once it exists: the customer book, the catalogue, and everything built on top of them.
-- **Not built yet** — Joining an organization that already exists. There is no invitation, no request to join, and no way to add a second person to an organization. Today every account that reaches this point creates its own organization and is its only member.
+- **Not built yet** — Joining an organization that already exists. There is no invitation, no request to join, and no way to add a second person to an organization. Today every account that reaches this point creates its own organization and is its only user.
 
 ### Requirements across the epic
 
@@ -21,7 +22,7 @@ The organization is set up in two steps, and both need a signed-in person who ha
 #### Functional
 
 1. Only someone who has completed personal onboarding — meaning their phone number is verified — can set up an organization.
-2. Whoever creates an organization becomes its **owner**. Ownership is granted at creation and cannot be handed over.
+2. Whoever creates an organization becomes its **owner**. The owner can later hand ownership over to another user of the organization — see [Organization Management]({{ site.baseurl }}{% link epics/08-organization-management.md %}).
 3. An organization moves through two stages: **details provided** when it is created, then **logo provided** once a logo is uploaded.
 
 #### Non-functional
@@ -44,10 +45,10 @@ Two ideas are needed to read the steps below.
 | **Role** | **What it means here** |
 | --- | --- |
 | Owner | Granted to whoever creates the organization. May do anything, including upload the logo. |
-| Admin | May change the organization, including uploading the logo. Nothing grants this role yet. |
-| User | An ordinary member. May read, but may not upload a logo. Nothing grants this role yet. |
+| Admin | May change the organization, including uploading the logo. Granted by a role change in an organization update. |
+| User | An ordinary user of the organization. May read, but may not upload a logo. Granted by a role change in an organization update. |
 
-Only the owner role is ever assigned today, because there is no way to add a second person to an organization.
+Creating an organization only ever assigns the owner role. Owners and admins can move a user between the admin and user roles, and the owner can hand over ownership — see [Organization Management]({{ site.baseurl }}{% link epics/08-organization-management.md %}). There is still no way to add a second person to an organization, so in practice the owner remains the only user.
 
 ### 1. User Creates an Organization
 
@@ -62,7 +63,7 @@ Only the owner role is ever assigned today, because there is no way to add a sec
 | **Scenarios** | **Requirements** |
 | --- | --- |
 | 1. User creates an organization with valid details | - The organization is created at stage `DetailsProvided`, with no logo yet - The creator becomes its `Owner` - A confirmation email is sent - Frontend receives the new organization id |
-| 2. User picks a short name someone else already has | - Rejected and nothing is stored - Today this is reported as a server error rather than "that name is taken" — see [gap 1](#1-a-short-name-that-is-already-taken-is-reported-as-a-server-error) |
+| 2. User picks a short name someone else already has | - Rejected as a conflict ("that name is taken") and nothing is stored - No free alternative is offered — see [gap 1](#1-no-free-alternative-is-offered-for-a-taken-short-name) |
 | 3. User supplies contact emails or phone numbers | - Every entry must be valid, and exactly one per list marked as the default - Empty lists are allowed; the organization simply has no recorded contacts |
 | 4. User leaves the optional details blank | - The organization is created with only a name and short name |
 | 5. The confirmation email cannot be sent | - The organization is still created and the user is not held up |
@@ -73,7 +74,7 @@ Only the owner role is ever assigned today, because there is no way to add a sec
 
 #### Requirements
 
-1. A business name and a short name are required. Everything else — tagline, addresses, company registration number, tax id, contact details — is optional.
+1. A business name and a short name are required. Everything else — tagline, addresses, registration number, tax id, contact details — is optional.
 2. The short name may contain only lowercase letters, digits and hyphens, is at most 63 characters, and must be unique across the whole product, because it is used in web addresses.
 3. When contact emails or phone numbers are given, every entry must be valid and exactly one of them must be marked as the default.
 4. We email the creator to confirm, but never let that email delay or block the creation.
@@ -92,7 +93,7 @@ Only the owner role is ever assigned today, because there is no way to add a sec
 | Emails | `EmailEntry[]` | Empty by default | ❌ | Contact email addresses. See **EmailEntry** below |
 | Phone Numbers | `PhoneNumberEntry[]` | Empty by default | ❌ | Contact phone numbers. See **PhoneNumberEntry** below |
 | Addresses | `AddressEntry[]` | Empty by default; otherwise one `ShippingAndBilling` entry, or one `Shipping` and one `Billing` entry | ❌ | The business's addresses. See **AddressEntry** below |
-| Company Registration Number | `String` | 1–255 characters, trimmed | ❌ |  |
+| Registration Number | `String` | 1–255 characters, trimmed | ❌ |  |
 | Tax ID | `String` | 1–255 characters, trimmed | ❌ |  |
 
 **EmailEntry**
@@ -152,7 +153,8 @@ Only the owner role is ever assigned today, because there is no way to add a sec
 | 400 | `VALIDATION_ERROR` | - Form validation error - Short name has the wrong shape - A contact list has no default, or more than one - An address has no non-empty text field - The addresses are not an allowed combination |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished |
-| 500 | `INTERNAL_SERVER_ERROR` | - The short name is already taken - Unexpected error |
+| 409 | `CONFLICT_ERROR` | - The short name is already taken |
+| 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
 
 ### 2. User Uploads a Logo
 
@@ -169,7 +171,7 @@ Only the owner role is ever assigned today, because there is no way to add a sec
 | 1. Owner uploads a valid image | - The file is accepted as a PNG, JPEG or WEBP - The original is kept as sent, plus a normalised copy bounded to 640×640 - The organization moves to stage `LogoProvided` |
 | 2. User uploads a file that is not a supported image | - Rejected and nothing is stored - A file whose name is not a PNG, JPEG or WEBP name, or whose contents are not what its name says, is refused as a bad request - A file named as a supported image that cannot actually be opened as one is reported as a server error — see [gap 2](#2-choosing-the-wrong-file-is-reported-as-a-server-error) |
 | 3. User uploads a file larger than the limit | - Should be rejected with a clear answer - Today it is not: the request stalls with no answer until the sender's own connection gives up. This is a known engineering fault, tracked for a fix |
-| 4. A member with the ordinary user role tries to upload | - Rejected. Only owners and admins may change the logo |
+| 4. Someone with the ordinary user role tries to upload | - Rejected. Only owners and admins may change the logo |
 | 5. A signed-in person who does not belong to the organization tries to upload | - Rejected - Today this is reported as a server error — see [gap 3](#3-not-belonging-to-an-organization-is-reported-as-a-server-error) |
 | 6. The organization id or file name is missing from the request | - Rejected as an invalid request |
 | 7. Owner uploads a second logo later | - Same as scenario 1. The new logo is kept and the organization stays at `LogoProvided` |
@@ -210,18 +212,18 @@ Response is empty. A successful upload answers with nothing but a success status
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | - The organization id header is missing - The file name header is missing - The file name is not a PNG, JPEG or WEBP name - The file's contents do not match its name |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
-| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role in the organization does not allow it |
+| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role in the organization does not allow it - The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | - The file is named as a supported image but cannot be opened as one - The person does not belong to the organization - Unexpected error |
 
 ### Known gaps and open questions
 
 Everything above describes what the product does today. Nothing in this section exists yet; each one needs a product answer before it can be built.
 
-#### 1. A short name that is already taken is reported as a server error
+#### 1. No free alternative is offered for a taken short name
 
-Short names are the organization's web address, so collisions are ordinary and expected, like finding a username is gone. Today a taken name comes back as a server error, telling the person something broke on our side, with no message naming the field and no alternative offered.
+Short names are the organization's web address, so collisions are ordinary and expected, like finding a username is gone. A taken name is refused as a conflict, and the app can check whether a slug is free while the person types — see [Organization Management]({{ site.baseurl }}{% link epics/08-organization-management.md %}#3-user-checks-whether-a-slug-is-free). Nothing suggests a name that is still free.
 
-**To decide:** whether a taken short name should be a plain validation failure naming the field, whether the app should check availability while the person types, and whether we should suggest a free alternative.
+**To decide:** whether we should suggest a free alternative.
 
 #### 2. Choosing the wrong file is reported as a server error
 
@@ -233,9 +235,9 @@ Picking the wrong file is one of the most ordinary mistakes in any upload.
 
 #### 3. Not belonging to an organization is reported as a server error
 
-Naming an organization the signed-in person is not a member of comes back as a server error, while naming one where they *are* a member but hold the wrong role is correctly refused as not allowed. Both mean "you may not do this", but only one says so.
+Naming an organization the signed-in person is not a user of comes back as a server error, while naming one where they *are* a user but hold the wrong role is correctly refused as not allowed. Both mean "you may not do this", but only one says so.
 
-**To decide:** whether a non-member should be refused exactly like a member with the wrong role, or told the organization does not exist.
+**To decide:** whether someone who is not a user of the organization should be refused exactly like a user with the wrong role, or told the organization does not exist.
 
 #### 4. The final stage is recorded but never used
 

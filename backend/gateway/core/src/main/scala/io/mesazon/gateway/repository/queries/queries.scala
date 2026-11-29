@@ -66,10 +66,13 @@ private[queries] def jsonbMeta[A](using JsonValueCodec[A]): Meta[A] =
       pgObject
     }
 
-private given organizationEmailEntryRequestsCodec: JsonValueCodec[List[OrganizationEmailEntryRequest]] =
+private given organizationEmailEntriesCodec: JsonValueCodec[List[OrganizationEmailEntry]] =
   JsonCodecMaker.make
-private given organizationPhoneNumberEntryRequestsCodec: JsonValueCodec[List[OrganizationPhoneNumberEntryRequest]] =
+private given organizationPhoneNumberEntriesCodec: JsonValueCodec[List[OrganizationPhoneNumberEntry]] =
   JsonCodecMaker.make
-private given addressTypeCodec: JsonValueCodec[AddressType] = JsonCodecMaker.makeWithoutDiscriminator
-given organizationEmailEntryRequestsMeta: Meta[List[OrganizationEmailEntryRequest]]             = jsonbMeta
-given organizationPhoneNumberEntryRequestsMeta: Meta[List[OrganizationPhoneNumberEntryRequest]] = jsonbMeta
+private given addressTypeCodec: JsonValueCodec[AddressType]            = JsonCodecMaker.makeWithoutDiscriminator
+given organizationEmailEntriesMeta: Meta[List[OrganizationEmailEntry]] = jsonbMeta
+given organizationPhoneNumberEntriesMeta: Meta[List[OrganizationPhoneNumberEntry]]            = jsonbMeta
+private given organizationAddressEntriesCodec: JsonValueCodec[List[OrganizationAddressEntry]] =
+  JsonCodecMaker.make
+given organizationAddressEntriesMeta: Meta[List[OrganizationAddressEntry]] = jsonbMeta

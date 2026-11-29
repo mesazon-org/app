@@ -363,10 +363,18 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
               organizationDetailsRowWithoutLogo.organizationID
             )
 
-            _ <- postgresClient.executeQuery(organizationDetailsQueries.insert(organizationDetailsRowWithLogo))
-            _ <- postgresClient.executeQuery(organizationDetailsQueries.insert(organizationDetailsRowWithoutLogo))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRowWithoutLogo))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRowWithLogo))
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRowWithLogo)
+            )
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRowWithoutLogo)
+            )
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationUserRow(organizationUserRowWithoutLogo)
+            )
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationUserRow(organizationUserRowWithLogo)
+            )
 
             signInPostResponse <- gatewayClient.signInPost[smithy.InternalServerError](userDetailsRow.email, password)
 
@@ -396,6 +404,131 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = userTokenRowsAll should have size 1
             _ = userTokenRowsAll.head.tokenType shouldBe TokenType.RefreshToken
+          } yield ()
+      }
+
+      "successfully sign in and leave out an organization that has been archived" in withContext { context =>
+        import context.*
+
+        for {
+          onboardStage <- Random.shuffle(OnboardStage.signInAllowedStages).map(_.head)
+          userDetailsRow = arbitrarySample[UserDetailsRow]
+            .copy(onboardStage = onboardStage)
+
+          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+
+          password = arbitrarySample[Password]
+
+          passwordHash <- passwordService.hashPassword(password)
+
+          userCredentialsRow = arbitrarySample[UserCredentialsRow]
+            .copy(
+              userID = userDetailsRow.userID,
+              passwordHash = passwordHash,
+            )
+
+          _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(slug = OrganizationSlug.assume("organization1"), logoImageAsset = None, isArchived = false)
+          organizationDetailsRowArchived = arbitrarySample[OrganizationDetailsRow]
+            .copy(slug = OrganizationSlug.assume("organization2"), logoImageAsset = None, isArchived = true)
+          organizationUserRow = arbitrarySample[OrganizationUserRow]
+            .copy(organizationID = organizationDetailsRow.organizationID, userID = userDetailsRow.userID)
+          organizationUserRowOrganizationArchived = arbitrarySample[OrganizationUserRow]
+            .copy(organizationID = organizationDetailsRowArchived.organizationID, userID = userDetailsRow.userID)
+
+          _ <- postgresClient.executeQuery(
+            organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+          )
+          _ <- postgresClient.executeQuery(
+            organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRowArchived)
+          )
+          _ <- postgresClient.executeQuery(organizationManagementQueries.insertOrganizationUserRow(organizationUserRow))
+          _ <- postgresClient.executeQuery(
+            organizationManagementQueries.insertOrganizationUserRow(organizationUserRowOrganizationArchived)
+          )
+
+          signInPostResponse <- gatewayClient.signInPost[smithy.InternalServerError](userDetailsRow.email, password)
+
+          _ = signInPostResponse.code shouldBe StatusCode.Ok
+          _ = signInPostResponse.body.value.organizations shouldBe List(
+            smithy.SignInOrganization(
+              organizationID = organizationDetailsRow.organizationID.value,
+              name = organizationDetailsRow.name.value,
+              slug = organizationDetailsRow.slug.value,
+              userRole = organizationUserRow.userRole.transformInto[smithy.OrganizationUserRole],
+              logoUrl = None,
+            )
+          )
+        } yield ()
+      }
+
+      "successfully sign in and leave out an organization the user has left or been removed from" in withContext {
+        context =>
+          import context.*
+
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.signInAllowedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow]
+              .copy(onboardStage = onboardStage)
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+
+            password = arbitrarySample[Password]
+
+            passwordHash <- passwordService.hashPassword(password)
+
+            userCredentialsRow = arbitrarySample[UserCredentialsRow]
+              .copy(
+                userID = userDetailsRow.userID,
+                passwordHash = passwordHash,
+              )
+
+            _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(slug = OrganizationSlug.assume("organization1"), logoImageAsset = None, isArchived = false)
+            organizationDetailsRowUserArchived = arbitrarySample[OrganizationDetailsRow]
+              .copy(slug = OrganizationSlug.assume("organization2"), logoImageAsset = None, isArchived = false)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(
+                organizationID = organizationDetailsRow.organizationID,
+                userID = userDetailsRow.userID,
+                isArchived = false,
+              )
+            organizationUserRowArchived = arbitrarySample[OrganizationUserRow]
+              .copy(
+                organizationID = organizationDetailsRowUserArchived.organizationID,
+                userID = userDetailsRow.userID,
+                isArchived = true,
+              )
+
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+            )
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRowUserArchived)
+            )
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
+            )
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationUserRow(organizationUserRowArchived)
+            )
+
+            signInPostResponse <- gatewayClient.signInPost[smithy.InternalServerError](userDetailsRow.email, password)
+
+            _ = signInPostResponse.code shouldBe StatusCode.Ok
+            _ = signInPostResponse.body.value.organizations shouldBe List(
+              smithy.SignInOrganization(
+                organizationID = organizationDetailsRow.organizationID.value,
+                name = organizationDetailsRow.name.value,
+                slug = organizationDetailsRow.slug.value,
+                userRole = organizationUserRow.userRole.transformInto[smithy.OrganizationUserRole],
+                logoUrl = None,
+              )
+            )
           } yield ()
       }
 
@@ -690,53 +823,6 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
               updatedAt = userActionAttemptRowsAll.head.updatedAt, // ignore timestamp value
             )
             _ = userTokenRowsAll shouldBe empty
-          } yield ()
-      }
-
-      "fail with an InternalServerError when a membership's organization is missing, keeping the existing refresh token" in withContext {
-        context =>
-          import context.*
-
-          for {
-            onboardStage <- Random.shuffle(OnboardStage.signInAllowedStages).map(_.head)
-            userDetailsRow = arbitrarySample[UserDetailsRow]
-              .copy(onboardStage = onboardStage)
-
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
-            password = arbitrarySample[Password]
-
-            passwordHash <- passwordService.hashPassword(password)
-
-            userCredentialsRow = arbitrarySample[UserCredentialsRow]
-              .copy(
-                userID = userDetailsRow.userID,
-                passwordHash = passwordHash,
-              )
-            organizationUserRow = arbitrarySample[OrganizationUserRow]
-              .copy(userID = userDetailsRow.userID)
-            userTokenRowRefreshToken = arbitrarySample[UserTokenRow]
-              .copy(
-                userID = userDetailsRow.userID,
-                tokenType = TokenType.RefreshToken,
-              )
-
-            _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
-            _ <- postgresClient.executeQuery(organizationUserQueries.insert(organizationUserRow))
-            _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRowRefreshToken))
-
-            signInPostResponse <- gatewayClient.signInPost[smithy.InternalServerError](userDetailsRow.email, password)
-
-            _ = signInPostResponse.code shouldBe StatusCode.InternalServerError
-            _ = signInPostResponse.body.left.value shouldBe smithy.InternalServerError()
-
-            organizationDetailsRowsAll <- postgresClient.executeQuery(
-              organizationDetailsQueries.getAllOrganizationDetailsTesting
-            )
-            userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
-
-            _ = organizationDetailsRowsAll shouldBe empty
-            _ = userTokenRowsAll shouldBe List(userTokenRowRefreshToken)
           } yield ()
       }
     }

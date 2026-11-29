@@ -4,7 +4,7 @@ import cats.syntax.all.*
 import fs2.io.net.Network
 import io.mesazon.gateway.config.GatewayServerConfig
 import io.mesazon.gateway.config.GatewayServerConfig.ServerConfig
-import io.mesazon.gateway.service.{AuthorizationService, CatalogueFileService, CustomerBookFileService, FileService}
+import io.mesazon.gateway.service.*
 import io.mesazon.gateway.tapir.*
 import org.http4s.ember.server.EmberServerBuilder
 import org.http4s.server.middleware.EntityLimiter
@@ -25,7 +25,8 @@ object HttpApp {
   // Smithy (JSON) routes allow batch requests up to 5 MB.
   private val SmithyMaxEntitySize: Long = 5L * 1024 * 1024
   // Tapir routes carry file uploads, so they allow up to 20 MB. Keep in sync with
-  // `file-service.file-bytes-max`, `catalogue-file-service.*-file-bytes-max` and
+  // `organization-management-file-service.upload-organization-logo-image-file-bytes-max`,
+  // `catalogue-file-service.*-file-bytes-max` and
   // `customer-book-file-service.extract-customers-file-bytes-max`.
   private val TapirMaxEntitySize: Long = 20L * 1024 * 1024
 
@@ -75,23 +76,28 @@ object HttpApp {
   private def externalTapirAndDocsRoutes(
       enableDocs: Boolean
   ): ZIO[
-    FileService[TapirTask] & CatalogueFileService[TapirTask] & CustomerBookFileService[TapirTask] &
-      AuthorizationService[TapirTask],
+    OrganizationManagementFileService[TapirTask] & CatalogueFileService[TapirTask] &
+      CustomerBookFileService[TapirTask] & AuthorizationService[TapirTask],
     Nothing,
     TapirRoutes,
   ] =
     for {
-      fileEndpoints             <- FileServiceEndpoints.allRoutesAndDocsEndpoints(enableDocs)
+      organizationManagementFileEndpoints <- OrganizationManagementFileServiceEndpoints.allRoutesAndDocsEndpoints(
+        enableDocs
+      )
       catalogueFileEndpoints    <- CatalogueFileServiceEndpoints.allRoutesAndDocsEndpoints(enableDocs)
       customerBookFileEndpoints <- CustomerBookFileServiceEndpoints.allRoutesAndDocsEndpoints(enableDocs)
       streamRoutes: HttpRoutes[Task] =
         ZHttp4sServerInterpreter(tapirServerOptions)
-          .from(fileEndpoints.stream ++ catalogueFileEndpoints.stream ++ customerBookFileEndpoints.stream)
+          .from(
+            organizationManagementFileEndpoints.stream ++ catalogueFileEndpoints.stream ++
+              customerBookFileEndpoints.stream
+          )
           .toRoutes
       docsRoutes: Option[HttpRoutes[Task]] = Option.when(enableDocs)(
         ZHttp4sServerInterpreter()
           .from(
-            fileEndpoints.docsOpt.toList ++ catalogueFileEndpoints.docsOpt.toList ++
+            organizationManagementFileEndpoints.docsOpt.toList ++ catalogueFileEndpoints.docsOpt.toList ++
               customerBookFileEndpoints.docsOpt.toList
           )
           .toRoutes
@@ -112,7 +118,7 @@ object HttpApp {
     smithy.OrganizationManagementService,
     smithy.CustomerBookService,
     smithy.CatalogueService,
-    FileServiceEndpoints.smithy4sDocsID,
+    OrganizationManagementFileServiceEndpoints.smithy4sDocsID,
     CatalogueFileServiceEndpoints.smithy4sDocsID,
     CustomerBookFileServiceEndpoints.smithy4sDocsID,
   )

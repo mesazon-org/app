@@ -93,17 +93,18 @@ Applies to new and reworked contracts; see [Reference implementation](#reference
 - Qualifier segments are static and come after the resource they act on:
   - `/batch`: the request body carries several items to write (`POST /catalogue/item/batch`).
   - State transition (archive, ...): `PUT` to a transition segment on the resource (`.../{id}/archive`), bodiless when the labels say everything. `PUT` because it is idempotent: repeating it leaves the same state (archiving an archived item is a no-op). The segment keeps it apart from `PUT` on the resource itself, which updates its fields. This is the only verb allowed in a path.
-  - Projection or check that is not a CRUD action on one ID: its own noun segment (`/catalogue/item/summary`, `/catalogue/item/uniqueness`).
+  - Projection or check that is not a CRUD action on one ID: its own noun segment (`/catalogue/item/summary`, `/catalogue/item/uniqueness`). An untenanted variant of a tenant-scoped check puts a static `public` segment right after the service prefix, the rest unchanged: `/organization-management/public/organization/uniqueness` (`OrganizationManagementPublicOrganizationUniquenessGet`) next to the scoped `/organization-management/organization/uniqueness` (user decision, issue 607).
 - A read over several resources takes no `/batch`; it filters on its plain path with an optional `@default([])` ID-list query param, where empty means all (`GET /catalogue/item/summary?catalogueItemIDs=…`).
 - A static segment may sit next to an `{id}` label at the same depth; smithy4s routes the static one first (`HttpEndpoint.moreSpecific`), so `/catalogue/item/summary` never reaches `{catalogueItemID}`.
 
 The [Catalogue endpoint table](../features/catalogue.md#endpoints) applies these conventions; operation names derive from the paths per [Names](#names).
 
-Expose only the operations a feature needs.
+Expose only the operations a feature needs. Changes to an aggregate's children travel as lists in the aggregate's own `PUT` (`CatalogueItemPutRequest.variantsUpdate`/`variantsInsert`, Customer Book's contact lists, Organization Management's `usersUpdate`/`usersArchive`); a separate operation exists only for an action with its own permission or lifecycle (leave, archive, ownership handover).
 
 ## Tenant scope
 
 - Tenant ID is one required header, declared once in a mixin and mixed into every scoped operation input; never inline repeatedly, in body, URI, or service trait.
+- A check that must also work before the requesting user belongs to any tenant (a pre-creation availability check) is a separate, untenanted operation at `/<feature>/public/…`; never give one operation an optional-header mode: no tenant mixin and no role trait, gated only by the service's auth and onboarding. Its tenant-scoped counterpart stays an ordinary scoped operation. Never make the tenant header optional. Example: Organization Management's public and organization slug checks (issue 607).
 - Mixin flattening must preserve generated parameter and required OpenAPI header per operation.
 - Header lets middleware handle GET/streaming without body parsing.
 - Role trait/check may be invisible in generated OpenAPI; required-role marker is mandatory and matches enforcement.
@@ -128,6 +129,8 @@ operation EntityGet {
 ```
 
 ## Custom traits
+
+Adding or changing a custom trait, mixin or other shared contract needs the user's explicit approval for that exact change; see [Authentication](../project/authentication.md).
 
 Traits live in shared domain; contract declares, middleware enforces.
 
