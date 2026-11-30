@@ -24,8 +24,8 @@ Current pre-release migration is `V2025.05.27__init.sql`; extend it only while n
 - Atomic multi-value contacts: `emails`, `phone_numbers`, `addresses` as `jsonb` (on `organization_details` and `customer`; enums inside, such as `addressType`, are stored as case-name strings).
 - Customer and business-contact archive state uses an application-set `is_archived boolean not null` with no database default. `organization_user` (issue 607; build status in [Organization Management](../organization-management.md#status)) follows the same rule and gains a surrogate `organization_user_id`, so an archived membership is kept and a later one is a new row; see [Organization Management](../organization-management.md#memberships-and-schema). Native-enum exceptions: Catalogue item/variant statuses use `catalogue_item_status` (`Active`/`Inactive`) and `catalogue_item_variant_status` (`Active`/`Inactive`/`OutOfStock`). Catalogue archives through a separate `is_archived` flag; all business statuses remain usable while it is false. See [Catalogue schema](../catalogue.md#schema-and-codecs). Archive records rather than hard-deleting them.
 - `customer_type`: `Individual` or `Business`, all customer data on `customer`.
-  - Individual: `name` full name, `tax_id` null.
-  - Business: `name` company, optional `tax_id`.
+  - Individual: `name` full name, optional `tax_id` and `vat_id`.
+  - Business: `name` company, optional `tax_id` and `vat_id` (issue 607; see [Customer Book](../customer-book.md#tax-id-and-vat-id)).
   - `customer_business_contact` is not a customer/order target and has no business status; it archives through `is_archived`, with key `(organization_id, customer_id, customer_business_contact_id)` and tenant-scoped FK.
   - Active name constraint: `uq_customer_name`, tenant/type scoped.
   - Contact email and phone values may repeat; they have no uniqueness constraint.

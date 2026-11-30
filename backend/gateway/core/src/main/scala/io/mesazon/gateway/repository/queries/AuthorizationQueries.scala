@@ -47,6 +47,7 @@ final class AuthorizationQueries(
       "addresses",
       "registration_number",
       "tax_id",
+      "vat_id",
       "image_original_s3_bucket_key",
       "image_normalized_s3_bucket_key",
       "image_original_file_name",

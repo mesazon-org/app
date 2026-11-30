@@ -20,6 +20,8 @@ Words and short forms used across the epics. Anywhere an acronym appears in an e
 | SKU | Stock-Keeping Unit | The business's own code for one variant of a catalogue item, such as a flavour or a size. Optional, and unique among the organization's variants that are not archived. |
 | SMS | Short Message Service | A text message to a mobile phone. How we send a passcode when verifying a phone number. |
 | UUID | Universally Unique Identifier | A long random id, written as 36 characters, used to point at one specific thing without anyone being able to guess it. |
+| VAT | Value Added Tax | The sales tax charged on invoices. A VAT ID is the registration number a business, or a person trading, holds for it, such as `CY12345678L` in Cyprus. It is separate from the tax ID, and not everyone has one. |
+| VIES | VAT Information Exchange System | The European Union's service for checking whether a VAT ID is real. Not used yet. |
 
 ## Terms
 

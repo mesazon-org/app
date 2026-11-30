@@ -20,6 +20,8 @@ case class CustomerBookIndividualPostRequest(
     phoneNumbers: List[CustomerPhoneNumberEntry],
     addresses: List[CustomerAddressEntry],
     language: Language,
+    taxID: Option[CustomerTaxID],
+    vatID: Option[CustomerVatID],
 )
 
 case class CustomerBookIndividualPutRequest(
@@ -28,6 +30,8 @@ case class CustomerBookIndividualPutRequest(
     phoneNumbers: Option[List[CustomerPhoneNumberEntry]],
     addresses: Option[List[CustomerAddressEntry]],
     language: Option[Language],
+    taxID: Option[Option[CustomerTaxID]],
+    vatID: Option[Option[CustomerVatID]],
 )
 
 // Business contacts
@@ -57,6 +61,7 @@ case class CustomerBookBusinessPostRequest(
     businessName: CustomerBusinessName,
     emails: List[CustomerEmailEntry],
     taxID: Option[CustomerTaxID],
+    vatID: Option[CustomerVatID],
     phoneNumbers: List[CustomerPhoneNumberEntry],
     addresses: List[CustomerAddressEntry],
     language: Language,
@@ -67,6 +72,7 @@ case class CustomerBookBusinessPutRequest(
     businessName: Option[CustomerBusinessName],
     emails: Option[List[CustomerEmailEntry]],
     taxID: Option[Option[CustomerTaxID]],
+    vatID: Option[Option[CustomerVatID]],
     phoneNumbers: Option[List[CustomerPhoneNumberEntry]],
     addresses: Option[List[CustomerAddressEntry]],
     language: Option[Language],
@@ -124,6 +130,8 @@ case class CustomerIndividualAIExtract(
     phoneNumbers: List[CustomerPhoneNumberAIExtract],
     addresses: List[CustomerAddressEntryAIExtract],
     language: Option[Language],
+    taxID: Option[CustomerTaxID],
+    vatID: Option[CustomerVatID],
     fullNameInferred: Boolean,
     extractionNotes: List[String],
 )
@@ -132,6 +140,7 @@ case class CustomerBusinessAIExtract(
     businessName: Option[CustomerBusinessName],
     emails: List[CustomerEmail],
     taxID: Option[CustomerTaxID],
+    vatID: Option[CustomerVatID],
     phoneNumbers: List[CustomerPhoneNumberAIExtract],
     addresses: List[CustomerAddressEntryAIExtract],
     language: Option[Language],
@@ -175,6 +184,8 @@ case class CustomerIndividualCandidate(
     phoneNumbers: List[CustomerPhoneNumberEntryCandidate],
     addresses: List[CustomerAddressEntry],
     language: Language,
+    taxID: Option[CustomerTaxID],
+    vatID: Option[CustomerVatID],
     inferredFields: List[FieldInfo],
     missingFields: List[FieldInfo],
     duplicateFields: List[FieldInfo],
@@ -186,6 +197,7 @@ case class CustomerBusinessCandidate(
     businessName: Option[CustomerBusinessName],
     emails: List[CustomerEmailEntry],
     taxID: Option[CustomerTaxID],
+    vatID: Option[CustomerVatID],
     phoneNumbers: List[CustomerPhoneNumberEntryCandidate],
     addresses: List[CustomerAddressEntry],
     language: Language,

@@ -29,6 +29,7 @@ final class OrganizationManagementQueries(
     "addresses",
     "registration_number",
     "tax_id",
+    "vat_id",
     "image_original_s3_bucket_key",
     "image_normalized_s3_bucket_key",
     "image_original_file_name",
@@ -110,6 +111,7 @@ final class OrganizationManagementQueries(
       addressesOptUpdate: Option[List[OrganizationAddressEntry]],
       registrationNumberOptUpdate: Option[Option[OrganizationRegistrationNumber]],
       taxIDOptUpdate: Option[Option[OrganizationTaxID]],
+      vatIDOptUpdate: Option[Option[OrganizationVatID]],
       logoImageAssetOptUpdate: Option[OrganizationLogoImageAsset],
   ): TranzactIO[Int] = {
     val updates = NonEmptyList.of(
@@ -124,6 +126,7 @@ final class OrganizationManagementQueries(
       addressesOptUpdate.map(v => fr"addresses = $v"),
       registrationNumberOptUpdate.map(v => fr"registration_number = $v"),
       taxIDOptUpdate.map(v => fr"tax_id = $v"),
+      vatIDOptUpdate.map(v => fr"vat_id = $v"),
       logoImageAssetOptUpdate.map(v => fr"image_original_s3_bucket_key = ${v.value.imageOriginalS3BucketKey}"),
       logoImageAssetOptUpdate.map(v => fr"image_normalized_s3_bucket_key = ${v.value.imageNormalizedS3BucketKey}"),
       logoImageAssetOptUpdate.map(v => fr"image_original_file_name = ${v.value.imageOriginalFileName}"),

@@ -95,6 +95,7 @@ class OrganizationManagementFileServiceSpec
                 None,
                 None,
                 None,
+                None,
                 Some(organizationLogoImageAsset),
                 Nil,
                 Nil,
@@ -333,6 +334,7 @@ class OrganizationManagementFileServiceSpec
               .expects(
                 organizationID,
                 Some(OrganizationStage.LogoProvided),
+                None,
                 None,
                 None,
                 None,

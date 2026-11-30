@@ -51,15 +51,21 @@ Every question that reaches the user — a `USER_QUESTION` from PO, EM, or a Lea
 1. **Context.** One to three plain sentences: which feature or area this is about and what it does today, as a user of the product would notice it. Name the screen, request, file type, or behavior, not the class.
 2. **Why we need a decision now.** What we found or what changed that makes this a question, and why it cannot be settled from the epic, the docs, or the code.
 3. **The question.** One decision per question, asked in plain words. If two decisions are tangled, split them.
-4. **The options.** Two to four real choices. For each, say what happens in practice if it is chosen — a concrete example works best ("a row with `Olive Oil` and `olive oil` would …") — and what it costs or risks later. Put the recommended option first, say it is recommended, and give the reason in one sentence.
+4. **The options.** Two to four real choices, lettered `a.`, `b.`, `c.`, `d.`. For each, say what happens in practice if it is chosen, with a concrete example ("a row with `Olive Oil` and `olive oil` would …"), and what it costs or risks later. Put the recommended option first as `a.`, mark it "(recommended)", and give the reason in one sentence.
 5. **What it blocks.** What work waits on the answer, and what happens if the user wants to decide later.
+
+Layout (user decision, issue 607), the same every time from every role and the orchestrator, including a single question:
+
+- Number the questions `1.`, `2.`, `3.`, one decision each, and letter the options under each question `a.`, `b.`, `c.`. Nothing else: no `Q1`, `A/B/C`, `Option A`, or bold bullet headings in place of the numbers and letters.
+- Each question is very clear and elaborate: it carries all five parts above in that order, so the user can decide from the question alone.
+- When an answer refers back, it uses the same labels, such as `1a` or `2b`.
 
 Plain-language rules:
 
 - Use everyday words. Explain any technical term, code name, field name, or abbreviation in a few words the first time it appears (for example: "`needsAttention` — the flag that marks a candidate red for review"). Prefer the product meaning over the implementation detail.
-- Never refer to something the user may not have seen — "Q3 above", "the plan", "finding 2", "the Lead's mapping", a file path alone — without restating what it is.
+- Never refer to something the user may not have seen — "question 3 above", "the plan", "finding 2", "the Lead's mapping", a file path alone — without restating what it is.
 - State facts you checked as facts, with where you checked them; mark anything you are unsure of as unsure.
-- Keep it short: complete enough to answer without asking back, no longer.
+- Be complete rather than brief: elaborate enough that the user can answer without asking back, with no padding beyond that.
 - Every question names the concrete thing it is about (file, method, field, endpoint) and shows a short example of the difference between the options.
 
 The orchestrator checks every question before putting it to the user. If a question misses a part above, the orchestrator rewrites it in this format, keeping its substance unchanged. If it lacks a fact the orchestrator cannot supply from the conversation, the orchestrator sends it back to the subagent rather than guessing. The user can always ask "what do you mean?"; that answer goes back to the same subagent, and the next question it sends follows this format.

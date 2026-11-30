@@ -30,9 +30,10 @@
         }
       ],
       "language": "el",
+      "taxID": "123456789",
+      "vatID": null,
       "fullNameInferred": false,
       "extractionNotes": [
-        "Tax number shown but not kept",
         "Language taken from the name"
       ]
     },
@@ -64,9 +65,10 @@
         }
       ],
       "language": "el",
+      "taxID": "045678912",
+      "vatID": null,
       "fullNameInferred": false,
       "extractionNotes": [
-        "Tax number shown but not kept",
         "Language taken from the name"
       ]
     },
@@ -98,10 +100,12 @@
         }
       ],
       "language": "el",
+      "taxID": null,
+      "vatID": null,
       "fullNameInferred": false,
       "extractionNotes": [
         "Email could not be fully read",
-        "Tax number shown but not kept",
+        "Tax ID could not be fully read",
         "Language taken from the name"
       ]
     }
@@ -113,6 +117,7 @@
         "info@aigaioequip.gr"
       ],
       "taxID": "998877663",
+      "vatID": null,
       "phoneNumbers": [
         {
           "phoneNationalNumber": "2109876543",
@@ -159,6 +164,7 @@
         "contact@kriti-texniki.gr"
       ],
       "taxID": "777665544",
+      "vatID": null,
       "phoneNumbers": [
         
       ],

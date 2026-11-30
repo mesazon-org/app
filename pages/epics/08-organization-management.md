@@ -106,6 +106,7 @@ The request names the organization. It has no other fields.
 | Addresses | `AddressEntry[]` | May be empty | ✅ | Every recorded address, each with its type |
 | Registration Number | `String` | Present only when set | ❌ |  |
 | Tax ID | `String` | Present only when set | ❌ |  |
+| VAT ID | `String` | Present only when set | ❌ | The organization's VAT (Value Added Tax) registration number |
 | Stage | `OrganizationStage` | `DetailsProvided` or `LogoProvided` | ✅ | How far through setup the organization is |
 | Logo URL | `String` | Present only when a logo has been uploaded | ❌ | A link to the organization's logo |
 | Users | `OrganizationUser[]` | Current users only; listed in user ID order | ✅ | Who belongs to the organization. See **OrganizationUser** below |
@@ -149,7 +150,7 @@ Nothing changes. This step only reads.
 | --- | --- |
 | 1. User changes some details | - The change is saved - Fields left out stay as they were |
 | 2. User sends an email, phone or address list | - The whole list is replaced - An empty list (`[]`) clears it - The same entry rules as at creation apply |
-| 3. User clears the tagline, registration number or tax ID | - An explicit null removes it |
+| 3. User clears the tagline, registration number, tax ID or VAT ID | - An explicit null removes it |
 | 4. User changes the slug to one that is free | - The new slug is saved |
 | 5. User changes the slug to one another organization already has | - Rejected as a conflict and nothing is stored |
 | 6. User sends the organization's current slug | - Accepted; it is not a clash with itself |
@@ -183,7 +184,7 @@ Nothing changes. This step only reads.
 #### Requirements
 
 1. Every field is optional. A field left out keeps its current value.
-2. The display name and the slug can be replaced but never cleared. The tagline, registration number and tax ID can be replaced, or cleared with an explicit null.
+2. The display name and the slug can be replaced but never cleared. The tagline, registration number, tax ID and VAT ID can be replaced, or cleared with an explicit null. The tax ID and VAT ID follow the creation rules: free text, with no format or uniqueness check. *Before issue 607, there was no VAT ID (user decision).*
 3. Email, phone and address lists are replaced as a whole when sent, never merged. They follow the same entry, default and address-combination rules as at creation.
 4. A new slug follows the creation rules and must be free across the whole product. The display name has no uniqueness rule.
 5. An update never changes the stage, never touches the logo, and sends no email.
@@ -210,6 +211,7 @@ The request names the organization.
 | Addresses | `AddressEntry[]` | Nonnullable; omitted keeps; empty clears; non-empty replaces the whole list; when non-empty, one `ShippingAndBilling` entry, or one `Shipping` and one `Billing` entry | ❌ | Send the complete set, not just additions |
 | Registration Number | `String` | 1–255 characters, trimmed; explicit null clears it | ❌ | Replacement registration number |
 | Tax ID | `String` | 1–255 characters, trimmed; explicit null clears it | ❌ | Replacement tax ID |
+| VAT ID | `String` | 1–255 characters, trimmed; explicit null clears it | ❌ | Replacement VAT ID |
 | Users Update | `OrganizationUserUpdate[]` | Empty by default; each user at most once | ❌ | Users whose role changes. See **OrganizationUserUpdate** below |
 | Users Archive | `UUID[]` | Empty by default; each user at most once; never the requesting user | ❌ | User IDs of the users to remove |
 

@@ -1,0 +1,80 @@
+{
+  "entriesIdentified": 3,
+  "entriesProcessed": 3,
+  "individualCandidates": [
+    {
+      "fullName": "Andreas Georgiou",
+      "emails": [
+        
+      ],
+      "phoneNumbers": [
+        
+      ],
+      "addresses": [
+        
+      ],
+      "language": "en",
+      "taxID": "10067890B",
+      "vatID": "10067890B",
+      "fullNameInferred": false,
+      "extractionNotes": [
+        "Language set to English by default"
+      ]
+    }
+  ],
+  "businessCandidates": [
+    {
+      "businessName": "Kyprianou Trading Ltd",
+      "emails": [
+        
+      ],
+      "taxID": "10012345A",
+      "vatID": "10012345A",
+      "phoneNumbers": [
+        
+      ],
+      "addresses": [
+        
+      ],
+      "language": "en",
+      "customerBusinessContacts": [
+        
+      ],
+      "businessNameInferred": false,
+      "extractionNotes": [
+        "Language set to English by default"
+      ]
+    },
+    {
+      "businessName": "Evia Imports Ltd",
+      "emails": [
+        
+      ],
+      "taxID": "CY10203040X",
+      "vatID": null,
+      "phoneNumbers": [
+        
+      ],
+      "addresses": [
+        
+      ],
+      "language": "en",
+      "customerBusinessContacts": [
+        
+      ],
+      "businessNameInferred": false,
+      "extractionNotes": [
+        "Language set to English by default"
+      ]
+    }
+  ],
+  "emptyEntryRowIndexes": [
+    
+  ],
+  "unidentifiedEntryRowIndexes": [
+    
+  ],
+  "extractionNotes": [
+    
+  ]
+}

@@ -12,6 +12,11 @@
     "old" : "Street, city and postal code are missing"
   },
   {
+    "op" : "add",
+    "path" : "/individualCandidates/11/extractionNotes/-",
+    "value" : "Country code taken from the address"
+  },
+  {
     "op" : "replace",
     "path" : "/individualCandidates/14/addresses/0/address/city",
     "value" : "Limassol",
@@ -22,6 +27,16 @@
     "path" : "/individualCandidates/14/addresses/0/address/extractionNotes/0",
     "value" : "Street and postal code are missing",
     "old" : "Street, city and postal code are missing"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/15/extractionNotes/-",
+    "value" : "Country code taken from the number"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/19/extractionNotes/-",
+    "value" : "Country code taken from the address"
   },
   {
     "op" : "add",
@@ -76,20 +91,6 @@
   },
   {
     "op" : "add",
-    "path" : "/individualCandidates/21/extractionNotes/-",
-    "value" : "Phone number left out, not a real number"
-  },
-  {
-    "op" : "remove",
-    "path" : "/individualCandidates/21/phoneNumbers/0",
-    "old" : {
-      "phoneNationalNumber" : "1589813972",
-      "phoneCountryCode" : "+61",
-      "phoneCountryCodeInferred" : false
-    }
-  },
-  {
-    "op" : "add",
     "path" : "/individualCandidates/21/addresses/-",
     "value" : {
       "address" : {
@@ -106,6 +107,16 @@
     }
   },
   {
+    "op" : "add",
+    "path" : "/individualCandidates/26/extractionNotes/-",
+    "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/31/extractionNotes/0",
+    "value" : "Country code taken from the address"
+  },
+  {
     "op" : "replace",
     "path" : "/individualCandidates/34/addresses/0/address/city",
     "value" : "Limassol",
@@ -119,43 +130,47 @@
   },
   {
     "op" : "replace",
-    "path" : "/individualCandidates/35/addresses/1/address/addressLine1",
-    "value" : null,
-    "old" : "184 Kennedy Ave"
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/35/addresses/1/address/city",
-    "value" : "Larnaca",
-    "old" : null
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/35/addresses/1/address/extractionNotes/0",
-    "value" : "Street and postal code are missing",
-    "old" : "City and postal code are missing"
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/35/addresses/2/address/addressLine1",
-    "value" : null,
-    "old" : "164 Griva Digeni St"
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/35/addresses/2/address/city",
-    "value" : "Limassol",
-    "old" : null
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/35/addresses/2/address/extractionNotes/0",
-    "value" : "Street and postal code are missing",
-    "old" : "City and postal code are missing"
+    "path" : "/individualCandidates/34/addresses/0/addressType",
+    "value" : "Billing",
+    "old" : "ShippingAndBilling"
   },
   {
     "op" : "add",
-    "path" : "/individualCandidates/35/addresses/-",
+    "path" : "/individualCandidates/35/addresses/1",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Larnaca",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/35/addresses/2",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Limassol",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/35/addresses/3",
     "value" : {
       "address" : {
         "addressLine1" : null,
@@ -172,37 +187,13 @@
   },
   {
     "op" : "add",
-    "path" : "/individualCandidates/35/addresses/-",
-    "value" : {
-      "address" : {
-        "addressLine1" : "184 Kennedy Ave",
-        "addressLine2" : null,
-        "city" : "Nicosia",
-        "postalCode" : null,
-        "country" : "Cyprus",
-        "extractionNotes" : [
-          "Postal code is missing"
-        ]
-      },
-      "addressType" : "Billing"
-    }
+    "path" : "/individualCandidates/37/extractionNotes/-",
+    "value" : "Country code taken from the number"
   },
   {
     "op" : "add",
-    "path" : "/individualCandidates/35/addresses/-",
-    "value" : {
-      "address" : {
-        "addressLine1" : "164 Griva Digeni St",
-        "addressLine2" : null,
-        "city" : "Nicosia",
-        "postalCode" : null,
-        "country" : "Cyprus",
-        "extractionNotes" : [
-          "Postal code is missing"
-        ]
-      },
-      "addressType" : "Billing"
-    }
+    "path" : "/individualCandidates/39/extractionNotes/-",
+    "value" : "Country code taken from the number"
   },
   {
     "op" : "replace",
@@ -240,6 +231,12 @@
     }
   },
   {
+    "op" : "replace",
+    "path" : "/individualCandidates/45/addresses/0/addressType",
+    "value" : "Shipping",
+    "old" : "ShippingAndBilling"
+  },
+  {
     "op" : "add",
     "path" : "/individualCandidates/46/addresses/-",
     "value" : {
@@ -275,6 +272,11 @@
   },
   {
     "op" : "add",
+    "path" : "/individualCandidates/47/extractionNotes/-",
+    "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "add",
     "path" : "/individualCandidates/50/addresses/-",
     "value" : {
       "address" : {
@@ -291,39 +293,78 @@
     }
   },
   {
-    "op" : "replace",
-    "path" : "/individualCandidates/71/addresses/1/address/addressLine1",
-    "value" : null,
-    "old" : "165 Evagorou St"
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/71/addresses/1/address/city",
-    "value" : "Limassol",
-    "old" : null
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/71/addresses/1/address/extractionNotes/0",
-    "value" : "Street and postal code are missing",
-    "old" : "City and postal code are missing"
+    "op" : "add",
+    "path" : "/individualCandidates/51/extractionNotes/-",
+    "value" : "Country code taken from the address"
   },
   {
     "op" : "add",
-    "path" : "/individualCandidates/71/addresses/-",
+    "path" : "/individualCandidates/52/extractionNotes/-",
+    "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/52/addresses/0/addressType",
+    "value" : "Shipping",
+    "old" : "ShippingAndBilling"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/58/extractionNotes/-",
+    "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/60/addresses/0/addressType",
+    "value" : "Shipping",
+    "old" : "ShippingAndBilling"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/61/extractionNotes/-",
+    "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/64/extractionNotes/-",
+    "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/66/extractionNotes/-",
+    "value" : "Country code taken from the number"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/67/extractionNotes/-",
+    "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/71/addresses/1",
     "value" : {
       "address" : {
-        "addressLine1" : "165 Evagorou St",
+        "addressLine1" : null,
         "addressLine2" : null,
-        "city" : "Nicosia",
+        "city" : "Limassol",
         "postalCode" : null,
         "country" : "Cyprus",
         "extractionNotes" : [
-          "Postal code is missing"
+          "Street and postal code are missing"
         ]
       },
       "addressType" : "Billing"
     }
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/73/extractionNotes/1",
+    "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/74/extractionNotes/0",
+    "value" : "Country code taken from the address"
   },
   {
     "op" : "replace",
@@ -368,6 +409,11 @@
   },
   {
     "op" : "add",
+    "path" : "/individualCandidates/80/extractionNotes/-",
+    "value" : "Country code taken from the number"
+  },
+  {
+    "op" : "add",
     "path" : "/individualCandidates/86/addresses/-",
     "value" : {
       "address" : {
@@ -401,53 +447,17 @@
     }
   },
   {
-    "op" : "replace",
-    "path" : "/individualCandidates/87/addresses/1/address/addressLine1",
-    "value" : null,
-    "old" : "149 Lemesou Ave"
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/87/addresses/1/address/city",
-    "value" : "Nicosia",
-    "old" : null
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/87/addresses/1/address/extractionNotes/0",
-    "value" : "Street and postal code are missing",
-    "old" : "City and postal code are missing"
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/87/addresses/2/address/addressLine1",
-    "value" : null,
-    "old" : "183 Spyrou Kyprianou Ave"
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/87/addresses/2/address/city",
-    "value" : "Limassol",
-    "old" : null
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/87/addresses/2/address/extractionNotes/0",
-    "value" : "Street and postal code are missing",
-    "old" : "City and postal code are missing"
-  },
-  {
     "op" : "add",
-    "path" : "/individualCandidates/87/addresses/-",
+    "path" : "/individualCandidates/87/addresses/1",
     "value" : {
       "address" : {
-        "addressLine1" : "149 Lemesou Ave",
+        "addressLine1" : null,
         "addressLine2" : null,
-        "city" : "Limassol",
+        "city" : "Nicosia",
         "postalCode" : null,
         "country" : "Cyprus",
         "extractionNotes" : [
-          "Postal code is missing"
+          "Street and postal code are missing"
         ]
       },
       "addressType" : "Billing"
@@ -455,16 +465,16 @@
   },
   {
     "op" : "add",
-    "path" : "/individualCandidates/87/addresses/-",
+    "path" : "/individualCandidates/87/addresses/2",
     "value" : {
       "address" : {
-        "addressLine1" : "183 Spyrou Kyprianou Ave",
+        "addressLine1" : null,
         "addressLine2" : null,
         "city" : "Limassol",
         "postalCode" : null,
         "country" : "Cyprus",
         "extractionNotes" : [
-          "Postal code is missing"
+          "Street and postal code are missing"
         ]
       },
       "addressType" : "Billing"
@@ -516,6 +526,27 @@
   },
   {
     "op" : "add",
+    "path" : "/individualCandidates/91/extractionNotes/-",
+    "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/91/addresses/0/addressType",
+    "value" : "Shipping",
+    "old" : "ShippingAndBilling"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/95/extractionNotes/-",
+    "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/98/extractionNotes/-",
+    "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "add",
     "path" : "/individualCandidates/100/extractionNotes/-",
     "value" : "Country code taken from the address"
   },
@@ -530,24 +561,71 @@
     "old" : "Two streets shown for this address"
   },
   {
+    "op" : "replace",
+    "path" : "/individualCandidates/101/addresses/0/address/city",
+    "value" : "Limassol",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/101/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
+  },
+  {
     "op" : "add",
     "path" : "/individualCandidates/102/extractionNotes/-",
-    "value" : "Country code taken from other entries"
+    "value" : "Country code taken from the other numbers"
   },
   {
     "op" : "add",
     "path" : "/individualCandidates/104/extractionNotes/-",
-    "value" : "Country code taken from other entries"
+    "value" : "Country code taken from the other numbers"
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/107/addresses/0/address/city",
+    "value" : "Nicosia",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/107/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/107/addresses/0/addressType",
+    "value" : "Shipping",
+    "old" : "ShippingAndBilling"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/107/addresses/-",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : null,
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street, city and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
   },
   {
     "op" : "add",
     "path" : "/individualCandidates/108/extractionNotes/0",
-    "value" : "Country code taken from other entries"
+    "value" : "Country code taken from the other numbers"
   },
   {
     "op" : "add",
     "path" : "/individualCandidates/112/extractionNotes/-",
-    "value" : "Country code taken from other entries"
+    "value" : "Country code taken from the other numbers"
   },
   {
     "op" : "add",
@@ -561,6 +639,73 @@
   },
   {
     "op" : "add",
+    "path" : "/individualCandidates/118/addresses/0",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Nicosia",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/120/addresses/0/address/city",
+    "value" : "Nicosia",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/120/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/121/extractionNotes/0",
+    "value" : "Phone number left out, not a real number"
+  },
+  {
+    "op" : "remove",
+    "path" : "/individualCandidates/121/phoneNumbers/0",
+    "old" : {
+      "phoneNationalNumber" : "50407771",
+      "phoneCountryCode" : "+224",
+      "phoneCountryCodeInferred" : false
+    }
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/126/addresses/0/address/city",
+    "value" : "Limassol",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/126/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/129/addresses/0/address/city",
+    "value" : "Limassol",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/129/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
+  },
+  {
+    "op" : "add",
     "path" : "/individualCandidates/131/extractionNotes/0",
     "value" : "Country code taken from the address"
   },
@@ -571,8 +716,37 @@
   },
   {
     "op" : "add",
+    "path" : "/individualCandidates/137/addresses/0",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Nicosia",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "add",
     "path" : "/individualCandidates/140/extractionNotes/1",
     "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/140/addresses/0/address/city",
+    "value" : "Limassol",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/140/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
   },
   {
     "op" : "add",
@@ -585,14 +759,107 @@
     "value" : "Country code taken from the address"
   },
   {
+    "op" : "replace",
+    "path" : "/individualCandidates/150/addresses/0/address/city",
+    "value" : "Limassol",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/150/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
+  },
+  {
     "op" : "add",
     "path" : "/individualCandidates/151/extractionNotes/0",
     "value" : "Country code taken from the address"
   },
   {
     "op" : "add",
+    "path" : "/individualCandidates/151/addresses/0/address/extractionNotes/-",
+    "value" : "City may be misspelled in the source"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/151/addresses/1/address/extractionNotes/-",
+    "value" : "City may be misspelled in the source"
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/155/addresses/0/address/city",
+    "value" : "Nicosia",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/155/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/156/addresses/0/address/city",
+    "value" : "Limassol",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/156/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
+  },
+  {
+    "op" : "add",
     "path" : "/individualCandidates/159/extractionNotes/-",
     "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/159/addresses/0/address/city",
+    "value" : "Nicosia",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/159/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/161/addresses/0/address/city",
+    "value" : "Nicosia",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/161/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/161/addresses/0/addressType",
+    "value" : "Shipping",
+    "old" : "ShippingAndBilling"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/161/addresses/-",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : null,
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street, city and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
   },
   {
     "op" : "remove",
@@ -603,6 +870,35 @@
     "op" : "remove",
     "path" : "/individualCandidates/165/addresses/1/address/extractionNotes/0",
     "old" : "Two streets shown for this address"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/166/addresses/0",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Nicosia",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/171/addresses/0/address/city",
+    "value" : "Nicosia",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/171/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
   },
   {
     "op" : "add",
@@ -624,14 +920,78 @@
     "value" : "Country code taken from the address"
   },
   {
+    "op" : "replace",
+    "path" : "/individualCandidates/181/addresses/0/address/city",
+    "value" : "Limassol",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/181/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
+  },
+  {
     "op" : "add",
     "path" : "/individualCandidates/188/extractionNotes/-",
     "value" : "Country code taken from the address"
   },
   {
+    "op" : "remove",
+    "path" : "/individualCandidates/189/emails/1",
+    "old" : "andrei.smirnov@example.com"
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/190/addresses/0/address/city",
+    "value" : "Nicosia",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/190/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
+  },
+  {
     "op" : "add",
     "path" : "/individualCandidates/194/extractionNotes/-",
     "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/196/addresses/0",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Limassol",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/198/addresses/0/address/city",
+    "value" : "Limassol",
+    "old" : null
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/198/addresses/0/address/extractionNotes/0",
+    "value" : "Street and postal code are missing",
+    "old" : "Street, city and postal code are missing"
+  },
+  {
+    "op" : "replace",
+    "path" : "/individualCandidates/199/extractionNotes/0",
+    "value" : "Country code taken from the number",
+    "old" : "Country code +1 guessed, the address is in Cyprus"
   },
   {
     "op" : "remove",
@@ -659,22 +1019,21 @@
     "value" : "Country code taken from the address"
   },
   {
-    "op" : "replace",
-    "path" : "/individualCandidates/213/extractionNotes/0",
-    "value" : "Country code is missing",
-    "old" : "Country code taken from the number"
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/213/phoneNumbers/0/phoneCountryCode",
-    "value" : null,
-    "old" : "+1"
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/213/phoneNumbers/0/phoneCountryCodeInferred",
-    "value" : false,
-    "old" : true
+    "op" : "add",
+    "path" : "/individualCandidates/208/addresses/-",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Limassol",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
   },
   {
     "op" : "add",
@@ -682,22 +1041,18 @@
     "value" : "Country code taken from the address"
   },
   {
-    "op" : "replace",
-    "path" : "/individualCandidates/220/extractionNotes/0",
-    "value" : "Country code is missing",
-    "old" : "Country code taken from the number"
+    "op" : "remove",
+    "path" : "/individualCandidates/222/extractionNotes/0",
+    "old" : "Phone number left out, not a real number"
   },
   {
-    "op" : "replace",
-    "path" : "/individualCandidates/220/phoneNumbers/0/phoneCountryCode",
-    "value" : null,
-    "old" : "+1"
-  },
-  {
-    "op" : "replace",
-    "path" : "/individualCandidates/220/phoneNumbers/0/phoneCountryCodeInferred",
-    "value" : false,
-    "old" : true
+    "op" : "add",
+    "path" : "/individualCandidates/222/phoneNumbers/-",
+    "value" : {
+      "phoneNationalNumber" : "46891876",
+      "phoneCountryCode" : "+423",
+      "phoneCountryCodeInferred" : false
+    }
   },
   {
     "op" : "add",
@@ -708,6 +1063,91 @@
     "op" : "add",
     "path" : "/individualCandidates/225/extractionNotes/1",
     "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/231/addresses/-",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Nicosia",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/231/addresses/-",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Larnaca",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/231/addresses/-",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Limassol",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/233/addresses/-",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Limassol",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/233/addresses/-",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Nicosia",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
   },
   {
     "op" : "add",
@@ -729,9 +1169,82 @@
     "value" : "Country code taken from the address"
   },
   {
+    "op" : "add",
+    "path" : "/individualCandidates/249/addresses/1",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Larnaca",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/249/addresses/3",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Nicosia",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/249/addresses/4",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Limassol",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
     "op" : "remove",
     "path" : "/individualCandidates/251/extractionNotes/1",
     "old" : "Language set to English by default"
+  },
+  {
+    "op" : "remove",
+    "path" : "/individualCandidates/252/extractionNotes/0",
+    "old" : "Language set to English by default"
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/254/addresses/-",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Nicosia",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
   },
   {
     "op" : "add",
@@ -740,16 +1253,36 @@
   },
   {
     "op" : "add",
-    "path" : "/individualCandidates/258/extractionNotes/0",
-    "value" : "Phone number left out, not a real number"
+    "path" : "/individualCandidates/258/addresses/1",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Limassol",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
   },
   {
-    "op" : "remove",
-    "path" : "/individualCandidates/258/phoneNumbers/0",
-    "old" : {
-      "phoneNationalNumber" : "13099784",
-      "phoneCountryCode" : "+258",
-      "phoneCountryCodeInferred" : false
+    "op" : "add",
+    "path" : "/individualCandidates/259/addresses/-",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Limassol",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
     }
   },
   {
@@ -796,6 +1329,57 @@
   },
   {
     "op" : "add",
+    "path" : "/individualCandidates/292/addresses/1",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Nicosia",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/293/addresses/1",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Limassol",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "add",
+    "path" : "/individualCandidates/293/addresses/2",
+    "value" : {
+      "address" : {
+        "addressLine1" : null,
+        "addressLine2" : null,
+        "city" : "Nicosia",
+        "postalCode" : null,
+        "country" : "Cyprus",
+        "extractionNotes" : [
+          "Street and postal code are missing"
+        ]
+      },
+      "addressType" : "Billing"
+    }
+  },
+  {
+    "op" : "add",
     "path" : "/individualCandidates/300/extractionNotes/0",
     "value" : "Country code taken from the address"
   },
@@ -834,5 +1418,10 @@
     "op" : "add",
     "path" : "/individualCandidates/340/extractionNotes/-",
     "value" : "Country code taken from the address"
+  },
+  {
+    "op" : "remove",
+    "path" : "/extractionNotes/17",
+    "old" : "Country code taken from the country used across the file"
   }
 ]

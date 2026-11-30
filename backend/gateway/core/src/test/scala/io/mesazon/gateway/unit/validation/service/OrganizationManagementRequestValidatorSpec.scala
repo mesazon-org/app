@@ -80,6 +80,7 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
                 addressType = smithy.AddressType.ShippingAndBilling,
               )
             ),
+            vatID = Some(""),
           )
 
         validator
@@ -90,6 +91,7 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
               InvalidFieldError("name", nonEmptyTrimmedError, List("")),
               emailFormatError("invalid-email", index = 0),
               InvalidFieldError("city", nonEmptyTrimmedError, List(""), index = 0),
+              InvalidFieldError("vatID", nonEmptyTrimmedError, List("")),
             )
           )
       }
@@ -191,12 +193,13 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
           addresses = None,
           registrationNumber = None,
           taxID = None,
+          vatID = None,
           usersUpdate = Nil,
           usersArchive = Nil,
         )
       }
 
-      "successfully clear the tagline, registration number and tax ID sent as null and the lists sent empty" in {
+      "successfully clear the tagline, registration number, tax ID and VAT ID sent as null and the lists sent empty" in {
         val userID = arbitrarySample[UserID]
 
         validator
@@ -208,6 +211,7 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
               addresses = Some(Nil),
               registrationNumber = Some(Nullable.Null),
               taxID = Some(Nullable.Null),
+              vatID = Some(Nullable.Null),
             ),
             userID,
           )
@@ -220,6 +224,7 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
           addresses = Some(Nil),
           registrationNumber = Some(None),
           taxID = Some(None),
+          vatID = Some(None),
           usersUpdate = Nil,
           usersArchive = Nil,
         )
@@ -248,6 +253,7 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
           addresses = None,
           registrationNumber = None,
           taxID = None,
+          vatID = None,
           usersUpdate = List(organizationUserUpdate),
           usersArchive = List(organizationUserUpdate.userID),
         )
@@ -344,6 +350,7 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
             smithy.OrganizationManagementOrganizationPutRequest(
               name = Some(""),
               emails = Some(List(smithy.OrganizationEmailEntry(email = "invalid-email", isDefault = true))),
+              vatID = Some(Nullable.Value("")),
               usersUpdate = List(
                 organizationUserUpdate1.transformInto[smithy.OrganizationUserUpdate],
                 smithy.OrganizationUserUpdate(organizationUserUpdate2.userID.value, smithy.OrganizationUserRole.Owner),
@@ -357,6 +364,7 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
           invalidFields = List(
             InvalidFieldError("name", nonEmptyTrimmedError, List("")),
             emailFormatError("invalid-email", index = 0),
+            InvalidFieldError("vatID", nonEmptyTrimmedError, List("")),
             InvalidFieldError("userRole", userRoleOwnerError, List("Owner"), index = 1),
             InvalidFieldError(
               "userID",

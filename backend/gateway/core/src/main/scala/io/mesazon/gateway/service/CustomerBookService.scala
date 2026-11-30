@@ -79,6 +79,8 @@ object CustomerBookService {
           customerBookIndividualPutRequest.phoneNumbers.transformInto[Option[List[CustomerPhoneNumberEntryInput]]],
         addressesOptUpdate = customerBookIndividualPutRequest.addresses,
         languageOptUpdate = customerBookIndividualPutRequest.language,
+        taxIDOptUpdate = customerBookIndividualPutRequest.taxID,
+        vatIDOptUpdate = customerBookIndividualPutRequest.vatID,
       )
     } yield ()
 
@@ -96,6 +98,7 @@ object CustomerBookService {
         businessNameOptUpdate = customerBookBusinessPutRequest.businessName,
         emailsOptUpdate = customerBookBusinessPutRequest.emails.transformInto[Option[List[CustomerEmailEntryInput]]],
         taxIDOptUpdate = customerBookBusinessPutRequest.taxID,
+        vatIDOptUpdate = customerBookBusinessPutRequest.vatID,
         phoneNumbersOptUpdate =
           customerBookBusinessPutRequest.phoneNumbers.transformInto[Option[List[CustomerPhoneNumberEntryInput]]],
         addressesOptUpdate = customerBookBusinessPutRequest.addresses,

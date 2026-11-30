@@ -140,6 +140,9 @@ type OrganizationRegistrationNumber = OrganizationRegistrationNumber.T
 object OrganizationTaxID extends RefinedType[String, NonEmptyTrimmed]
 type OrganizationTaxID = OrganizationTaxID.T
 
+object OrganizationVatID extends RefinedType[String, NonEmptyTrimmed]
+type OrganizationVatID = OrganizationVatID.T
+
 object OrganizationLogoImageAsset extends RefinedType[ImageAsset, Pure]
 type OrganizationLogoImageAsset = OrganizationLogoImageAsset.T
 
@@ -168,6 +171,9 @@ type CustomerBusinessName = CustomerBusinessName.T
 
 object CustomerTaxID extends RefinedType[String, NonEmptyTrimmed]
 type CustomerTaxID = CustomerTaxID.T
+
+object CustomerVatID extends RefinedType[String, NonEmptyTrimmed]
+type CustomerVatID = CustomerVatID.T
 
 object CustomerBusinessContactRole extends RefinedType[String, NonEmptyTrimmed]
 type CustomerBusinessContactRole = CustomerBusinessContactRole.T

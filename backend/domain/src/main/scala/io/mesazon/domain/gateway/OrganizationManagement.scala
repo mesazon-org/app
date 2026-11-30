@@ -28,6 +28,7 @@ case class OrganizationManagementOrganizationPostRequest(
     addresses: List[OrganizationAddressEntry],
     registrationNumber: Option[OrganizationRegistrationNumber],
     taxID: Option[OrganizationTaxID],
+    vatID: Option[OrganizationVatID],
 )
 
 case class OrganizationManagementOrganizationPutRequest(
@@ -39,6 +40,7 @@ case class OrganizationManagementOrganizationPutRequest(
     addresses: Option[List[OrganizationAddressEntry]],
     registrationNumber: Option[Option[OrganizationRegistrationNumber]],
     taxID: Option[Option[OrganizationTaxID]],
+    vatID: Option[Option[OrganizationVatID]],
     usersUpdate: List[OrganizationUserUpdate],
     usersArchive: List[UserID],
 )

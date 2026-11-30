@@ -30,6 +30,8 @@
         }
       ],
       "language": "el",
+      "taxID": null,
+      "vatID": null,
       "fullNameInferred": false,
       "extractionNotes": [
         "Language taken from the name"
@@ -59,6 +61,8 @@
         }
       ],
       "language": "el",
+      "taxID": null,
+      "vatID": null,
       "fullNameInferred": false,
       "extractionNotes": [
         "Language taken from the name"
@@ -76,6 +80,8 @@
         
       ],
       "language": "el",
+      "taxID": null,
+      "vatID": null,
       "fullNameInferred": false,
       "extractionNotes": [
         "Email could not be fully read",
@@ -90,6 +96,7 @@
         "anna@kritika-trofima.gr"
       ],
       "taxID": null,
+      "vatID": null,
       "phoneNumbers": [
         {
           "phoneNationalNumber": "2810334455",
@@ -136,6 +143,7 @@
         "k.maris@texniki-domi.gr"
       ],
       "taxID": null,
+      "vatID": null,
       "phoneNumbers": [
         
       ],

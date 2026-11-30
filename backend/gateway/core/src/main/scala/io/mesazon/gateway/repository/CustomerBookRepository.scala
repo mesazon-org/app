@@ -28,6 +28,8 @@ trait CustomerBookRepository {
       phoneNumbersOptUpdate: Option[List[CustomerPhoneNumberEntryInput]] = None,
       addressesOptUpdate: Option[List[CustomerAddressEntry]] = None,
       languageOptUpdate: Option[Language] = None,
+      taxIDOptUpdate: Option[Option[CustomerTaxID]] = None,
+      vatIDOptUpdate: Option[Option[CustomerVatID]] = None,
   ): IO[ServiceError, Option[CustomerIndividualDetailsRow]]
 
   def insertCustomerBusiness(
@@ -41,6 +43,7 @@ trait CustomerBookRepository {
       businessNameOptUpdate: Option[CustomerBusinessName] = None,
       emailsOptUpdate: Option[List[CustomerEmailEntryInput]] = None,
       taxIDOptUpdate: Option[Option[CustomerTaxID]] = None,
+      vatIDOptUpdate: Option[Option[CustomerVatID]] = None,
       phoneNumbersOptUpdate: Option[List[CustomerPhoneNumberEntryInput]] = None,
       addressesOptUpdate: Option[List[CustomerAddressEntry]] = None,
       languageOptUpdate: Option[Language] = None,
@@ -151,6 +154,8 @@ object CustomerBookRepository {
         organizationID,
         customerID,
         customerIndividualInsertInput.fullName,
+        customerIndividualInsertInput.taxID,
+        customerIndividualInsertInput.vatID,
         customerIndividualInsertInput.emails,
         customerIndividualInsertInput.phoneNumbers,
         customerIndividualInsertInput.addresses,
@@ -171,6 +176,7 @@ object CustomerBookRepository {
         customerID,
         customerBusinessInsertInput.businessName,
         customerBusinessInsertInput.taxID,
+        customerBusinessInsertInput.vatID,
         customerBusinessInsertInput.emails,
         customerBusinessInsertInput.phoneNumbers,
         customerBusinessInsertInput.addresses,
@@ -235,6 +241,8 @@ object CustomerBookRepository {
         phoneNumbersOptUpdate: Option[List[CustomerPhoneNumberEntryInput]],
         addressesOptUpdate: Option[List[CustomerAddressEntry]],
         languageOptUpdate: Option[Language],
+        taxIDOptUpdate: Option[Option[CustomerTaxID]],
+        vatIDOptUpdate: Option[Option[CustomerVatID]],
     ): IO[ServiceError, Option[CustomerIndividualDetailsRow]] = for {
       instantNow                             <- timeProvider.instantNow
       customerIndividualDetailsRowUpdatedOpt <- database
@@ -248,6 +256,8 @@ object CustomerBookRepository {
             phoneNumbersOptUpdate,
             addressesOptUpdate,
             languageOptUpdate,
+            taxIDOptUpdate,
+            vatIDOptUpdate,
           )
         )
         .mapError(
@@ -297,6 +307,7 @@ object CustomerBookRepository {
         businessNameOptUpdate: Option[CustomerBusinessName],
         emailsOptUpdate: Option[List[CustomerEmailEntryInput]],
         taxIDOptUpdate: Option[Option[CustomerTaxID]],
+        vatIDOptUpdate: Option[Option[CustomerVatID]],
         phoneNumbersOptUpdate: Option[List[CustomerPhoneNumberEntryInput]],
         addressesOptUpdate: Option[List[CustomerAddressEntry]],
         languageOptUpdate: Option[Language],
@@ -321,6 +332,7 @@ object CustomerBookRepository {
             businessNameOptUpdate,
             emailsOptUpdate,
             taxIDOptUpdate,
+            vatIDOptUpdate,
             phoneNumbersOptUpdate,
             addressesOptUpdate,
             languageOptUpdate,
@@ -562,12 +574,15 @@ object CustomerBookRepository {
       phoneNumbers: List[CustomerPhoneNumberEntryInput],
       addresses: List[CustomerAddressEntry],
       language: Language,
+      taxID: Option[CustomerTaxID],
+      vatID: Option[CustomerVatID],
   )
 
   case class CustomerBusinessInsertInput(
       businessName: CustomerBusinessName,
       emails: List[CustomerEmailEntryInput],
       taxID: Option[CustomerTaxID],
+      vatID: Option[CustomerVatID],
       phoneNumbers: List[CustomerPhoneNumberEntryInput],
       addresses: List[CustomerAddressEntry],
       language: Language,

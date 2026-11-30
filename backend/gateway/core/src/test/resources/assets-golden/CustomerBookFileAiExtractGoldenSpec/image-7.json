@@ -30,9 +30,10 @@
         }
       ],
       "language": "ru",
+      "taxID": "780412345678",
+      "vatID": null,
       "fullNameInferred": false,
       "extractionNotes": [
-        "Tax number shown but not kept",
         "Language taken from the name"
       ]
     },
@@ -64,9 +65,10 @@
         }
       ],
       "language": "ru",
+      "taxID": "165501234567",
+      "vatID": null,
       "fullNameInferred": false,
       "extractionNotes": [
-        "Tax number shown but not kept",
         "Language taken from the name"
       ]
     }
@@ -78,6 +80,7 @@
         "mk@severtrade.ru"
       ],
       "taxID": "5190087654",
+      "vatID": null,
       "phoneNumbers": [
         {
           "phoneNationalNumber": "8124487711",
@@ -124,6 +127,7 @@
         "ip-mihailov@bk.ru"
       ],
       "taxID": "540712345670",
+      "vatID": null,
       "phoneNumbers": [
         {
           "phoneNationalNumber": "9637770018",

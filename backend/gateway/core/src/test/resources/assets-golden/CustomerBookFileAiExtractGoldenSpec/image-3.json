@@ -30,6 +30,8 @@
         }
       ],
       "language": "ru",
+      "taxID": null,
+      "vatID": null,
       "fullNameInferred": false,
       "extractionNotes": [
         "Language taken from the name"
@@ -51,6 +53,8 @@
         
       ],
       "language": "ru",
+      "taxID": null,
+      "vatID": null,
       "fullNameInferred": false,
       "extractionNotes": [
         "Name may be misspelled in the source",
@@ -65,6 +69,7 @@
         "office@baltserv.ru"
       ],
       "taxID": "7812459031",
+      "vatID": null,
       "phoneNumbers": [
         {
           "phoneNationalNumber": "8125554219",
@@ -111,6 +116,7 @@
         
       ],
       "taxID": null,
+      "vatID": null,
       "phoneNumbers": [
         
       ],

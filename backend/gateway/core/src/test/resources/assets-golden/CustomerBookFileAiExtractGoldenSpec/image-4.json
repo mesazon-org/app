@@ -10,7 +10,8 @@
       "emails": [
         
       ],
-      "taxID": "GB492701814",
+      "taxID": null,
+      "vatID": "GB492701814",
       "phoneNumbers": [
         
       ],

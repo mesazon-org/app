@@ -30,6 +30,8 @@
         }
       ],
       "language": "en",
+      "taxID": null,
+      "vatID": null,
       "fullNameInferred": false,
       "extractionNotes": [
         "Language set to English by default"
@@ -63,6 +65,8 @@
         }
       ],
       "language": "en",
+      "taxID": null,
+      "vatID": null,
       "fullNameInferred": false,
       "extractionNotes": [
         "Language set to English by default"
@@ -76,6 +80,7 @@
         "info@greenharbor.ca"
       ],
       "taxID": null,
+      "vatID": null,
       "phoneNumbers": [
         {
           "phoneNationalNumber": "6045550144",
@@ -122,6 +127,7 @@
         "hello@orionprint.co.uk"
       ],
       "taxID": null,
+      "vatID": null,
       "phoneNumbers": [
         {
           "phoneNationalNumber": "1615550177",
@@ -168,6 +174,7 @@
         "contact@riverviewhomes.com"
       ],
       "taxID": null,
+      "vatID": null,
       "phoneNumbers": [
         
       ],

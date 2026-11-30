@@ -13,6 +13,7 @@ Once someone has finished setting up their own account, they set up the business
 - **Related** — [User Onboarding]({{ site.baseurl }}{% link epics/01-user-onboarding.md %}). A person must finish that first. Verifying a phone number is the last step of personal onboarding and the thing that unlocks this one.
 - **Related** — [Organization Management]({{ site.baseurl }}{% link epics/08-organization-management.md %}). Reading and updating the organization, checking whether a slug is free, changing users' roles, removing users, handing over ownership, leaving, and archiving the organization.
 - **Out of scope** — What people do inside an organization once it exists: the customer book, the catalogue, and everything built on top of them.
+- **Not built yet** — Invoicing. The organization's tax ID and VAT (Value Added Tax) ID are recorded for future invoices, but nothing issues an invoice yet. Still open for invoicing: a legal name separate from the display name, a registered office address, the country as a fixed code rather than free text, VAT rates, and checking a VAT ID against the European Union's VIES (VAT Information Exchange System) service (user decision, issue 607).
 - **Not built yet** — Joining an organization that already exists. There is no invitation, no request to join, and no way to add a second person to an organization. Today every account that reaches this point creates its own organization and is its only user.
 
 ### Requirements across the epic
@@ -71,15 +72,17 @@ Creating an organization only ever assigns the owner role. Owners and admins can
 | 7. User supplies one address for both shipping and billing, or a shipping address and a billing address | - Each address is stored with its type - None is marked as a default - An empty list is allowed; the organization simply has no recorded address |
 | 8. User supplies an address with some text fields missing, but at least one field has content | - Accepted - The address is stored with the content that was supplied |
 | 9. User supplies an address whose text fields are all empty, with a type other than shipping, billing, or both, or any other combination of addresses | - Rejected and nothing is stored |
+| 10. User supplies a tax ID, a VAT ID, or both, in any country's format, such as `12345678L` and `CY12345678L` | - Each is stored as given, separately - Neither is checked for a format or for being unique |
 
 #### Requirements
 
-1. A business name and a short name are required. Everything else — tagline, addresses, registration number, tax id, contact details — is optional.
+1. A business name and a short name are required. Everything else — tagline, addresses, registration number, tax ID, VAT ID, contact details — is optional.
 2. The short name may contain only lowercase letters, digits and hyphens, is at most 63 characters, and must be unique across the whole product, because it is used in web addresses.
 3. When contact emails or phone numbers are given, every entry must be valid and exactly one of them must be marked as the default.
 4. We email the creator to confirm, but never let that email delay or block the creation.
 5. Every address text field is optional. Missing or null values are absent. Supplied values must contain 1–255 characters with no leading or trailing whitespace; empty or whitespace-only values are rejected for that field. An address must contain at least one non-empty text field, its type is required, and addresses have no default.
 6. When addresses are given there must be either exactly one, marked as both shipping and billing, or exactly two, one shipping and one billing in either order. Three or more, two of the same type, a single shipping-only or billing-only address, or a both-purposes address alongside another are all rejected.
+7. The tax ID and the VAT ID are separate, free-text values: neither is checked for a format, such as a Cyprus one, nor for being unique. *Before issue 607, there was no VAT ID (user decision).*
 
 #### Request / Response / Outcome
 
@@ -94,7 +97,8 @@ Creating an organization only ever assigns the owner role. Owners and admins can
 | Phone Numbers | `PhoneNumberEntry[]` | Empty by default | ❌ | Contact phone numbers. See **PhoneNumberEntry** below |
 | Addresses | `AddressEntry[]` | Empty by default; otherwise one `ShippingAndBilling` entry, or one `Shipping` and one `Billing` entry | ❌ | The business's addresses. See **AddressEntry** below |
 | Registration Number | `String` | 1–255 characters, trimmed | ❌ |  |
-| Tax ID | `String` | 1–255 characters, trimmed | ❌ |  |
+| Tax ID | `String` | 1–255 characters, trimmed | ❌ | The organization's tax identification number, such as a Cyprus tax identification code |
+| VAT ID | `String` | 1–255 characters, trimmed | ❌ | The organization's VAT registration number, such as `CY12345678L` |
 
 **EmailEntry**
 

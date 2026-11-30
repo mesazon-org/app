@@ -567,6 +567,30 @@ class CustomerBookFileAiExtractGoldenSpec extends ZWordSpecBase {
           _ = compareWithGolden(goldenFileName, customerBookFileAIExtract, customerBookFileAIExtractGolden)
         } yield ()
       }
+
+      "match the golden answer for the typed PDF whose tax numbers have unclear, missing and tax-only labels pdf-4.pdf" in withContext {
+        context =>
+          import context.*
+
+          for {
+            _ = assume(
+              apiKey.nonEmpty,
+              missingApiKeyMessage,
+            )
+
+            goldenFileName                  = "pdf-4.json"
+            customerBookFileAIExtractGolden = loadCustomerBookFileAIExtractGolden(goldenFileName)
+
+            customerBookFileAIExtract <- aiClientDataExtraction.extractFromPdf[CustomerBookFileAIExtract](
+              FileScannedPath(assetDirectory.resolve("pdf-4.pdf")),
+              "pdf-4.pdf",
+              AIInstructions.extractCustomersFromPdfInstructions,
+              None,
+            )
+
+            _ = compareWithGolden(goldenFileName, customerBookFileAIExtract, customerBookFileAIExtractGolden)
+          } yield ()
+      }
     }
 
     "extractFromCsv" should {

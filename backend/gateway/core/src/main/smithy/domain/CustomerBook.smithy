@@ -55,6 +55,8 @@ structure CustomerBookIndividualPostRequest {
     addresses: CustomerAddressEntries
     @default("en")
     language: Language
+    taxID: String
+    vatID: String
 }
 
 structure CustomerBookIndividualPostResponse {
@@ -68,6 +70,10 @@ structure CustomerBookIndividualPutRequest {
     phoneNumbers: CustomerPhoneNumberEntries
     addresses: CustomerAddressEntries
     language: Language
+    @nullable
+    taxID: String
+    @nullable
+    vatID: String
 }
 
 structure CustomerBusinessContactInsert {
@@ -102,6 +108,7 @@ structure CustomerBookBusinessPostRequest {
     @default([])
     emails: CustomerEmailEntries
     taxID: String
+    vatID: String
     @default([])
     phoneNumbers: CustomerPhoneNumberEntries
     @default([])
@@ -142,6 +149,8 @@ structure CustomerBookBusinessPutRequest {
     emails: CustomerEmailEntries
     @nullable
     taxID: String
+    @nullable
+    vatID: String
     phoneNumbers: CustomerPhoneNumberEntries
     addresses: CustomerAddressEntries
     language: Language
@@ -191,6 +200,8 @@ structure CustomerBookIndividualGetResponse {
     addresses: CustomerAddressEntries
     @required
     language: Language
+    taxID: String
+    vatID: String
 }
 
 structure CustomerBookBusinessGetResponse {
@@ -201,6 +212,7 @@ structure CustomerBookBusinessGetResponse {
     @required
     emails: CustomerEmailEntries
     taxID: String
+    vatID: String
     @required
     phoneNumbers: CustomerPhoneNumberEntries
     @required

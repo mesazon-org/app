@@ -250,6 +250,7 @@ class OrganizationManagementRepositorySpec extends ZWordSpecBase, RepositoryArbi
                 addresses = organizationDetailsRow.addresses,
                 registrationNumber = organizationDetailsRow.registrationNumber,
                 taxID = organizationDetailsRow.taxID,
+                vatID = organizationDetailsRow.vatID,
               )
 
             _ = organizationID shouldBe organizationDetailsRow.organizationID
@@ -343,6 +344,7 @@ class OrganizationManagementRepositorySpec extends ZWordSpecBase, RepositoryArbi
               addresses = organizationDetailsRow1.addresses,
               registrationNumber = organizationDetailsRow1.registrationNumber,
               taxID = organizationDetailsRow1.taxID,
+              vatID = organizationDetailsRow1.vatID,
             )
 
           organizationIDInserted2 <- organizationManagementRepository
@@ -357,6 +359,7 @@ class OrganizationManagementRepositorySpec extends ZWordSpecBase, RepositoryArbi
               addresses = organizationDetailsRow2.addresses,
               registrationNumber = organizationDetailsRow2.registrationNumber,
               taxID = organizationDetailsRow2.taxID,
+              vatID = organizationDetailsRow2.vatID,
             )
 
           _ = organizationIDInserted1 shouldBe organizationID1
@@ -442,6 +445,7 @@ class OrganizationManagementRepositorySpec extends ZWordSpecBase, RepositoryArbi
                 addresses = organizationDetailsRow.addresses,
                 registrationNumber = organizationDetailsRow.registrationNumber,
                 taxID = organizationDetailsRow.taxID,
+                vatID = organizationDetailsRow.vatID,
               )
               .either
             serviceError = insertOrganizationResult.left.value
@@ -483,6 +487,7 @@ class OrganizationManagementRepositorySpec extends ZWordSpecBase, RepositoryArbi
             addressesOptUpdate          = arbitrarySample[Option[List[OrganizationAddressEntry]]]
             registrationNumberOptUpdate = arbitrarySample[Option[Option[OrganizationRegistrationNumber]]]
             taxIDOptUpdate              = arbitrarySample[Option[Option[OrganizationTaxID]]]
+            vatIDOptUpdate              = arbitrarySample[Option[Option[OrganizationVatID]]]
             logoImageAssetOptUpdate     = arbitrarySample[Option[OrganizationLogoImageAsset]]
 
             _ = inSequence(
@@ -504,6 +509,7 @@ class OrganizationManagementRepositorySpec extends ZWordSpecBase, RepositoryArbi
                 addressesOptUpdate = addressesOptUpdate,
                 registrationNumberOptUpdate = registrationNumberOptUpdate,
                 taxIDOptUpdate = taxIDOptUpdate,
+                vatIDOptUpdate = vatIDOptUpdate,
                 logoImageAssetOptUpdate = logoImageAssetOptUpdate,
                 organizationUserUpdateInputs = Nil,
                 organizationUserArchiveInputs = Nil,
@@ -523,6 +529,7 @@ class OrganizationManagementRepositorySpec extends ZWordSpecBase, RepositoryArbi
                 addresses = addressesOptUpdate.getOrElse(organizationDetailsRow.addresses),
                 registrationNumber = registrationNumberOptUpdate.getOrElse(organizationDetailsRow.registrationNumber),
                 taxID = taxIDOptUpdate.getOrElse(organizationDetailsRow.taxID),
+                vatID = vatIDOptUpdate.getOrElse(organizationDetailsRow.vatID),
                 logoImageAsset = logoImageAssetOptUpdate.orElse(organizationDetailsRow.logoImageAsset),
                 updatedAt = UpdatedAt(instantNow),
               )
@@ -530,7 +537,7 @@ class OrganizationManagementRepositorySpec extends ZWordSpecBase, RepositoryArbi
           } yield ()
       }
 
-      "clear the tagline, registration number and tax ID when they are sent empty" in withContext { context =>
+      "clear the tagline, registration number, tax ID and VAT ID when they are sent empty" in withContext { context =>
         import context.*
 
         for {
@@ -539,6 +546,7 @@ class OrganizationManagementRepositorySpec extends ZWordSpecBase, RepositoryArbi
             tagline = Some(arbitrarySample[OrganizationTagline]),
             registrationNumber = Some(arbitrarySample[OrganizationRegistrationNumber]),
             taxID = Some(arbitrarySample[OrganizationTaxID]),
+            vatID = Some(arbitrarySample[OrganizationVatID]),
           )
 
           _ <- postgresClient
@@ -557,6 +565,7 @@ class OrganizationManagementRepositorySpec extends ZWordSpecBase, RepositoryArbi
               taglineOptUpdate = Some(None),
               registrationNumberOptUpdate = Some(None),
               taxIDOptUpdate = Some(None),
+              vatIDOptUpdate = Some(None),
               organizationUserUpdateInputs = Nil,
               organizationUserArchiveInputs = Nil,
             )
@@ -569,6 +578,7 @@ class OrganizationManagementRepositorySpec extends ZWordSpecBase, RepositoryArbi
               tagline = None,
               registrationNumber = None,
               taxID = None,
+              vatID = None,
               updatedAt = UpdatedAt(instantNow),
             )
           )
