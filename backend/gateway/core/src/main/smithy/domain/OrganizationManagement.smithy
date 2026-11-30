@@ -52,6 +52,7 @@ structure OrganizationManagementOrganizationPostRequest {
     addresses: OrganizationAddressEntries
     registrationNumber: String
     taxID: String
+    vatID: String
 }
 
 structure OrganizationManagementOrganizationPostResponse {
@@ -95,6 +96,7 @@ structure OrganizationManagementOrganizationGetResponse {
     addresses: OrganizationAddressEntries
     registrationNumber: String
     taxID: String
+    vatID: String
     @required
     organizationStage: OrganizationStage
     logoUrl: String
@@ -125,6 +127,8 @@ structure OrganizationManagementOrganizationPutRequest {
     registrationNumber: String
     @nullable
     taxID: String
+    @nullable
+    vatID: String
     @default([])
     usersUpdate: OrganizationUsersUpdate
     @default([])

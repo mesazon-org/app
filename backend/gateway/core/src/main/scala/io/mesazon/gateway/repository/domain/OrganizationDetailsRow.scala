@@ -13,6 +13,7 @@ case class OrganizationDetailsRow(
     addresses: List[OrganizationAddressEntry],
     registrationNumber: Option[OrganizationRegistrationNumber],
     taxID: Option[OrganizationTaxID],
+    vatID: Option[OrganizationVatID],
     logoImageAsset: Option[OrganizationLogoImageAsset],
     isArchived: Boolean,
     createdAt: CreatedAt,

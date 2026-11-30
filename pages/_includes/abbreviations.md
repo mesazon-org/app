@@ -22,3 +22,5 @@ Matching is case-sensitive and skips code spans, so `OTP` in backticks and the
 *[SKU]: Stock-Keeping Unit — the business's own code for one variant
 *[SMS]: Short Message Service — a text message
 *[UUID]: Universally Unique Identifier
+*[VAT]: Value Added Tax — a VAT ID is the number a business, or a person trading, is registered for it under
+*[VIES]: VAT Information Exchange System — the European Union's service for checking a VAT ID

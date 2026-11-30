@@ -77,6 +77,8 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
                 addressType = smithy.AddressType.ShippingAndBilling,
               )
             ),
+            taxID = Some(""),
+            vatID = Some(" CY10000001X"),
           )
 
         customerBookRequestValidator
@@ -93,6 +95,8 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
                 index = 0,
               ),
               InvalidFieldError("city", NonEmptyTrimmedError, List(""), index = 0),
+              InvalidFieldError("taxID", NonEmptyTrimmedError, List("")),
+              InvalidFieldError("vatID", NonEmptyTrimmedError, List(" CY10000001X")),
             )
           )
       }
@@ -153,6 +157,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
             businessName = "",
             emails = List(smithy.CustomerEmailEntry(email = "invalid-email", isDefault = true)),
             taxID = Some(""),
+            vatID = Some(""),
             phoneNumbers = List(
               smithy.CustomerPhoneNumberEntry(
                 phoneNumber = invalidPhoneNumber,
@@ -189,6 +194,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
               InvalidFieldError("businessName", NonEmptyTrimmedError, List("")),
               emailFormatError("invalid-email"),
               InvalidFieldError("taxID", NonEmptyTrimmedError, List("")),
+              InvalidFieldError("vatID", NonEmptyTrimmedError, List("")),
               InvalidFieldError(
                 "phoneNationalNumber",
                 "PhoneNationalNumber could not be validated using phoneNumberUtil, phoneCountryCode: [ +4 4 ], phoneNationalNumber: [77 347 7752 ], supportedPhoneRegions: [CY,GB], error: [None]",
@@ -329,6 +335,8 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           phoneNumbers = None,
           addresses = None,
           language = None,
+          taxID = None,
+          vatID = None,
         )
       }
 
@@ -348,6 +356,28 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
             phoneNumbers = Some(List.empty),
             addresses = Some(List.empty),
             language = None,
+            taxID = None,
+            vatID = None,
+          )
+      }
+
+      "preserve a tax ID and a VAT ID sent as null as clear operations" in {
+        val customerBookIndividualPutRequest = smithy.CustomerBookIndividualPutRequest(
+          taxID = Some(Nullable.Null),
+          vatID = Some(Nullable.Null),
+        )
+
+        customerBookRequestValidator
+          .validatedCustomerBookIndividualPutRequest(customerBookIndividualPutRequest)
+          .zioValue shouldBe
+          CustomerBookIndividualPutRequest(
+            fullName = None,
+            emails = None,
+            phoneNumbers = None,
+            addresses = None,
+            language = None,
+            taxID = Some(None),
+            vatID = Some(None),
           )
       }
 
@@ -366,6 +396,24 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
             )
           ),
           language = Some(arbitrarySample[Language]),
+        )
+
+        customerBookRequestValidator
+          .validatedCustomerBookIndividualPutRequest(
+            customerBookIndividualPutRequest.transformInto[smithy.CustomerBookIndividualPutRequest]
+          )
+          .zioValue shouldBe customerBookIndividualPutRequest
+      }
+
+      "validate a present tax ID and VAT ID as replacement values" in {
+        val customerBookIndividualPutRequest = CustomerBookIndividualPutRequest(
+          fullName = None,
+          emails = None,
+          phoneNumbers = None,
+          addresses = None,
+          language = None,
+          taxID = Some(Some(arbitrarySample[CustomerTaxID])),
+          vatID = Some(Some(arbitrarySample[CustomerVatID])),
         )
 
         customerBookRequestValidator
@@ -403,6 +451,8 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
               )
             )
           ),
+          taxID = Some(Nullable.Value("")),
+          vatID = Some(Nullable.Value(" CY10000001X")),
         )
 
         customerBookRequestValidator
@@ -419,6 +469,8 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
                 index = 0,
               ),
               InvalidFieldError("city", NonEmptyTrimmedError, List(""), index = 0),
+              InvalidFieldError("taxID", NonEmptyTrimmedError, List("")),
+              InvalidFieldError("vatID", NonEmptyTrimmedError, List(" CY10000001X")),
             )
           )
       }
@@ -428,7 +480,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
       "preserve omitted business fields and default contact action lists" in {
         customerBookRequestValidator
           .validatedCustomerBookBusinessPutRequest(smithy.CustomerBookBusinessPutRequest())
-          .zioValue shouldBe CustomerBookBusinessPutRequest(None, None, None, None, None, None, Nil, Nil, Nil)
+          .zioValue shouldBe CustomerBookBusinessPutRequest(None, None, None, None, None, None, None, Nil, Nil, Nil)
       }
 
       "preserve omitted contact fields as keep operations" in {
@@ -447,6 +499,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
             None,
             None,
             None,
+            None,
             Nil,
             List(CustomerBusinessContactUpdate(customerBusinessContactID, None, None, None, None)),
             Nil,
@@ -458,6 +511,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
         val customerBookBusinessPutRequestSmithy = smithy.CustomerBookBusinessPutRequest(
           emails = Some(Nil),
           taxID = Some(Nullable.Null),
+          vatID = Some(Nullable.Null),
           phoneNumbers = Some(Nil),
           addresses = Some(Nil),
           customerBusinessContactsUpdate = List(
@@ -476,6 +530,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           CustomerBookBusinessPutRequest(
             None,
             Some(Nil),
+            Some(None),
             Some(None),
             Some(Nil),
             Some(Nil),
@@ -513,6 +568,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
             List(arbitrarySample[CustomerEmailEntry].copy(isDefault = true))
           ),
           Some(Some(arbitrarySample[CustomerTaxID])),
+          Some(Some(arbitrarySample[CustomerVatID])),
           Some(
             List(
               arbitrarySample[CustomerPhoneNumberEntry]
@@ -549,6 +605,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           None,
           None,
           None,
+          None,
           List(customerBusinessContactInsert, customerBusinessContactInsert),
           Nil,
           Nil,
@@ -570,6 +627,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           businessName = Some(""),
           emails = Some(List(smithy.CustomerEmailEntry("invalid-email", isDefault = true))),
           taxID = Some(Nullable.Value("")),
+          vatID = Some(Nullable.Value("")),
           phoneNumbers = Some(List(smithy.CustomerPhoneNumberEntry(phoneNumberRequestSmithy, isDefault = true))),
           addresses = Some(
             List(
@@ -617,6 +675,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
               InvalidFieldError("businessName", NonEmptyTrimmedError, List("")),
               emailError,
               InvalidFieldError("taxID", NonEmptyTrimmedError, List("")),
+              InvalidFieldError("vatID", NonEmptyTrimmedError, List("")),
               phoneNumberError,
               InvalidFieldError("city", NonEmptyTrimmedError, List("")),
               InvalidFieldError(

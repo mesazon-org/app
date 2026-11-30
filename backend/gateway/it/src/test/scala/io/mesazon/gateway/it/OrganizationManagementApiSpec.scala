@@ -11,6 +11,7 @@ import io.mesazon.gateway.smithy
 import io.mesazon.gateway.utils.*
 import io.scalaland.chimney.dsl.*
 import org.scalatest.DoNotDiscover
+import smithy4s.Nullable
 import sttp.model.*
 import zio.*
 
@@ -77,6 +78,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
             addresses = organizationManagementOrganizationPostRequest.addresses,
             registrationNumber = organizationManagementOrganizationPostRequest.registrationNumber,
             taxID = organizationManagementOrganizationPostRequest.taxID,
+            vatID = organizationManagementOrganizationPostRequest.vatID,
             logoImageAsset = None,
             isArchived = false,
             createdAt = organizationDetailsRowsAll.head.createdAt,
@@ -129,6 +131,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
             addresses = List.empty,
             registrationNumber = None,
             taxID = None,
+            vatID = None,
           )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
@@ -156,6 +159,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
             addresses = List.empty,
             registrationNumber = None,
             taxID = None,
+            vatID = None,
             logoImageAsset = None,
             isArchived = false,
             createdAt = organizationDetailsRowsAll.head.createdAt,
@@ -378,6 +382,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
               ),
               registrationNumber = organizationDetailsRow.registrationNumber.map(_.value),
               taxID = organizationDetailsRow.taxID.map(_.value),
+              vatID = organizationDetailsRow.vatID.map(_.value),
               organizationStage = organizationDetailsRow.organizationStage.transformInto[smithy.OrganizationStage],
               logoUrl = None,
               users = List(
@@ -444,7 +449,8 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
           import context.*
 
           for {
-            organizationDetailsRow   = arbitrarySample[OrganizationDetailsRow].copy(isArchived = false)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(vatID = Some(OrganizationVatID.assume("VatOriginal")), isArchived = false)
             userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
             organizationUserRowOwner = arbitrarySample[OrganizationUserRow].copy(
               organizationID = organizationDetailsRow.organizationID,
@@ -459,7 +465,8 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
               organizationID = organizationDetailsRow.organizationID,
               userRole = OrganizationUserRole.Admin,
             )
-            organizationNameUpdate = OrganizationName.assume("name-updated")
+            organizationNameUpdate  = OrganizationName.assume("name-updated")
+            organizationVatIDUpdate = OrganizationVatID.assume("VatUpdated")
 
             _ <- postgresClient.executeQuery(
               authorizationQueries.insertUserOrganizationRowsTesting(
@@ -475,6 +482,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
               .organizationManagementOrganizationPut[smithy.InternalServerError](
                 smithy.OrganizationManagementOrganizationPutRequest(
                   name = Some(organizationNameUpdate.value),
+                  vatID = Some(Nullable.Value(organizationVatIDUpdate.value)),
                   usersUpdate = List(
                     smithy.OrganizationUserUpdate(
                       organizationUserRowUserPromoted.userID.value,
@@ -500,6 +508,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
             )
 
             _ = organizationDetailsRowsAll.map(_.name) shouldBe List(organizationNameUpdate)
+            _ = organizationDetailsRowsAll.map(_.vatID) shouldBe List(Some(organizationVatIDUpdate))
             _ = organizationUserRowsAll.map(organizationUserRow =>
               organizationUserRow.userID -> organizationUserRow.userRole
             ) should contain theSameElementsAs List(
@@ -571,6 +580,48 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
               (organizationUserRowUserRemoved.userID, OrganizationUserRole.User, true),
             )
           } yield ()
+      }
+
+      "successfully clear the VAT ID sent as null, keeping the other details" in withContext { context =>
+        import context.*
+
+        for {
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(vatID = Some(OrganizationVatID.assume("VatOriginal")), isArchived = false)
+          userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+          organizationUserRowOwner = arbitrarySample[OrganizationUserRow].copy(
+            organizationID = organizationDetailsRow.organizationID,
+            userID = userDetailsRowOwner.userID,
+            userRole = OrganizationUserRole.Owner,
+          )
+
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              List(userDetailsRowOwner),
+              organizationDetailsRow,
+              List(organizationUserRowOwner),
+            )
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRowOwner.userID)
+
+          organizationManagementOrganizationPutResponse <- gatewayClient
+            .organizationManagementOrganizationPut[smithy.InternalServerError](
+              smithy.OrganizationManagementOrganizationPutRequest(vatID = Some(Nullable.Null)),
+              Some(organizationDetailsRow.organizationID),
+              Some(accessJwt.accessToken),
+            )
+
+          _ = organizationManagementOrganizationPutResponse.code shouldBe StatusCode.NoContent
+
+          organizationDetailsRowsAll <- postgresClient.executeQuery(
+            organizationManagementQueries.getAllOrganizationDetailsRowsTesting
+          )
+
+          _ = organizationDetailsRowsAll shouldBe List(
+            organizationDetailsRow.copy(vatID = None, updatedAt = organizationDetailsRowsAll.head.updatedAt)
+          )
+        } yield ()
       }
 
       "fail with a BadRequest ValidationError when the removal list names the requesting user" in withContext {

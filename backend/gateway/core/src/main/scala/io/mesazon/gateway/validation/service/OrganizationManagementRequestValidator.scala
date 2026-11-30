@@ -88,6 +88,11 @@ final class OrganizationManagementRequestValidator(
             organizationManagementOrganizationPostRequestSmithy.taxID,
             OrganizationTaxID.either,
           ),
+          validateOptionalField(
+            "vatID",
+            organizationManagementOrganizationPostRequestSmithy.vatID,
+            OrganizationVatID.either,
+          ),
         ).mapN(OrganizationManagementOrganizationPostRequest.apply)
       )
 
@@ -137,6 +142,11 @@ final class OrganizationManagementRequestValidator(
             "taxID",
             organizationManagementOrganizationPutRequestSmithy.taxID,
             OrganizationTaxID.either,
+          ),
+          validateNullableField(
+            "vatID",
+            organizationManagementOrganizationPutRequestSmithy.vatID,
+            OrganizationVatID.either,
           ),
           validateOrganizationUserUpdates(organizationManagementOrganizationPutRequestSmithy.usersUpdate),
           validateUsersArchive(organizationManagementOrganizationPutRequestSmithy.usersArchive, userID),

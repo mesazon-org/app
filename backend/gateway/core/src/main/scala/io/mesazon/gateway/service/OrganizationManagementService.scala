@@ -125,6 +125,7 @@ object OrganizationManagementService {
           organizationManagementOrganizationPostRequest.addresses,
           organizationManagementOrganizationPostRequest.registrationNumber,
           organizationManagementOrganizationPostRequest.taxID,
+          organizationManagementOrganizationPostRequest.vatID,
         )
       _ <- emailClient
         .sendOrganizationCreatedEmail(
@@ -270,6 +271,7 @@ object OrganizationManagementService {
         addressesOptUpdate = organizationManagementOrganizationPutRequest.addresses,
         registrationNumberOptUpdate = organizationManagementOrganizationPutRequest.registrationNumber,
         taxIDOptUpdate = organizationManagementOrganizationPutRequest.taxID,
+        vatIDOptUpdate = organizationManagementOrganizationPutRequest.vatID,
         organizationUserUpdateInputs = organizationUserUpdates.map(organizationUserUpdate =>
           OrganizationUserUpdateInput(organizationUserUpdate.userID, organizationUserUpdate.userRole)
         ),

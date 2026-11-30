@@ -75,6 +75,7 @@ class OrganizationManagementServiceSpec
       ),
       registrationNumber = organizationDetailsRow.registrationNumber.map(_.value),
       taxID = organizationDetailsRow.taxID.map(_.value),
+      vatID = organizationDetailsRow.vatID.map(_.value),
       organizationStage = organizationDetailsRow.organizationStage.transformInto[smithy.OrganizationStage],
       logoUrl = organizationLogoUrlOpt.map(_.value),
       users = organizationUsers,
@@ -111,6 +112,7 @@ class OrganizationManagementServiceSpec
                 organizationDetailsRow.addresses,
                 organizationDetailsRow.registrationNumber,
                 organizationDetailsRow.taxID,
+                organizationDetailsRow.vatID,
               )
               .returningZIO(organizationDetailsRow.organizationID)
               .once(),
@@ -165,6 +167,7 @@ class OrganizationManagementServiceSpec
                 organizationDetailsRow.addresses,
                 organizationDetailsRow.registrationNumber,
                 organizationDetailsRow.taxID,
+                organizationDetailsRow.vatID,
               )
               .returningZIO(organizationDetailsRow.organizationID)
               .once(),
@@ -582,6 +585,7 @@ class OrganizationManagementServiceSpec
                   organizationManagementOrganizationPutRequest.addresses,
                   organizationManagementOrganizationPutRequest.registrationNumber,
                   organizationManagementOrganizationPutRequest.taxID,
+                  organizationManagementOrganizationPutRequest.vatID,
                   None,
                   List(
                     OrganizationUserUpdateInput(organizationUserRowUserPromoted.userID, OrganizationUserRole.Admin),
@@ -649,6 +653,7 @@ class OrganizationManagementServiceSpec
                 None,
                 None,
                 None,
+                None,
                 List(OrganizationUserUpdateInput(organizationUserRowUserPromoted.userID, OrganizationUserRole.Admin)),
                 List(OrganizationUserArchiveInput(organizationUserRowUserRemoved.userID)),
               )
@@ -695,6 +700,7 @@ class OrganizationManagementServiceSpec
             organizationManagementRepositoryMock.updateOrganization
               .expects(
                 organizationID,
+                None,
                 None,
                 None,
                 None,
@@ -753,6 +759,7 @@ class OrganizationManagementServiceSpec
               organizationManagementRepositoryMock.updateOrganization
                 .expects(
                   organizationID,
+                  None,
                   None,
                   None,
                   None,
@@ -1197,6 +1204,7 @@ class OrganizationManagementServiceSpec
                 organizationID,
                 None,
                 Some(organizationName),
+                None,
                 None,
                 None,
                 None,

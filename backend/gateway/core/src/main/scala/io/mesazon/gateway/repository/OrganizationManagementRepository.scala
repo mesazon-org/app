@@ -27,6 +27,7 @@ trait OrganizationManagementRepository {
       addresses: List[OrganizationAddressEntry],
       registrationNumber: Option[OrganizationRegistrationNumber],
       taxID: Option[OrganizationTaxID],
+      vatID: Option[OrganizationVatID],
   ): IO[ServiceError, OrganizationID]
 
   def updateOrganization(
@@ -40,6 +41,7 @@ trait OrganizationManagementRepository {
       addressesOptUpdate: Option[List[OrganizationAddressEntry]] = None,
       registrationNumberOptUpdate: Option[Option[OrganizationRegistrationNumber]] = None,
       taxIDOptUpdate: Option[Option[OrganizationTaxID]] = None,
+      vatIDOptUpdate: Option[Option[OrganizationVatID]] = None,
       logoImageAssetOptUpdate: Option[OrganizationLogoImageAsset] = None,
       organizationUserUpdateInputs: List[OrganizationUserUpdateInput],
       organizationUserArchiveInputs: List[OrganizationUserArchiveInput],
@@ -117,6 +119,7 @@ object OrganizationManagementRepository {
         addresses: List[OrganizationAddressEntry],
         registrationNumber: Option[OrganizationRegistrationNumber],
         taxID: Option[OrganizationTaxID],
+        vatID: Option[OrganizationVatID],
     ): IO[ServiceError, OrganizationID] = for {
       instantNow         <- timeProvider.instantNow
       organizationID     <- generateOrganizationID
@@ -132,6 +135,7 @@ object OrganizationManagementRepository {
         addresses,
         registrationNumber,
         taxID,
+        vatID,
         None,
         isArchived = false,
         CreatedAt(instantNow),
@@ -172,6 +176,7 @@ object OrganizationManagementRepository {
         addressesOptUpdate: Option[List[OrganizationAddressEntry]],
         registrationNumberOptUpdate: Option[Option[OrganizationRegistrationNumber]],
         taxIDOptUpdate: Option[Option[OrganizationTaxID]],
+        vatIDOptUpdate: Option[Option[OrganizationVatID]],
         logoImageAssetOptUpdate: Option[OrganizationLogoImageAsset],
         organizationUserUpdateInputs: List[OrganizationUserUpdateInput],
         organizationUserArchiveInputs: List[OrganizationUserArchiveInput],
@@ -192,6 +197,7 @@ object OrganizationManagementRepository {
             addressesOptUpdate,
             registrationNumberOptUpdate,
             taxIDOptUpdate,
+            vatIDOptUpdate,
             logoImageAssetOptUpdate,
           )
           _ <- ZIO.foreachDiscard(NonEmptyList.fromList(organizationUserUpdateInputs))(

@@ -61,6 +61,8 @@ object AIInstructions {
       |        }
       |      ],
       |      "language": "en",
+      |      "taxID": null,
+      |      "vatID": null,
       |      "fullNameInferred": false,
       |      "extractionNotes": ["Country code taken from the address", "Language set to English by default"]
       |    }
@@ -70,6 +72,7 @@ object AIInstructions {
       |      "businessName": "Acme Tools",
       |      "emails": ["orders@acme-tools.com"],
       |      "taxID": null,
+      |      "vatID": null,
       |      "phoneNumbers": [
       |        {"phoneNationalNumber": "4155550100", "phoneCountryCode": "+1", "phoneCountryCodeInferred": false}
       |      ],
@@ -125,15 +128,16 @@ object AIInstructions {
       |   details of the business that made the file, periods or dates, repeated labels, totals, and footers. A row
       |   with only a name is a valid customer. Remove it only when it is clearly a section heading that groups the
       |   rows below it, such as "WHOLESALE CLIENTS" with every other cell empty above rows of customers. A row with
-      |   any customer detail beside its name, such as an email, phone, address, tax ID, or contact, is a customer and
-      |   stays, whatever its letter case, wording, or format. When unsure, keep the row as a customer and add a short
-      |   note on that candidate. Remember every removed row for the left-out notes. Removed rows are not counted in
-      |   entriesIdentified and are not added to emptyEntryRowIndexes or unidentifiedEntryRowIndexes.
+      |   any customer detail beside its name, such as an email, phone, address, tax ID, VAT ID, or contact, is a
+      |   customer and stays, whatever its letter case, wording, or format. When unsure, keep the row as a customer
+      |   and add a short note on that candidate. Remember every removed row for the left-out notes. Removed rows are
+      |   not counted in entriesIdentified and are not added to emptyEntryRowIndexes or unidentifiedEntryRowIndexes.
       |3. Map the column labels to customer fields. Use label meaning, value types, and context together, and translate
       |   any language internally when needed. Exact field names and a fixed column order are not required. Recognize a
       |   name column or separate first and last name columns joined into one name, a company or business name, one or
-      |   more email columns, phone columns including a separate dialling-code column, address parts, a tax or VAT ID,
-      |   and contact person and role columns. A cell may hold several emails or phones; return each as its own value.
+      |   more email columns, phone columns including a separate dialling-code column, address parts, a tax ID column,
+      |   a VAT ID column, a combined tax/VAT column, and contact person and role columns. A cell may hold several
+      |   emails or phones; return each as its own value.
       |   Map each table separately. When a removed label row introduces a differently shaped block, map the rows after
       |   it through those labels. A column that maps to no field in the shape, such as a balance, a comment, a
       |   birthday, or a loyalty tier, is left out of the candidates. Add one top-level extractionNotes entry for each
@@ -150,7 +154,8 @@ object AIInstructions {
       |   entry, revisit its row and confirm that no name was readable and that the basis of each inference is there.
       |   Keep readable values even when another field is blank, unclear, or intentionally omitted. Do not fill gaps by
       |   borrowing values from unrelated rows. For every row removed in step 2, re-read its cells after Row Number
-      |   once more, and move it back into the customers if an email, phone, address, tax ID, or contact is there.
+      |   once more, and move it back into the customers if an email, phone, address, tax ID, VAT ID, or contact is
+      |   there.
       |7. Recount before answering. Every non-blank kept row must be covered by a candidate, as the customer itself or
       |   as details or a contact of one, or listed in unidentifiedEntryRowIndexes. Every blank row must be in
       |   emptyEntryRowIndexes. Recheck the first and last rows.
@@ -166,19 +171,28 @@ object AIInstructions {
       |  it is a business when it shows business evidence: a legal form in any language (Ltd, LLC, GmbH, ООО, АО, ИП,
       |  ΕΠΕ, ΑΕ, ΙΚΕ, and similar), a company or brand name rather than a personal name, an email on the row's own
       |  company domain, or a contact person who is someone other than the row's own named person. Otherwise a
-      |  personal name is an individual, even with a tax number, a contact cell, or an address. These never decide the
-      |  kind: a tax ID or tax number, since people have them too; a contact cell that only repeats the row's own name
-      |  or first name; a column heading that allows both, such as "Name / Company"; the column or layout. An
-      |  individual has no taxID, so leave its tax number out and add a short candidate note, for example
-      |  ["Tax number shown but not kept"].
+      |  personal name is an individual, even with a tax or VAT number, a contact cell, or an address. These never
+      |  decide the kind: a tax or VAT number, since people have them too; a contact cell that only repeats the row's
+      |  own name or first name; a column heading that allows both, such as "Name / Company"; the column or layout. A
+      |  person keeps its tax and VAT numbers like a business.
+      |- Tax ID and VAT ID. Match each tax or VAT number's own label or column to taxID or vatID first; only that
+      |  label decides the field, never the value's shape. A VAT label in any language, such as VAT, VAT No, ΦΠΑ, or
+      |  НДС, gives vatID only. A tax label, such as Tax ID, TIC, ΑΦΤ, ΑΦΜ, or ИНН, gives taxID only, so
+      |  "Tax ID: CY10203040X" gives the taxID "CY10203040X". A label that does not say which, such as "Tax/VAT",
+      |  or no label at all, puts the same value into both taxID and vatID, with no note, unless the processing
+      |  message says otherwise, for example "tax numbers are VAT IDs". Copy each value exactly as printed: never add
+      |  or remove a prefix such as "CY" or "EL", and keep spaces inside. A value in both fields follows each field's
+      |  own rules, so an unreadable one is left out of both with the notes "Tax ID could not be fully read" and
+      |  "VAT ID could not be fully read", and an over-long one is cut in both with the notes
+      |  "Tax ID was too long and was cut" and "VAT ID was too long and was cut".
       |- Never invent a customer, a name, or any other detail. Return only what the rows show, what these rules allow
       |  you to infer, or what the processing message asks you to derive from the rows.
       |- Interpret source text in any language or script, including mixed-language files. Interpret country names,
       |  dialling codes, localized digits, and local phone formats from source context only to read phones and their
       |  country codes. This interpretation never changes free text.
       |- Free text is copied exactly as printed: fullName, businessName, a contact's fullName and role, addressLine1,
-      |  addressLine2, city, postalCode, country, and taxID. Only four changes are allowed: trim the ends, drop the
-      |  commas, semicolons, and full stops that only separate or end the printed text, join a value printed over
+      |  addressLine2, city, postalCode, country, taxID, and vatID. Only four changes are allowed: trim the ends, drop
+      |  the commas, semicolons, and full stops that only separate or end the printed text, join a value printed over
       |  several lines with one space, and collapse a run of spaces or tabs into one space. When a line ends in a
       |  hyphen, join the next line with no space and keep the hyphen, so "Extra-" and "virgin" give "Extra-virgin".
       |  Keep quotes, letter case, accents, abbreviations, punctuation, and alphabet as printed, so a printed country
@@ -188,9 +202,9 @@ object AIInstructions {
       |  complete, expand, translate, re-case, or re-punctuate a value, and never replace it with a more likely word
       |  or code. Copy each value character by character: never change it to a known word, name, or place, and never
       |  add or remove an accent. Keep each character in its printed alphabet, and read a look-alike letter in the
-      |  alphabet of the letters around it. Copy codes, such as tax IDs and postal codes, digit by digit, never adding
-      |  a digit or dropping one you can read. One exception is a name printed in separate first-name and last-name
-      |  columns, which is joined into
+      |  alphabet of the letters around it. Copy codes, such as tax IDs, VAT IDs, and postal codes, digit by digit,
+      |  never adding a digit or dropping one you can read. One exception is a name printed in separate first-name and
+      |  last-name columns, which is joined into
       |  one name with one space, each part copied exactly. The other is address text, split into its fields by the
       |  address parts rule below. A name worked out from an email, or completed from it at the processing message's
       |  request, follows the name rules below. A value longer than 255 characters keeps its first 255 characters
@@ -218,9 +232,9 @@ object AIInstructions {
       |- A non-blank row with no readable or inferable name is still returned as a candidate, with fullName or
       |  businessName null, when it has at least one usable detail: a readable email, a phone with a readable
       |  national number (a country code is not needed), an address with at least one non-empty text field, a tax ID,
-      |  or a contact. It is not unidentified. Crossed-out, struck-through, scribbled-over, or wiped text was removed
-      |  on purpose by the writer and is never read as a value. A smudged or cut-off detail is not usable either, so
-      |  an entry whose only details are wiped out, smudged, or cut off is unidentified.
+      |  a VAT ID, or a contact. It is not unidentified. Crossed-out, struck-through, scribbled-over, or wiped text
+      |  was removed on purpose by the writer and is never read as a value. A smudged or cut-off detail is not usable
+      |  either, so an entry whose only details are wiped out, smudged, or cut off is unidentified.
       |- A non-blank row from which no name and no usable detail can be read is not a candidate; count it in
       |  entriesIdentified and add its Row Number to unidentifiedEntryRowIndexes. A row left out in step 2 is not an
       |  entry and goes in neither list.
@@ -239,16 +253,17 @@ object AIInstructions {
       |  business even then; the name match decides only for a detail outside them. When it is unclear whose a detail
       |  is, the business keeps it. Never drop a readable phone because its owner is unclear.
       |- A detail you cannot read is never guessed, apart from a missing phone country code (see Phones). An email, a
-      |  phone number, and a tax ID must pass a format check later, so return one only when every character is
-      |  clearly readable. Leave out an unreadable email, phone, or tax ID, including one with any part smudged,
-      |  overwritten, under glare, cut off, or uncertain, never a partial or guessed value, and say so in one note on
-      |  its owner, the candidate or the contact, such as "Phone number could not be fully read"; keep the rest of
+      |  phone number, a tax ID, and a VAT ID must pass a format check later, so return one only when every character
+      |  is clearly readable. Leave out an unreadable email, phone, tax ID, or VAT ID, including one with any part
+      |  smudged, overwritten, under glare, cut off, or uncertain, never a partial or guessed value, and say so in one
+      |  note on its owner, the candidate or the contact, such as "Phone number could not be fully read" or
+      |  "Tax ID could not be fully read"; keep the rest of
       |  the entry. Details the rows do not show, such as empty cells or columns, are simply absent and need no note.
-      |- When part of a free-text value other than a tax ID cannot be made out, return only the characters you can
-      |  see, never a different or more likely word or code. Add one note at its narrowest scope, the candidate,
-      |  contact, or address, naming the detail, such as "Address partly unclear, please check", and never suggest a
-      |  reading. When you are unsure of a character, treat it as one you cannot make out. Text cut off at an edge
-      |  always gets this note. When none of it can be seen, follow the unreadable-detail rules.
+      |- When part of a free-text value other than a tax ID or a VAT ID cannot be made out, return only the characters
+      |  you can see, never a different or more likely word or code. Add one note at its narrowest scope, the
+      |  candidate, contact, or address, naming the detail, such as "Address partly unclear, please check", and never
+      |  suggest a reading. When you are unsure of a character, treat it as one you cannot make out. Text cut off at
+      |  an edge always gets this note. When none of it can be seen, follow the unreadable-detail rules.
       |- A clearly printed free-text value that looks like an ordinary word or known name with a typing slip is kept
       |  exactly as printed. Add one note at its narrowest scope, such as "Name may be misspelled in the source", and
       |  never suggest a correction. Abbreviations, letter case, punctuation, code formats, and foreign words never
@@ -347,7 +362,7 @@ object AIInstructions {
       |  span several rows. Titles, the business's own details, totals,
       |  headings, repeated label rows, follow-on contact rows, and other rows left out in step 2 count nowhere.
       |- Value constraints. A value that breaks one fails the whole result, so follow them exactly. fullName,
-      |  businessName, taxID, role, phoneNationalNumber, phoneCountryCode, addressLine1, addressLine2, city,
+      |  businessName, taxID, vatID, role, phoneNationalNumber, phoneCountryCode, addressLine1, addressLine2, city,
       |  postalCode, and country are trimmed, non-empty text of at most 255 characters, or null where allowed.
       |  phoneNationalNumber is never null. phoneCountryCode is a dialling code such as "+357", or null only when no
       |  code could be inferred, with the note "Country code is missing". Every email
@@ -382,7 +397,6 @@ object AIInstructions {
       |  - "Phone number left out, not a real number"
       |  - "Phone number is missing"
       |  - "Country code is missing"
-      |  - "Tax number shown but not kept"
       |  - "Language <language> not supported, English used", where <language> is the language's English name
       |  - "Language taken from the name"
       |  - "Language set to English by default"
@@ -1392,6 +1406,8 @@ object AIInstructions {
       |        }
       |      ],
       |      "language": "en",
+      |      "taxID": null,
+      |      "vatID": null,
       |      "fullNameInferred": false,
       |      "extractionNotes": ["Country code taken from the address", "Language set to English by default"]
       |    }
@@ -1401,6 +1417,7 @@ object AIInstructions {
       |      "businessName": "Acme Tools",
       |      "emails": ["orders@acme-tools.com"],
       |      "taxID": null,
+      |      "vatID": null,
       |      "phoneNumbers": [
       |        {"phoneNationalNumber": "4155550100", "phoneCountryCode": "+1", "phoneCountryCodeInferred": false}
       |      ],
@@ -1453,14 +1470,15 @@ object AIInstructions {
       |   totals, page numbers, and footers. A line with only a name is a valid customer. Remove it only when it is
       |   clearly a section heading that groups the lines below it, such as a centered, bold, or spanning
       |   "WHOLESALE CLIENTS". A line with any customer detail beside its name, such as an email, phone, address, tax
-      |   ID, or contact, is a customer and stays, whatever its letter case, wording, or format. When unsure, keep the
-      |   line as a customer and add a short note on that candidate. Remember every removed line for the left-out
-      |   notes. Removed lines are not counted in entriesIdentified.
+      |   ID, VAT ID, or contact, is a customer and stays, whatever its letter case, wording, or format. When unsure,
+      |   keep the line as a customer and add a short note on that candidate. Remember every removed line for the
+      |   left-out notes. Removed lines are not counted in entriesIdentified.
       |3. Map the labels to customer fields. Use label meaning, value types, and context together, and translate any
       |   language internally when needed. Exact field names and a fixed column order are not required. Recognize a
       |   name column or separate first and last name columns joined into one name, a company or business name, one or
-      |   more email columns, phone columns including a separate dialling-code column, address parts, a tax or VAT ID,
-      |   and contact person and role columns. A cell may hold several emails or phones; return each as its own value.
+      |   more email columns, phone columns including a separate dialling-code column, address parts, a tax ID column,
+      |   a VAT ID column, a combined tax/VAT column, and contact person and role columns. A cell may hold several
+      |   emails or phones; return each as its own value.
       |   Map each table separately. For labelled text outside a table, such as a business card, associate labels and
       |   values through their placement and meaning. A detail that maps to no field in the shape, such as a balance, a
       |   birthday, a loyalty tier, or a customer type such as client or partner on an individual, is left out of the
@@ -1476,7 +1494,7 @@ object AIInstructions {
       |   entry, revisit the source and confirm that no name was readable and that the basis of each inference is
       |   there. Keep readable values even when another field is blank, unclear, or intentionally omitted. Do not fill
       |   gaps by borrowing values from unrelated entries. Re-read every line removed in step 2, and move it back into
-      |   the customers if an email, phone, address, tax ID, or contact is beside it.
+      |   the customers if an email, phone, address, tax ID, VAT ID, or contact is beside it.
       |7. Recount before answering. Compare the kept lines with the transcription. Every kept customer must be covered
       |   by a candidate or listed in unidentifiedEntryRowIndexes. Recheck the first and last lines.
       |8. Recheck the counts: entriesProcessed is the number of original entries returned as at least one candidate.
@@ -1491,19 +1509,29 @@ object AIInstructions {
       |  in this order: it is a business when it shows business evidence: a legal form in any language (Ltd, LLC,
       |  GmbH, ООО, АО, ИП, ΕΠΕ, ΑΕ, ΙΚΕ, and similar), a company or brand name rather than a personal name, an email
       |  on the entry's own company domain, or a contact person who is someone other than the entry's own named
-      |  person. Otherwise a personal name is an individual, even with a tax number, a contact field, or an address.
-      |  These never decide the kind: a tax ID or tax number, since people have them too; a contact field that only
-      |  repeats the entry's own name or first name; a column heading that allows both, such as "Name / Company"; the
-      |  source type, such as a business card. An individual has no taxID, so leave its tax number out and add a short
-      |  candidate note, for example ["Tax number shown but not kept"].
+      |  person. Otherwise a personal name is an individual, even with a tax or VAT number, a contact field, or an
+      |  address. These never decide the kind: a tax or VAT number, since people have them too; a contact field that
+      |  only repeats the entry's own name or first name; a column heading that allows both, such as
+      |  "Name / Company"; the source type, such as a business card. A person keeps its tax and VAT numbers like a
+      |  business.
+      |- Tax ID and VAT ID. Match each tax or VAT number's own label or column to taxID or vatID first; only that
+      |  label decides the field, never the value's shape. A VAT label in any language, such as VAT, VAT No, ΦΠΑ, or
+      |  НДС, gives vatID only. A tax label, such as Tax ID, TIC, ΑΦΤ, ΑΦΜ, or ИНН, gives taxID only, so
+      |  "Tax ID: CY10203040X" gives the taxID "CY10203040X". A label that does not say which, such as "Tax/VAT",
+      |  or no label at all, puts the same value into both taxID and vatID, with no note, unless the processing
+      |  message says otherwise, for example "tax numbers are VAT IDs". Copy each value exactly as printed: never add
+      |  or remove a prefix such as "CY" or "EL", and keep spaces inside. A value in both fields follows each field's
+      |  own rules, so an unreadable one is left out of both with the notes "Tax ID could not be fully read" and
+      |  "VAT ID could not be fully read", and an over-long one is cut in both with the notes
+      |  "Tax ID was too long and was cut" and "VAT ID was too long and was cut".
       |- Never invent a customer, a name, or any other detail. Return only what the source shows, what these rules
       |  allow you to infer, or what the processing message asks you to derive from the source.
       |- Interpret source text in any language or script, including mixed-language documents. Interpret country names,
       |  dialling codes, localized digits, and local phone formats from source context only to read phones and their
       |  country codes. This interpretation never changes free text.
       |- Free text is copied exactly as printed: fullName, businessName, a contact's fullName and role, addressLine1,
-      |  addressLine2, city, postalCode, country, and taxID. Only four changes are allowed: trim the ends, drop the
-      |  commas, semicolons, and full stops that only separate or end the printed text, join a value printed over
+      |  addressLine2, city, postalCode, country, taxID, and vatID. Only four changes are allowed: trim the ends, drop
+      |  the commas, semicolons, and full stops that only separate or end the printed text, join a value printed over
       |  several lines with one space, and collapse a run of spaces or tabs into one space. When a line ends in a
       |  hyphen, join the next line with no space and keep the hyphen, so "Extra-" and "virgin" give "Extra-virgin".
       |  Keep quotes, letter case, accents, abbreviations, punctuation, and alphabet as printed, so a printed country
@@ -1513,9 +1541,9 @@ object AIInstructions {
       |  complete, expand, translate, re-case, or re-punctuate a value, and never replace it with a more likely word
       |  or code. Copy each value character by character: never change it to a known word, name, or place, and never
       |  add or remove an accent. Keep each character in its printed alphabet, and read a look-alike letter in the
-      |  alphabet of the letters around it. Copy codes, such as tax IDs and postal codes, digit by digit, never adding
-      |  a digit or dropping one you can read. One exception is a name printed in separate first-name and last-name
-      |  columns, which is joined into
+      |  alphabet of the letters around it. Copy codes, such as tax IDs, VAT IDs, and postal codes, digit by digit,
+      |  never adding a digit or dropping one you can read. One exception is a name printed in separate first-name and
+      |  last-name columns, which is joined into
       |  one name with one space, each part copied exactly. The other is address text, split into its fields by the
       |  address parts rule below. A name worked out from an email, or completed from it at the processing message's
       |  request, follows the name rules below. A value longer than 255 characters keeps its first 255 characters
@@ -1540,7 +1568,7 @@ object AIInstructions {
       |  one without the message asking.
       |- An entry with no readable or inferable name is still returned, with fullName or businessName null, when it
       |  has at least one usable detail: a readable email, a phone with a readable national number (a country code is
-      |  not needed), an address with at least one non-empty text field, a tax ID, or a contact. Crossed-out,
+      |  not needed), an address with at least one non-empty text field, a tax ID, a VAT ID, or a contact. Crossed-out,
       |  struck-through, scribbled-over, or wiped text was removed on purpose by the writer and is never read as a
       |  value. A smudged or cut-off detail is not usable either, so an entry whose only details are wiped out,
       |  smudged, or cut off is unidentified. An entry with no name and no usable detail is not returned; list it in
@@ -1560,17 +1588,18 @@ object AIInstructions {
       |  business's own details. When it is unclear whose a detail is, the business keeps it. Never drop a readable
       |  phone because its owner is unclear.
       |- A detail you cannot read is never guessed, apart from a missing phone country code (see Phones). An email, a
-      |  phone number, and a tax ID must pass a format check later, so return one only when every character is
-      |  clearly readable. Leave out an unreadable email, phone, or tax ID, including one with any part smudged,
-      |  overwritten, under glare, cut off, or uncertain, never a partial or guessed value, and say so in one note on
-      |  its owner, the candidate or the contact, such as "Phone number could not be fully read"; keep the rest of
+      |  phone number, a tax ID, and a VAT ID must pass a format check later, so return one only when every character
+      |  is clearly readable. Leave out an unreadable email, phone, tax ID, or VAT ID, including one with any part
+      |  smudged, overwritten, under glare, cut off, or uncertain, never a partial or guessed value, and say so in one
+      |  note on its owner, the candidate or the contact, such as "Phone number could not be fully read" or
+      |  "Tax ID could not be fully read"; keep the rest of
       |  the entry. Details the source does not show, such as empty cells or columns, are simply absent and need no
       |  note.
-      |- When part of a free-text value other than a tax ID cannot be made out, return only the characters you can
-      |  see, never a different or more likely word or code. Add one note at its narrowest scope, the candidate,
-      |  contact, or address, naming the detail, such as "Address partly unclear, please check", and never suggest a
-      |  reading. When you are unsure of a character, treat it as one you cannot make out. Text cut off at an edge
-      |  always gets this note. When none of it can be seen, follow the unreadable-detail rules.
+      |- When part of a free-text value other than a tax ID or a VAT ID cannot be made out, return only the characters
+      |  you can see, never a different or more likely word or code. Add one note at its narrowest scope, the
+      |  candidate, contact, or address, naming the detail, such as "Address partly unclear, please check", and never
+      |  suggest a reading. When you are unsure of a character, treat it as one you cannot make out. Text cut off at
+      |  an edge always gets this note. When none of it can be seen, follow the unreadable-detail rules.
       |- A clearly printed free-text value that looks like an ordinary word or known name with a typing slip is kept
       |  exactly as printed. Add one note at its narrowest scope, such as "Name may be misspelled in the source", and
       |  never suggest a correction. Abbreviations, letter case, punctuation, code formats, and foreign words never
@@ -1668,7 +1697,7 @@ object AIInstructions {
       |  totals, headings, repeated label lines, and other lines left out in step 2 count nowhere.
       |$entryPositionsRule
       |- Value constraints. A value that breaks one fails the whole result, so follow them exactly. fullName,
-      |  businessName, taxID, role, phoneNationalNumber, phoneCountryCode, addressLine1, addressLine2, city,
+      |  businessName, taxID, vatID, role, phoneNationalNumber, phoneCountryCode, addressLine1, addressLine2, city,
       |  postalCode, and country are trimmed, non-empty text of at most 255 characters, or null where allowed.
       |  phoneNationalNumber is never null. phoneCountryCode is a dialling code such as "+357", or null only when no
       |  code could be inferred, with the note "Country code is missing". Every email
@@ -1703,7 +1732,6 @@ object AIInstructions {
       |  - "Phone number left out, not a real number"
       |  - "Phone number is missing"
       |  - "Country code is missing"
-      |  - "Tax number shown but not kept"
       |  - "Language <language> not supported, English used", where <language> is the language's English name
       |  - "Language taken from the name"
       |  - "Language set to English by default"

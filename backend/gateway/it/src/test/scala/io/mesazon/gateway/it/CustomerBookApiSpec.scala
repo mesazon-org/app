@@ -93,6 +93,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationID = organizationUserRow.organizationID,
             customerID = CustomerID(customerBookIndividualPostResponse.body.value.customerID),
             fullName = customerBookIndividualPostRequest.fullName,
+            taxID = customerBookIndividualPostRequest.taxID,
+            vatID = customerBookIndividualPostRequest.vatID,
             emails = customerBookIndividualPostRequest.emails.map(customerEmailEntry =>
               CustomerEmailEntryInput(customerEmailEntry.email, isDefault = customerEmailEntry.isDefault)
             ),
@@ -168,6 +170,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationID = organizationUserRow.organizationID,
             customerID = CustomerID(customerBookIndividualPostResponse.body.value.customerID),
             fullName = customerBookIndividualPostRequest.fullName,
+            taxID = customerBookIndividualPostRequest.taxID,
+            vatID = customerBookIndividualPostRequest.vatID,
             emails = customerBookIndividualPostRequest.emails.map(customerEmailEntry =>
               CustomerEmailEntryInput(customerEmailEntry.email, isDefault = customerEmailEntry.isDefault)
             ),
@@ -244,6 +248,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationID = organizationUserRow.organizationID,
             customerID = CustomerID(customerBookIndividualPostResponse.body.value.customerID),
             fullName = customerFullName,
+            taxID = None,
+            vatID = None,
             emails = Nil,
             phoneNumbers = Nil,
             addresses = Nil,
@@ -530,6 +536,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             ),
             taxID = customerBookBusinessPostRequest.taxID,
+            vatID = customerBookBusinessPostRequest.vatID,
             addresses = customerBookBusinessPostRequest.addresses,
             language = customerBookBusinessPostRequest.language,
             isArchived = false,
@@ -628,6 +635,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             customerID = CustomerID(customerBookBusinessPostResponse.body.value.customerID),
             businessName = customerBookBusinessPostRequest.businessName,
             taxID = customerBookBusinessPostRequest.taxID,
+            vatID = customerBookBusinessPostRequest.vatID,
             emails = customerBookBusinessPostRequest.emails.map(customerEmailEntry =>
               CustomerEmailEntryInput(customerEmailEntry.email, isDefault = customerEmailEntry.isDefault)
             ),
@@ -741,6 +749,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             customerID = CustomerID(customerBookBusinessPostResponse.body.value.customerID),
             businessName = customerBookBusinessPostRequest.businessName,
             taxID = customerBookBusinessPostRequest.taxID,
+            vatID = customerBookBusinessPostRequest.vatID,
             emails = customerBookBusinessPostRequest.emails.map(customerEmailEntry =>
               CustomerEmailEntryInput(customerEmailEntry.email, isDefault = customerEmailEntry.isDefault)
             ),
@@ -844,6 +853,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               emails = Nil,
               phoneNumbers = Nil,
               taxID = None,
+              vatID = None,
               addresses = Nil,
               language = Language.en,
               isArchived = false,
@@ -1085,6 +1095,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               organizationID = organizationUserRow.organizationID,
               customerID = customerIndividualDetailsRow1.customerID,
               fullName = customerBookIndividualPostRequest1.fullName,
+              taxID = customerBookIndividualPostRequest1.taxID,
+              vatID = customerBookIndividualPostRequest1.vatID,
               emails = customerBookIndividualPostRequest1.emails.map(customerEmailEntry =>
                 CustomerEmailEntryInput(customerEmailEntry.email, isDefault = customerEmailEntry.isDefault)
               ),
@@ -1107,6 +1119,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               organizationID = organizationUserRow.organizationID,
               customerID = customerIndividualDetailsRow2.customerID,
               fullName = customerBookIndividualPostRequest2.fullName,
+              taxID = customerBookIndividualPostRequest2.taxID,
+              vatID = customerBookIndividualPostRequest2.vatID,
               emails = customerBookIndividualPostRequest2.emails.map(customerEmailEntry =>
                 CustomerEmailEntryInput(customerEmailEntry.email, isDefault = customerEmailEntry.isDefault)
               ),
@@ -1139,6 +1153,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 )
               ),
               taxID = customerBookBusinessPostRequest1.taxID,
+              vatID = customerBookBusinessPostRequest1.vatID,
               addresses = customerBookBusinessPostRequest1.addresses,
               language = customerBookBusinessPostRequest1.language,
               isArchived = false,
@@ -1162,6 +1177,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 )
               ),
               taxID = customerBookBusinessPostRequest2.taxID,
+              vatID = customerBookBusinessPostRequest2.vatID,
               addresses = customerBookBusinessPostRequest2.addresses,
               language = customerBookBusinessPostRequest2.language,
               isArchived = false,
@@ -1443,7 +1459,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
     }
 
     "PUT /customer-book/individual/{customerID}" should {
-      "successfully replace the name and the email, phone number and address lists" in withContext { context =>
+      "successfully replace the name, tax ID, VAT ID, emails, phone numbers and addresses" in withContext { context =>
         import context.*
 
         for {
@@ -1466,6 +1482,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
             .copy(
               organizationID = organizationUserRow.organizationID,
+              taxID = Some(CustomerTaxID.assume("OriginalTax")),
+              vatID = Some(CustomerVatID.assume("OriginalVat")),
               isArchived = false,
               emails = List(CustomerEmailEntryInput(arbitrarySample[CustomerEmail], isDefault = true)),
               phoneNumbers =
@@ -1496,6 +1514,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             phoneNumbers = Some(customerBookIndividualPostRequest.phoneNumbers),
             addresses = Some(customerBookIndividualPostRequest.addresses),
             language = Some(languageUpdate),
+            taxID = Some(Some(CustomerTaxID.assume("ReplacementTax"))),
+            vatID = Some(Some(CustomerVatID.assume("ReplacementVat"))),
           ).transformInto[smithy.CustomerBookIndividualPutRequest]
           instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
@@ -1520,6 +1540,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = customerIndividualDetailsRowsAll shouldBe List(
             customerIndividualDetailsRow.copy(
               fullName = customerBookIndividualPostRequest.fullName,
+              taxID = Some(CustomerTaxID.assume("ReplacementTax")),
+              vatID = Some(CustomerVatID.assume("ReplacementVat")),
               emails = customerBookIndividualPostRequest.emails.map(customerEmailEntry =>
                 CustomerEmailEntryInput(customerEmailEntry.email, isDefault = customerEmailEntry.isDefault)
               ),
@@ -1614,7 +1636,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
         } yield ()
       }
 
-      "successfully clear explicitly empty lists while retaining the omitted name" in withContext { context =>
+      "successfully clear empty lists and null tax and VAT IDs, retaining the omitted name" in withContext { context =>
         import context.*
 
         for {
@@ -1637,6 +1659,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
             .copy(
               organizationID = organizationUserRow.organizationID,
+              taxID = Some(CustomerTaxID.assume("OriginalTax")),
+              vatID = Some(CustomerVatID.assume("OriginalVat")),
               isArchived = false,
               emails = List(CustomerEmailEntryInput(arbitrarySample[CustomerEmail], isDefault = true)),
               phoneNumbers =
@@ -1652,6 +1676,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             emails = Some(Nil),
             phoneNumbers = Some(Nil),
             addresses = Some(Nil),
+            taxID = Some(Nullable.Null),
+            vatID = Some(Nullable.Null),
           )
           instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
@@ -1675,6 +1701,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = customerIndividualDetailsRowsAll shouldBe List(
             customerIndividualDetailsRow.copy(
+              taxID = None,
+              vatID = None,
               emails = Nil,
               phoneNumbers = Nil,
               addresses = Nil,
@@ -2045,6 +2073,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               organizationID = organizationUserRow.organizationID,
               businessName = CustomerBusinessName.assume("Original Business"),
               taxID = Some(CustomerTaxID.assume("OriginalTax")),
+              vatID = Some(CustomerVatID.assume("OriginalVat")),
               emails = List(CustomerEmailEntryInput(CustomerEmail.assume("original@example.com"), isDefault = true)),
               phoneNumbers =
                 List(CustomerPhoneNumberEntryInput(arbitrarySample[CustomerPhoneNumber], isDefault = true)),
@@ -2121,6 +2150,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               Some(CustomerBusinessName.assume("Replacement Business")),
               Some(List(CustomerEmailEntry(CustomerEmail.assume("replacement@example.com"), isDefault = true))),
               Some(Some(CustomerTaxID.assume("ReplacementTax"))),
+              Some(Some(CustomerVatID.assume("ReplacementVat"))),
               Some(List(CustomerPhoneNumberEntry(arbitrarySample[CustomerPhoneNumber], isDefault = true))),
               Some(List(CustomerAddressEntry(AddressEntry(arbitrarySample[Address], AddressType.ShippingAndBilling)))),
               Some(languageUpdate),
@@ -2165,6 +2195,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 emails =
                   List(CustomerEmailEntryInput(CustomerEmail.assume("replacement@example.com"), isDefault = true)),
                 taxID = Some(CustomerTaxID.assume("ReplacementTax")),
+                vatID = Some(CustomerVatID.assume("ReplacementVat")),
                 phoneNumbers = customerBookBusinessPutRequest.phoneNumbers.value.map(customerPhoneNumberEntry =>
                   CustomerPhoneNumberEntryInput(
                     customerPhoneNumberEntry.phoneNumber,
@@ -2303,7 +2334,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
         } yield ()
       }
 
-      "successfully clear supplied empty customer lists and nullable tax and contact fields" in withContext { context =>
+      "successfully clear empty customer lists and null tax ID, VAT ID and contact fields" in withContext { context =>
         import context.*
 
         for {
@@ -2329,6 +2360,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationID = organizationUserRow.organizationID,
             businessName = CustomerBusinessName.assume("Original Business"),
             taxID = Some(CustomerTaxID.assume("OriginalTax")),
+            vatID = Some(CustomerVatID.assume("OriginalVat")),
             emails = List(CustomerEmailEntryInput(CustomerEmail.assume("original@example.com"), isDefault = true)),
             phoneNumbers = List(CustomerPhoneNumberEntryInput(arbitrarySample[CustomerPhoneNumber], isDefault = true)),
             addresses =
@@ -2352,6 +2384,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           customerBookBusinessPutRequestSmithy = smithy.CustomerBookBusinessPutRequest(
             emails = Some(Nil),
             taxID = Some(Nullable.Null),
+            vatID = Some(Nullable.Null),
             phoneNumbers = Some(Nil),
             addresses = Some(Nil),
             customerBusinessContactsUpdate = List(
@@ -2388,6 +2421,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = customerBusinessDetailsRows shouldBe List(
             customerBusinessDetailsRow.copy(
               taxID = None,
+              vatID = None,
               emails = Nil,
               phoneNumbers = Nil,
               addresses = Nil,
@@ -3859,6 +3893,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             ),
             language = customerIndividualDetailsRow.language.transformInto[smithy.Language],
+            taxID = customerIndividualDetailsRow.taxID.map(_.value),
+            vatID = customerIndividualDetailsRow.vatID.map(_.value),
           )
 
           customerIndividualDetailsRowsAll <- postgresClient
@@ -4261,6 +4297,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 )
               ),
               taxID = customerBusinessDetailsRow.taxID.map(_.value),
+              vatID = customerBusinessDetailsRow.vatID.map(_.value),
               phoneNumbers = customerBusinessDetailsRow.phoneNumbers.map(customerPhoneNumberEntryInput =>
                 smithy.CustomerPhoneNumberEntry(
                   smithy.PhoneNumberRequest(
@@ -4391,6 +4428,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             ),
             taxID = customerBusinessDetailsRow.taxID.map(_.value),
+            vatID = customerBusinessDetailsRow.vatID.map(_.value),
             phoneNumbers = customerBusinessDetailsRow.phoneNumbers.map(customerPhoneNumberEntryInput =>
               smithy.CustomerPhoneNumberEntry(
                 smithy.PhoneNumberRequest(
@@ -4507,6 +4545,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             ),
             taxID = customerBusinessDetailsRow.taxID.map(_.value),
+            vatID = customerBusinessDetailsRow.vatID.map(_.value),
             phoneNumbers = customerBusinessDetailsRow.phoneNumbers.map(customerPhoneNumberEntryInput =>
               smithy.CustomerPhoneNumberEntry(
                 smithy.PhoneNumberRequest(

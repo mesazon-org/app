@@ -69,6 +69,8 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           organizationID,
           customerID,
           customerIndividualInsertInput.fullName,
+          customerIndividualInsertInput.taxID,
+          customerIndividualInsertInput.vatID,
           customerIndividualInsertInput.emails,
           customerIndividualInsertInput.phoneNumbers,
           customerIndividualInsertInput.addresses,
@@ -137,6 +139,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           customerID,
           customerBusinessInsertInput.businessName,
           customerBusinessInsertInput.taxID,
+          customerBusinessInsertInput.vatID,
           customerBusinessInsertInput.emails,
           customerBusinessInsertInput.phoneNumbers,
           customerBusinessInsertInput.addresses,
@@ -222,6 +225,8 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           organizationID,
           customerIDIndividual,
           customerIndividualInsertInput.fullName,
+          customerIndividualInsertInput.taxID,
+          customerIndividualInsertInput.vatID,
           customerIndividualInsertInput.emails,
           customerIndividualInsertInput.phoneNumbers,
           customerIndividualInsertInput.addresses,
@@ -235,6 +240,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           customerIDBusiness,
           customerBusinessInsertInput.businessName,
           customerBusinessInsertInput.taxID,
+          customerBusinessInsertInput.vatID,
           customerBusinessInsertInput.emails,
           customerBusinessInsertInput.phoneNumbers,
           customerBusinessInsertInput.addresses,
@@ -281,9 +287,13 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerAddressEntriesUpdate   = arbitrarySample[CustomerAddressEntry](customerAddressEntriesCount).toList
         val languageUpdate                 =
           Random.shuffle(Language.values.toList diff List(customerIndividualDetailsRow.language)).zioValue.head
+        val customerTaxIDUpdate = arbitrarySample[CustomerTaxID]
+        val customerVatIDUpdate = arbitrarySample[CustomerVatID]
 
         customerAddressEntriesUpdate shouldNot equal(customerIndividualDetailsRow.addresses)
         languageUpdate shouldNot equal(customerIndividualDetailsRow.language)
+        Some(customerTaxIDUpdate) shouldNot equal(customerIndividualDetailsRow.taxID)
+        Some(customerVatIDUpdate) shouldNot equal(customerIndividualDetailsRow.vatID)
 
         (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
 
@@ -295,12 +305,16 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             emailsOptUpdate = Some(customerEmailEntryInputsUpdate),
             addressesOptUpdate = Some(customerAddressEntriesUpdate),
             languageOptUpdate = Some(languageUpdate),
+            taxIDOptUpdate = Some(Some(customerTaxIDUpdate)),
+            vatIDOptUpdate = Some(Some(customerVatIDUpdate)),
           )
           .zioValue
 
         customerIndividualDetailsRowUpdated shouldBe Some(
           customerIndividualDetailsRow.copy(
             fullName = customerFullNameUpdate,
+            taxID = Some(customerTaxIDUpdate),
+            vatID = Some(customerVatIDUpdate),
             emails = customerEmailEntryInputsUpdate,
             addresses = customerAddressEntriesUpdate,
             language = languageUpdate,
@@ -312,6 +326,66 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           customerIndividualDetailsRowUpdated.toList
 
         postgresClient.executeQuery(customerBookQueries.getAllCustomerIDsTesting).zioValue should have size 1
+      }
+
+      "clear the tax ID and VAT ID sent as null while retaining the omitted fields" in new TestContext {
+        val customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow].copy(
+          isArchived = false,
+          taxID = Some(arbitrarySample[CustomerTaxID]),
+          vatID = Some(arbitrarySample[CustomerVatID]),
+        )
+        val customerIndividualDetailsRowExpected =
+          customerIndividualDetailsRow.copy(taxID = None, vatID = None, updatedAt = UpdatedAt(instantNow))
+
+        customerIndividualDetailsRowExpected shouldNot equal(customerIndividualDetailsRow)
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerIndividualDetailsRow(customerIndividualDetailsRow))
+          .zioValue
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        customerBookRepository
+          .updateCustomerIndividual(
+            customerIndividualDetailsRow.organizationID,
+            customerIndividualDetailsRow.customerID,
+            taxIDOptUpdate = Some(None),
+            vatIDOptUpdate = Some(None),
+          )
+          .zioValue shouldBe Some(customerIndividualDetailsRowExpected)
+
+        postgresClient.executeQuery(customerBookQueries.getAllCustomerIndividualDetailsRowsTesting).zioValue shouldBe
+          List(customerIndividualDetailsRowExpected)
+      }
+
+      "retain the tax ID and VAT ID when they are omitted" in new TestContext {
+        val customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow].copy(
+          isArchived = false,
+          taxID = Some(arbitrarySample[CustomerTaxID]),
+          vatID = Some(arbitrarySample[CustomerVatID]),
+        )
+        val customerFullNameUpdate               = arbitrarySample[CustomerFullName]
+        val customerIndividualDetailsRowExpected =
+          customerIndividualDetailsRow.copy(fullName = customerFullNameUpdate, updatedAt = UpdatedAt(instantNow))
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerIndividualDetailsRow(customerIndividualDetailsRow))
+          .zioValue
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        customerBookRepository
+          .updateCustomerIndividual(
+            customerIndividualDetailsRow.organizationID,
+            customerIndividualDetailsRow.customerID,
+            fullNameOptUpdate = Some(customerFullNameUpdate),
+            taxIDOptUpdate = None,
+            vatIDOptUpdate = None,
+          )
+          .zioValue shouldBe Some(customerIndividualDetailsRowExpected)
+
+        postgresClient.executeQuery(customerBookQueries.getAllCustomerIndividualDetailsRowsTesting).zioValue shouldBe
+          List(customerIndividualDetailsRowExpected)
       }
 
       "silently do nothing and return None when the individual is archived" in new TestContext {
@@ -353,9 +427,13 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessNameUpdate = arbitrarySample[CustomerBusinessName]
         val languageUpdate             =
           Random.shuffle(Language.values.toList diff List(customerBusinessDetailsRow.language)).zioValue.head
+        val customerTaxIDUpdate = arbitrarySample[CustomerTaxID]
+        val customerVatIDUpdate = arbitrarySample[CustomerVatID]
 
         customerBusinessDetailsRow.addresses shouldNot equal(Nil)
         languageUpdate shouldNot equal(customerBusinessDetailsRow.language)
+        Some(customerTaxIDUpdate) shouldNot equal(customerBusinessDetailsRow.taxID)
+        Some(customerVatIDUpdate) shouldNot equal(customerBusinessDetailsRow.vatID)
 
         (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
 
@@ -364,6 +442,8 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             customerBusinessDetailsRow.organizationID,
             customerBusinessDetailsRow.customerID,
             businessNameOptUpdate = Some(customerBusinessNameUpdate),
+            taxIDOptUpdate = Some(Some(customerTaxIDUpdate)),
+            vatIDOptUpdate = Some(Some(customerVatIDUpdate)),
             addressesOptUpdate = Some(Nil),
             languageOptUpdate = Some(languageUpdate),
           )
@@ -372,6 +452,8 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         customerBusinessDetailsRowUpdated shouldBe Some(
           customerBusinessDetailsRow.copy(
             businessName = customerBusinessNameUpdate,
+            taxID = Some(customerTaxIDUpdate),
+            vatID = Some(customerVatIDUpdate),
             addresses = Nil,
             language = languageUpdate,
             updatedAt = UpdatedAt(instantNow),
@@ -562,6 +644,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
           isArchived = false,
           taxID = Some(arbitrarySample[CustomerTaxID]),
+          vatID = Some(arbitrarySample[CustomerVatID]),
         )
         val customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
           organizationID = customerBusinessDetailsRow.organizationID,
@@ -579,7 +662,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           Some(None),
         )
         val customerBusinessDetailsRowExpected =
-          customerBusinessDetailsRow.copy(taxID = None, updatedAt = UpdatedAt(instantNow))
+          customerBusinessDetailsRow.copy(taxID = None, vatID = None, updatedAt = UpdatedAt(instantNow))
         val customerBusinessContactRowExpected = customerBusinessContactRow.copy(
           role = None,
           email = None,
@@ -604,6 +687,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             customerBusinessDetailsRow.organizationID,
             customerBusinessDetailsRow.customerID,
             taxIDOptUpdate = Some(None),
+            vatIDOptUpdate = Some(None),
             languageOptUpdate = None,
             customerBusinessContactUpdateInputs = List(customerBusinessContactUpdateInput),
           )
@@ -621,6 +705,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
           isArchived = false,
           taxID = Some(arbitrarySample[CustomerTaxID]),
+          vatID = Some(arbitrarySample[CustomerVatID]),
           emails = List(CustomerEmailEntryInput(arbitrarySample[CustomerEmail], isDefault = true)),
           phoneNumbers = List(CustomerPhoneNumberEntryInput(arbitrarySample[CustomerPhoneNumber], isDefault = true)),
           addresses = List(CustomerAddressEntry(AddressEntry(arbitrarySample[Address], AddressType.ShippingAndBilling))),
@@ -667,6 +752,8 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
             customerBusinessDetailsRow.organizationID,
             customerBusinessDetailsRow.customerID,
             emailsOptUpdate = Some(Nil),
+            taxIDOptUpdate = None,
+            vatIDOptUpdate = None,
             phoneNumbersOptUpdate = Some(Nil),
             addressesOptUpdate = Some(Nil),
             languageOptUpdate = None,

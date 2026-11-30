@@ -39,8 +39,8 @@ final class CustomerBookQueries(
   private val frCustomerBusinessContactTable = frSchema ++ fr0"." ++ frCustomerBusinessContactTableName
 
   // Individual and business customers share the single `customer` table, distinguished by
-  // `customer_type`. The two typed rows select a type-specific subset of columns (individuals
-  // have no `tax_id`; `name` maps to `full_name` / `business_name` on the row).
+  // `customer_type`. The two typed rows select a type-specific subset of columns (`name` maps to
+  // `full_name` / `business_name` on the row).
 
   private val frCustomerIndividualInsertFields =
     fr"""
@@ -48,6 +48,8 @@ final class CustomerBookQueries(
         |customer_id,
         |customer_type,
         |name,
+        |tax_id,
+        |vat_id,
         |emails,
         |phone_numbers,
         |addresses,
@@ -62,6 +64,8 @@ final class CustomerBookQueries(
         |organization_id,
         |customer_id,
         |name,
+        |tax_id,
+        |vat_id,
         |emails,
         |phone_numbers,
         |addresses,
@@ -78,6 +82,7 @@ final class CustomerBookQueries(
         |customer_type,
         |name,
         |tax_id,
+        |vat_id,
         |emails,
         |phone_numbers,
         |addresses,
@@ -93,6 +98,7 @@ final class CustomerBookQueries(
         |customer_id,
         |name,
         |tax_id,
+        |vat_id,
         |emails,
         |phone_numbers,
         |addresses,
@@ -125,6 +131,7 @@ final class CustomerBookQueries(
         |c.customer_id,
         |c.name,
         |c.tax_id,
+        |c.vat_id,
         |c.emails,
         |c.phone_numbers,
         |c.addresses,
@@ -166,6 +173,8 @@ final class CustomerBookQueries(
       fr0"${customerIndividualDetailsRow.customerID}",
       fr0"${CustomerType.Individual}",
       fr0"${customerIndividualDetailsRow.fullName}",
+      fr0"${customerIndividualDetailsRow.taxID}",
+      fr0"${customerIndividualDetailsRow.vatID}",
       fr0"${customerIndividualDetailsRow.emails}",
       fr0"${customerIndividualDetailsRow.phoneNumbers}",
       fr0"${customerIndividualDetailsRow.addresses}",
@@ -182,6 +191,7 @@ final class CustomerBookQueries(
       fr0"${CustomerType.Business}",
       fr0"${customerBusinessDetailsRow.businessName}",
       fr0"${customerBusinessDetailsRow.taxID}",
+      fr0"${customerBusinessDetailsRow.vatID}",
       fr0"${customerBusinessDetailsRow.emails}",
       fr0"${customerBusinessDetailsRow.phoneNumbers}",
       fr0"${customerBusinessDetailsRow.addresses}",
@@ -292,6 +302,8 @@ final class CustomerBookQueries(
       phoneNumbersOptUpdate: Option[List[CustomerPhoneNumberEntryInput]] = None,
       addressesOptUpdate: Option[List[CustomerAddressEntry]] = None,
       languageOptUpdate: Option[Language] = None,
+      taxIDOptUpdate: Option[Option[CustomerTaxID]] = None,
+      vatIDOptUpdate: Option[Option[CustomerVatID]] = None,
   ): TranzactIO[Option[CustomerIndividualDetailsRow]] = {
     val updates = NonEmptyList.of(
       fr"updated_at = $updatedAt"
@@ -301,6 +313,8 @@ final class CustomerBookQueries(
       phoneNumbersOptUpdate.map(v => fr"phone_numbers = $v"),
       addressesOptUpdate.map(v => fr"addresses = $v"),
       languageOptUpdate.map(v => fr"language = $v"),
+      taxIDOptUpdate.map(v => fr"tax_id = $v"),
+      vatIDOptUpdate.map(v => fr"vat_id = $v"),
     ).flatten
 
     tzio {
@@ -328,6 +342,7 @@ final class CustomerBookQueries(
       businessNameOptUpdate: Option[CustomerBusinessName] = None,
       emailsOptUpdate: Option[List[CustomerEmailEntryInput]] = None,
       taxIDOptUpdate: Option[Option[CustomerTaxID]] = None,
+      vatIDOptUpdate: Option[Option[CustomerVatID]] = None,
       phoneNumbersOptUpdate: Option[List[CustomerPhoneNumberEntryInput]] = None,
       addressesOptUpdate: Option[List[CustomerAddressEntry]] = None,
       languageOptUpdate: Option[Language] = None,
@@ -337,6 +352,7 @@ final class CustomerBookQueries(
     ) ++ List(
       businessNameOptUpdate.map(v => fr"name = $v"),
       taxIDOptUpdate.map(v => fr"tax_id = $v"),
+      vatIDOptUpdate.map(v => fr"vat_id = $v"),
       emailsOptUpdate.map(v => fr"emails = $v"),
       phoneNumbersOptUpdate.map(v => fr"phone_numbers = $v"),
       addressesOptUpdate.map(v => fr"addresses = $v"),

@@ -75,6 +75,8 @@ final class CustomerBookRequestValidator(
           phoneNumbersValidated,
           addressesValidated,
           customerBookIndividualPostRequestSmithy.language.transformInto[Language].validNec,
+          validateOptionalField("taxID", customerBookIndividualPostRequestSmithy.taxID, CustomerTaxID.either),
+          validateOptionalField("vatID", customerBookIndividualPostRequestSmithy.vatID, CustomerVatID.either),
         ).mapN(CustomerBookIndividualPostRequest.apply)
       )
 
@@ -99,6 +101,8 @@ final class CustomerBookRequestValidator(
           phoneNumbersValidated,
           addressesValidated,
           customerBookIndividualPutRequestSmithy.language.transformInto[Option[Language]].validNec,
+          validateNullableField("taxID", customerBookIndividualPutRequestSmithy.taxID, CustomerTaxID.either),
+          validateNullableField("vatID", customerBookIndividualPutRequestSmithy.vatID, CustomerVatID.either),
         ).mapN(CustomerBookIndividualPutRequest.apply)
       )
 
@@ -215,6 +219,7 @@ final class CustomerBookRequestValidator(
             ),
             emailsValidated,
             validateNullableField("taxID", customerBookBusinessPutRequestSmithy.taxID, CustomerTaxID.either),
+            validateNullableField("vatID", customerBookBusinessPutRequestSmithy.vatID, CustomerVatID.either),
             phoneNumbersValidated,
             addressesValidated,
             customerBookBusinessPutRequestSmithy.language.transformInto[Option[Language]].validNec,
@@ -266,6 +271,7 @@ final class CustomerBookRequestValidator(
           ),
           emailsValidated,
           validateOptionalField("taxID", customerBookBusinessPostRequestSmithy.taxID, CustomerTaxID.either),
+          validateOptionalField("vatID", customerBookBusinessPostRequestSmithy.vatID, CustomerVatID.either),
           phoneNumbersValidated,
           addressesValidated,
           customerBookBusinessPostRequestSmithy.language.transformInto[Language].validNec,

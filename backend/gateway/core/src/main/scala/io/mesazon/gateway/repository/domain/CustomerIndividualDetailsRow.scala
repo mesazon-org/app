@@ -7,6 +7,8 @@ case class CustomerIndividualDetailsRow(
     organizationID: OrganizationID,
     customerID: CustomerID,
     fullName: CustomerFullName,
+    taxID: Option[CustomerTaxID],
+    vatID: Option[CustomerVatID],
     emails: List[CustomerEmailEntryInput],
     phoneNumbers: List[CustomerPhoneNumberEntryInput],
     addresses: List[CustomerAddressEntry],

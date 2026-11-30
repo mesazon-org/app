@@ -269,6 +269,8 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
           phoneNumbers = Some(customerBookIndividualPostRequest.phoneNumbers),
           addresses = Some(customerBookIndividualPostRequest.addresses),
           language = Some(customerBookIndividualPostRequest.language),
+          taxID = Some(Some(arbitrarySample[CustomerTaxID])),
+          vatID = Some(Some(arbitrarySample[CustomerVatID])),
         )
         val customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
 
@@ -292,6 +294,8 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
             ),
             customerBookIndividualPutRequest.addresses,
             customerBookIndividualPutRequest.language,
+            customerBookIndividualPutRequest.taxID,
+            customerBookIndividualPutRequest.vatID,
           )
           .returningZIO(Some(customerIndividualDetailsRow))
           .once()
@@ -318,6 +322,8 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
           phoneNumbers = None,
           addresses = None,
           language = None,
+          taxID = None,
+          vatID = None,
         )
         val customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
 
@@ -341,6 +347,8 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
             ),
             customerBookIndividualPutRequest.addresses,
             customerBookIndividualPutRequest.language,
+            customerBookIndividualPutRequest.taxID,
+            customerBookIndividualPutRequest.vatID,
           )
           .returningZIO(Some(customerIndividualDetailsRow))
           .once()
@@ -367,6 +375,8 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
           phoneNumbers = Some(Nil),
           addresses = Some(Nil),
           language = None,
+          taxID = None,
+          vatID = None,
         )
         val customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
 
@@ -390,6 +400,8 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
             ),
             customerBookIndividualPutRequest.addresses,
             customerBookIndividualPutRequest.language,
+            customerBookIndividualPutRequest.taxID,
+            customerBookIndividualPutRequest.vatID,
           )
           .returningZIO(Some(customerIndividualDetailsRow))
           .once()
@@ -425,7 +437,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
         val repositoryError = ServiceError.InternalServerError.UnexpectedError("update failed")
 
         customerBookRepositoryMock.updateCustomerIndividual
-          .expects(organizationID, customerID, None, None, None, None, None)
+          .expects(organizationID, customerID, None, None, None, None, None, None, None)
           .failingZIO(repositoryError)
           .once()
 
@@ -455,6 +467,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
           Some(arbitrarySample[CustomerBusinessName]),
           Some(List(CustomerEmailEntry(arbitrarySample[CustomerEmail], isDefault = true))),
           Some(Some(arbitrarySample[CustomerTaxID])),
+          Some(Some(arbitrarySample[CustomerVatID])),
           Some(List(CustomerPhoneNumberEntry(arbitrarySample[CustomerPhoneNumber], isDefault = true))),
           Some(List(CustomerAddressEntry(AddressEntry(arbitrarySample[Address], AddressType.ShippingAndBilling)))),
           Some(arbitrarySample[Language]),
@@ -477,6 +490,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
               _.map(entry => CustomerEmailEntryInput(entry.email, isDefault = entry.isDefault))
             ),
             customerBookBusinessPutRequest.taxID,
+            customerBookBusinessPutRequest.vatID,
             customerBookBusinessPutRequest.phoneNumbers.map(
               _.map(entry => CustomerPhoneNumberEntryInput(entry.phoneNumber, isDefault = entry.isDefault))
             ),
@@ -529,6 +543,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
             None,
             None,
             None,
+            None,
             Nil,
             Nil,
             Nil,
@@ -555,6 +570,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
           None,
           Some(Nil),
           Some(None),
+          Some(None),
           Some(Nil),
           Some(Nil),
           None,
@@ -569,6 +585,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
             customerID,
             None,
             Some(Nil),
+            Some(None),
             Some(None),
             Some(Nil),
             Some(Nil),
@@ -613,6 +630,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
           .expects(
             organizationID,
             customerID,
+            None,
             None,
             None,
             None,
@@ -718,6 +736,8 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
             )
           ),
           language = customerIndividualDetailsRow.language.transformInto[smithy.Language],
+          taxID = customerIndividualDetailsRow.taxID.map(_.value),
+          vatID = customerIndividualDetailsRow.vatID.map(_.value),
         )
       }
 
@@ -793,6 +813,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
             )
           ),
           taxID = customerBusinessDetailsRow.taxID.map(_.value),
+          vatID = customerBusinessDetailsRow.vatID.map(_.value),
           phoneNumbers = customerBusinessDetailsRow.phoneNumbers.map(customerPhoneNumberEntryInput =>
             smithy.CustomerPhoneNumberEntry(
               phoneNumber = smithy.PhoneNumberRequest(

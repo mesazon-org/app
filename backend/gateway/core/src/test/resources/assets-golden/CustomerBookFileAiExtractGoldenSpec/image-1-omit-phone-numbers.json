@@ -26,6 +26,8 @@
         }
       ],
       "language": "en",
+      "taxID": null,
+      "vatID": null,
       "fullNameInferred": false,
       "extractionNotes": [
         "Language set to English by default"
@@ -43,6 +45,8 @@
         
       ],
       "language": "en",
+      "taxID": null,
+      "vatID": null,
       "fullNameInferred": false,
       "extractionNotes": [
         "Language set to English by default"
@@ -55,7 +59,8 @@
       "emails": [
         "orders@eviaflowers.co.uk"
       ],
-      "taxID": "GB381552122",
+      "taxID": null,
+      "vatID": "GB381552122",
       "phoneNumbers": [
         
       ],
@@ -98,6 +103,7 @@
         
       ],
       "taxID": null,
+      "vatID": null,
       "phoneNumbers": [
         
       ],
