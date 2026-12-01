@@ -47,11 +47,13 @@ Request validation (password rules) runs before any token check, so an invalid p
 
 Note: all other sessions are already gone by this point — deleted in step 5 of `POST /forgot/password/verify-otp`, as soon as the OTP was verified, not deferred to reset or to sign-in.
 
-### Archived accounts (issue 607, agreed, built in User Management slice 4)
+### Archived accounts (issue 607)
 
-- **`POST /forgot/password`:** `getUserDetailsByEmail` no longer returns archived accounts, so an archived email gets the look-alike fake `otpID` and nothing is sent.
-- **`POST /forgot/password/verify-otp`:** archiving deletes the account's `user_otp` rows, so a forgot-password passcode issued before the archive gets the plain `400` rejection.
-- **`POST /forgot/password/reset`, accepted edge:** archiving also deletes the reset token, but `getUserDetails` runs first and no longer returns the archived row. A reset token minted in the 2 minutes before the archive therefore gets `500 UnexpectedError`, and nothing changes. This flow is not altered for that edge.
+The flow is unchanged (user decision: an archived account takes the same paths as a missing one). `getUserDetails` and `getUserDetailsByEmail` skip archived accounts, so:
+
+- **`POST /forgot/password`:** an archived email gets the look-alike fake `otpID`, and nothing is stored or sent.
+- **`POST /forgot/password/verify-otp`:** archiving deletes nothing, so a forgot-password passcode issued before the archive can still be sent. Its user lookup finds no row, which is today's missing-user path: `500 UnexpectedError`, and nothing changes.
+- **`POST /forgot/password/reset`:** a reset token issued before the archive also reaches the missing-user path: `500 UnexpectedError`, and nothing changes.
 
 ## Key files
 
@@ -74,4 +76,4 @@ Note: all other sessions are already gone by this point — deleted in step 5 of
   - Not covered yet: either email failing to send ([Acceptance test gaps](../acceptance-test-gaps.md))
 - Functional: `fun/UserForgotPasswordServiceSpec.scala` (request limit pinned at exactly `max` and `max + 1`, plus a verify success on the last allowed attempt)
 - Validator units: `unit/validation/service/UserForgotPasswordRequestValidatorSpec.scala`
-- Integration: `it/UserActionAttemptRepositorySpec.scala`, `it/UserOtpRepositorySpec.scala`, `it/EmailClientSpec.scala`
+- Integration: `it/UserActionAttemptRepositorySpec.scala` (coverage listed in [User Sign in](user-signin.md#tests)), `it/UserOtpRepositorySpec.scala`, `it/EmailClientSpec.scala`

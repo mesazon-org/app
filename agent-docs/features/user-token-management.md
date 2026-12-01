@@ -39,11 +39,9 @@ Defined in `backend/gateway/core/src/main/smithy/UserTokenService.smithy`.
 
 `AuthorizationService` (wired by `ServerMiddleware` for `@httpBearerAuth` smithy services, and by Tapir endpoints via `AuthorizationService.tapir`) extracts the `Bearer` token, verifies it, optionally enforces `OnboardStage.completedStages` when the service is annotated `@completedOnboardStage`, and sets `AuthedUser` in `AuthState`.
 
-### Archived accounts (issue 607, agreed, built in User Management slice 4)
+### Archived accounts (issue 607)
 
-Archiving an account deletes all its `user_token` rows (`UserTokenRepository.deleteAllUserTokens`), so a later refresh fails `401` ("Refresh token not found in database"). The refresh flow itself is unchanged and never reads `user_details`.
-
-A refresh already in flight at the moment of archiving can still store one new refresh token. Every access token it yields is refused `401` by the middleware's archived check, and that refresh token keeps renewing until it expires. The middleware check is what guarantees the session is over.
+The refresh flow is unchanged and never reads `user_details` (user decision: an archived account takes the same error paths as a missing one, with no handling of its own). Archiving deletes nothing, so an archived account's stored refresh token keeps rotating until it expires. Every access token it yields is refused by the middleware with `500`, as for a missing user ([Authentication](../project/authentication.md#bearer-auth)); that refusal is what ends the session. Cleaning up an archived account's tokens is left to a later epic.
 
 ## Key files
 
