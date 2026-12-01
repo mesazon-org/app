@@ -18,7 +18,7 @@ object UserManagementService {
       @unused userManagementConfig: UserManagementConfig,
       @unused authState: AuthState,
       @unused userDetailsRepository: UserDetailsRepository,
-      @unused userManagementRepository: UserManagementRepository,
+      @unused userOtpRepository: UserOtpRepository,
       @unused userActionAttemptRepository: UserActionAttemptRepository,
       @unused twilioClient: TwilioClient,
       @unused timeProvider: TimeProvider,
