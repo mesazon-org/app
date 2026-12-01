@@ -133,7 +133,7 @@ class UserSignUpServiceSpec
             .once(),
           userDetailsRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
-            .returningZIO(userDetailsRow)
+            .returnsZIOUnit
             .once(),
           (() => timeProviderMock.instantNow)
             .expects()
@@ -223,7 +223,7 @@ class UserSignUpServiceSpec
             .once(),
           userDetailsRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
-            .returningZIO(userDetailsRow)
+            .returnsZIOUnit
             .once(),
           (() => timeProviderMock.instantNow)
             .expects()
@@ -319,7 +319,7 @@ class UserSignUpServiceSpec
             .once(),
           userDetailsRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
-            .returningZIO(userDetailsRow)
+            .returnsZIOUnit
             .once(),
           (() => otpGeneratorMock.generateOtp)
             .expects()
@@ -395,7 +395,7 @@ class UserSignUpServiceSpec
             .once(),
           userDetailsRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
-            .returningZIO(userDetailsRow)
+            .returnsZIOUnit
             .once(),
           (() => otpGeneratorMock.generateOtp)
             .expects()
@@ -477,7 +477,7 @@ class UserSignUpServiceSpec
             .once(),
           userDetailsRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
-            .returningZIO(userDetailsRow)
+            .returnsZIOUnit
             .once(),
           (() => otpGeneratorMock.generateOtp)
             .expects()
@@ -617,7 +617,7 @@ class UserSignUpServiceSpec
             .once(),
           userDetailsRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
-            .returningZIO(userDetailsRow)
+            .returnsZIOUnit
             .once(),
           (() => otpGeneratorMock.generateOtp)
             .expects()
@@ -749,7 +749,7 @@ class UserSignUpServiceSpec
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userDetailsRepositoryMock.updateUserDetails
             .expects(userOtpRow.userID, OnboardStage.EmailVerified, None, None)
-            .returningZIO(userDetailsRow)
+            .returnsZIOUnit
             .once(),
           userOtpRepositoryMock.deleteUserOtp
             .expects(userOtpRow.otpID, userDetailsRow.userID, OtpType.EmailVerification)
@@ -826,7 +826,7 @@ class UserSignUpServiceSpec
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userDetailsRepositoryMock.updateUserDetails
             .expects(userOtpRow.userID, OnboardStage.EmailVerified, None, None)
-            .returningZIO(userDetailsRow)
+            .returnsZIOUnit
             .once(),
           userOtpRepositoryMock.deleteUserOtp
             .expects(userOtpRow.otpID, userDetailsRow.userID, OtpType.EmailVerification)

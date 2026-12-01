@@ -86,7 +86,7 @@ object UserSignUpService {
                   ActionAttemptType.EmailVerificationVerifyOTP,
                 )
               )
-              userDetailsRowUpdated <- userDetailsRepository.updateUserDetails(
+              _ <- userDetailsRepository.updateUserDetails(
                 userDetailsRowExisting.userID,
                 OnboardStage.EmailVerification,
               )
@@ -98,7 +98,7 @@ object UserSignUpService {
                   .map(_.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds))
                   .map(ExpiresAt.assume)
               userOtpRowNew <- userOtpRepository.upsertUserOtp(
-                userDetailsRowUpdated.userID,
+                userDetailsRowExisting.userID,
                 OtpType.EmailVerification,
                 otpNew,
                 expiresAtNew,
@@ -106,7 +106,7 @@ object UserSignUpService {
               )
               _ <- ZIO.whenDiscard(treatAsGenuinelyNewOtp)(
                 emailClient
-                  .sendEmailVerificationEmail(userDetailsRowUpdated.email, userOtpRowNew.otp)
+                  .sendEmailVerificationEmail(userDetailsRowExisting.email, userOtpRowNew.otp)
                   .retry(
                     Schedule.recurs(userSignUpConfig.sendEmailVerificationEmailMaxRetries) && Schedule
                       .exponential(userSignUpConfig.sendEmailVerificationEmailRetryDelay)
