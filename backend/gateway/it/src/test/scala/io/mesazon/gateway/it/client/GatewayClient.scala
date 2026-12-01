@@ -100,8 +100,8 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
     JsonCodecMaker.make[smithy.UserManagementUserPutRequest]
   given JsonValueCodec[smithy.UserManagementUserPhoneNumberPutRequest] =
     JsonCodecMaker.make[smithy.UserManagementUserPhoneNumberPutRequest]
-  given JsonValueCodec[smithy.UserManagementUserPhoneNumberConfirmPutRequest] =
-    JsonCodecMaker.make[smithy.UserManagementUserPhoneNumberConfirmPutRequest]
+  given JsonValueCodec[smithy.UserManagementUserPhoneNumberVerifyPutRequest] =
+    JsonCodecMaker.make[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
 
   given JsonValueCodec[smithy.CustomerType] = new JsonValueCodec[smithy.CustomerType] {
     override def decodeValue(in: JsonReader, default: smithy.CustomerType): smithy.CustomerType = {
@@ -1233,13 +1233,13 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
       .response(asJsonEitherOrFail[E, smithy.UserManagementUserPhoneNumberPutResponse])
       .send(sttpBackend)
 
-  def userManagementUserPhoneNumberConfirmPut[E: JsonValueCodec](
-      userManagementUserPhoneNumberConfirmPutRequest: smithy.UserManagementUserPhoneNumberConfirmPutRequest,
+  def userManagementUserPhoneNumberVerifyPut[E: JsonValueCodec](
+      userManagementUserPhoneNumberVerifyPutRequest: smithy.UserManagementUserPhoneNumberVerifyPutRequest,
       accessTokenOpt: Option[AccessToken],
   ): Task[Response[Either[E, Unit]]] =
     basicRequest
-      .put(externalUri.addPath("user-management", "user", "phone-number", "confirm"))
-      .body(asJson(userManagementUserPhoneNumberConfirmPutRequest))
+      .put(externalUri.addPath("user-management", "user", "phone-number", "verify"))
+      .body(asJson(userManagementUserPhoneNumberVerifyPutRequest))
       .pipe(request =>
         accessTokenOpt.fold(request)(accessToken =>
           request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
