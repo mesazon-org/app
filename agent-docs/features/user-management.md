@@ -87,7 +87,7 @@ A pending change is one `user_otp` row with the new `OtpType.PhoneNumberChange`.
 
 - **One per account:** the existing `unique (user_id, otp_type)`.
 - **Replace on a new request:** the existing `UserOtpRepository.upsertUserOtp`, which deletes the `(user_id, otp_type)` row and inserts a new one in one transaction. That gives a new `otp_id` and `created_at`, and the resend timer counts from `created_at`.
-- **Read, delete, check:** the existing `getUserOtpByUserID(userID, PhoneNumberChange)`, `getUserOtp(otpID, userID, PhoneNumberChange)` and `deleteUserOtp(otpID, userID, PhoneNumberChange)`. The delete is keyed by `otpID`, so it never removes a newer replacement.
+- **Read, delete, check:** the existing `getUserOtpByUserID(userID, PhoneNumberChange)`, `getUserOtp(otpID, userID, PhoneNumberChange)` and `deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType)` (the type of the row read, always `PhoneNumberChange`). The delete is keyed by `otpID`, so it never removes a newer replacement.
 - **Atomicity:** the passcode and its number are one row, so every replace and delete is atomic inside `UserOtpRepository`. No second table and no cross-repository transaction is involved.
 - **Wrong-try counter:** the shared `user_action_attempt` mechanism with `ActionAttemptType.PhoneNumberChangeVerifyOTP` (stored as text; no schema change). It is not the onboarding `PhoneVerificationVerifyOTP` counter.
 - **Passcodes:** from the existing `OtpGenerator` (6 characters, uppercase letters and digits).
@@ -141,11 +141,11 @@ This mirrors `POST /onboard/verify/phone-number` ([User Onboarding](user-onboard
 6. A correct code:
    1. Take the number from `data` (`500` if it is missing; see storage above).
    2. `userDetailsRepository.updateUserDetailsOptional(userID, phoneNumberOptUpdate = Some(phoneNumber))` (no onboard stage).
-   3. `deleteUserOtp(otpID, userID, PhoneNumberChange)`.
+   3. `deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType)`.
    4. `deleteUserActionAttempt(userID, PhoneNumberChangeVerifyOTP)`.
    5. Return `204`.
 
-**Number taken since the request.** The update hits `uq_user_details_phone_number`, and `updateUserDetailsOptional` returns `ConflictError.UniqueConstraintViolation` (`409`, `The phone number given already belongs to a different account`). The service then calls `deleteUserOtp(otpID, userID, PhoneNumberChange)`, logging and ignoring a delete failure, and fails with that same error. The old number stays.
+**Number taken since the request.** The update hits `uq_user_details_phone_number`, and `updateUserDetailsOptional` returns `ConflictError.UniqueConstraintViolation` (`409`, `The phone number given already belongs to a different account`). The service then calls `deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType)`, logging and ignoring a delete failure, and fails with that same error. The old number stays.
 
 The pending change is deleted because it can no longer succeed while the number is taken. Leaving it would make an early new request repeat a dead passcode id for up to 30 seconds. The wrong-try counter is left for the next new passcode to reset.
 
@@ -308,7 +308,7 @@ Built for the profile, name and phone-change endpoints (slices 1–3); the archi
 - **Unit** `unit/validation/service/UserManagementRequestValidatorSpec.scala`: round-trip and accumulation for each of the three validators. Phone edge cases stay in `PhoneNumberDomainValidatorSpec`.
 - **Integration**
   - `it/UserOtpRepositorySpec.scala`: insert and read back a row with `data = Some(PhoneNumberChange(...))`, asserting the stored JSON text carries `"type": "PhoneNumberChange"`, and one with `None`; `upsertUserOtp` replacing a `PhoneNumberChange` row with a new `otpID`, `createdAt`, `expiresAt` and `data` (still one row); the existing cases updated for the new column.
-  - `it/UserDetailsRepositorySpec.scala`: `updateUserDetailsOptional` updates the full name, the phone number, and the onboard stage when one is given, each leaving the other fields unchanged and proving the value changed; leaves the onboard stage unchanged when none is given; changes nothing for a missing user; and maps a duplicate phone number to `UniqueConstraintViolation`, leaving both rows unchanged.
+  - `it/UserDetailsRepositorySpec.scala`: `updateUserDetailsOptional` updates the full name, the phone number, and the onboard stage when one is given, each leaving the other fields unchanged and proving the value changed; leaves the onboard stage unchanged when none is given; changes nothing for a user that does not exist, as `updateUserDetails` also does (its own case); and maps a duplicate phone number to `UniqueConstraintViolation`, leaving both rows unchanged.
 - **Functional** `fun/UserManagementServiceSpec.scala` (`withContext` style): every branch above, in call order. That includes:
   - the resend boundary (exactly `createdAt + 30s` texts a new passcode) and the expiry boundary (exactly `expiresAt` still works);
   - an early request inside the resend window, for a different number, failing `429` with nothing texted or stored (the same check covers the same number);

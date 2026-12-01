@@ -250,7 +250,7 @@ Before completion, inspect the spec from top to bottom and confirm:
 - every endpoint appears exactly once as a `should` section;
 - endpoint sections follow the owning Smithy service’s operation order;
 - every endpoint case invokes only that endpoint;
-- happy/no-op cases precede `400`, `401`, `403`, `409`, `500`, `503`;
+- happy/no-op cases precede `400`, `401`, `403`, `409`, `429`, `500`, `503`;
 - the `"middleware"` section ends the spec with one test per applicable gate, each calling every covered endpoint in operation order, and no endpoint section repeats a gate;
 - every fallible body has exact validation-field coverage;
 - every declared conflict has a real constraint-backed case;
