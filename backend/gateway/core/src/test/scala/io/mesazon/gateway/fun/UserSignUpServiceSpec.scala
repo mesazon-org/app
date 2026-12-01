@@ -555,6 +555,43 @@ class UserSignUpServiceSpec
         )
       }
 
+      "successfully fake sign up, storing and sending nothing, when the email belongs to an archived account" in new TestContext {
+        val email = arbitrarySample[Email]
+        val otpID = arbitrarySample[OtpID]
+
+        inSequence(
+          userDetailsRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          userDetailsRepositoryMock.insertUserDetails
+            .expects(email, OnboardStage.EmailVerification)
+            .failingZIO(
+              ServiceError.ConflictError.UniqueConstraintViolation(
+                "The email given already belongs to a different account",
+                new RuntimeException("uq_user_details_email"),
+              )
+            )
+            .once(),
+          (() => idGeneratorMock.generateID)
+            .expects()
+            .returningZIO(otpID.value)
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+          .copy(email = email.value)
+
+        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
+
+        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
+          otpID.value,
+          userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
+        )
+      }
+
       "fail with ValidationError when sign up a user with invalid email" in new TestContext {
         val userSignUpService = buildUserSignUpServiceLive()
 

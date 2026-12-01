@@ -71,6 +71,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
               fullName = None,
               phoneNumber = None,
               onboardStage = OnboardStage.EmailVerification,
+              isArchived = false,
               createdAt = userDetailsRowsAll.head.createdAt,
               updatedAt = userDetailsRowsAll.head.updatedAt,
             )
@@ -148,6 +149,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 fullName = None,
                 phoneNumber = None,
                 onboardStage = OnboardStage.EmailVerification,
+                isArchived = false,
                 createdAt = userDetailsRowsAll.head.createdAt,
                 updatedAt = userDetailsRowsAll.head.updatedAt,
               )
@@ -588,6 +590,42 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userDetailsRowsAll should have size 1
             _ = userDetailsRowsAll should contain theSameElementsAs List(userDetailsRow)
             _ = userOtpRowsAll should have size 0
+            _ = userActionAttemptRowsAll shouldBe empty
+          } yield ()
+      }
+
+      "successfully return a fake OTP ID without sending an email or writing anything when the email belongs to an archived account" in withContext {
+        context =>
+          import context.*
+
+          for {
+            userDetailsRowArchived = arbitrarySample[UserDetailsRow]
+              .copy(onboardStage = OnboardStage.PhoneVerified, isArchived = true)
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived))
+
+            signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+              .copy(email = userDetailsRowArchived.email.value)
+
+            signUpEmailPostResponse <- gatewayClient.signUpEmailPost[smithy.InternalServerError](
+              signUpEmailPostRequest
+            )
+
+            _ = signUpEmailPostResponse.code shouldBe StatusCode.Ok
+            _ = signUpEmailPostResponse.body.value.otpExpiresInSeconds shouldBe 45 // application.conf
+
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = mailHogResponse.total shouldBe 0
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRowArchived)
+            _ = userOtpRowsAll shouldBe empty
             _ = userActionAttemptRowsAll shouldBe empty
           } yield ()
       }

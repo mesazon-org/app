@@ -713,6 +713,43 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
+      "fail with an Unauthorized when the account is archived, the same as an email with no account, without counting an attempt" in withContext {
+        context =>
+          import context.*
+
+          for {
+            userDetailsRowArchived = arbitrarySample[UserDetailsRow]
+              .copy(onboardStage = OnboardStage.PhoneVerified, isArchived = true)
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived))
+
+            password = arbitrarySample[Password]
+
+            passwordHash <- passwordService.hashPassword(password)
+
+            userCredentialsRow = arbitrarySample[UserCredentialsRow]
+              .copy(
+                userID = userDetailsRowArchived.userID,
+                passwordHash = passwordHash,
+              )
+
+            _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+
+            signInPostResponse <- gatewayClient.signInPost[smithy.Unauthorized](userDetailsRowArchived.email, password)
+
+            _ = signInPostResponse.code shouldBe StatusCode.Unauthorized
+            _ = signInPostResponse.body.left.value shouldBe smithy.Unauthorized()
+
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = userTokenRowsAll shouldBe empty
+          } yield ()
+      }
+
       "fail with an Unauthorized when the authorization header is not Basic" in withContext { context =>
         import context.*
 
