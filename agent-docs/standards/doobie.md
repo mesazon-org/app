@@ -4,8 +4,9 @@ Reusable functional JDBC rules. Related: [schema](postgres.md), [repository](../
 
 ## Fragment composition
 
-- Parameterize/bind every value; never concatenate it into SQL or identifier splices.
-- Raw identifier splices accept only trusted config-owned schema/table/column names.
+- Parameterize/bind every value with `${…}`; never concatenate it into SQL or identifier splices.
+- Raw identifier splices (`Fragment.const`) accept only trusted config-owned schema/table/column names, never a value. Besides injection, a value in `Fragment.const` changes the SQL text per call, so pgjdbc's per-connection prepared-statement cache (keyed by SQL text) never reuses the statement; bound values keep the text identical (user decision, issue 607).
+- A parameterized fragment reused by several methods of one Queries class (a shared `WHERE`) is a `private def fr…(params): Fragment` that binds its params with `${…}`, so it stays stable SQL text; see [repository queries](../features/flow/04-repository.md#queries).
 - Use fragment combinators for dynamic `WHERE`/`SET`/`ORDER BY`/non-empty `IN`.
 - Compose table reference from schema + separator + table fragments.
 
@@ -46,6 +47,7 @@ Every enum or sealed-trait ADT stored as a value of its own (the whole `jsonb` c
 - Row locks (`FOR UPDATE` / `FOR NO KEY UPDATE`): one query per locked set, never an `OR` of different sets; a lock that checks a condition puts the identity being checked and the condition in its `WHERE` and returns `Option`, so the database answers the check under the lock instead of the caller comparing a fetched row; several locks in one transaction follow a fixed documented order so no two operations lock the same rows in opposite orders.
 - A yes/no existence question (a uniqueness check) returns `Boolean` from `SELECT NOT EXISTS (SELECT 1 FROM … WHERE …)` read as a single value, with optional exclusions added through an optional-`WHERE` combinator; never fetch rows and test them in the caller, which also exposes who holds the value (user decision, issue 607; [repository queries](../features/flow/04-repository.md#queries)).
 - Upsert declares its conflict target and uses `DO UPDATE` with explicit assignments (including attempted-insert values) or `DO NOTHING`; no racy pre-check.
+- A counter that gates behaviour is never read and then written in two unlocked statements. It is one repository call in one transaction, made atomic by a row lock: a lock-and-read upsert (`ON CONFLICT … DO UPDATE SET <col> = t.<col> RETURNING …`) followed by the increment, when the previous value is needed (PostgreSQL 17.5 has no `RETURNING OLD`). Proof is a parallel repository test with distinct generated values ([repository proof](../features/flow/04-repository.md#required-proof-real-postgresql); user decision, issue 607).
 
 ## Effect integration
 
