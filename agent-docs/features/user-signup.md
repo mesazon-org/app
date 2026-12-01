@@ -37,6 +37,10 @@ Defined in `backend/gateway/core/src/main/smithy/UserSignupService.smithy`.
 
 Email sends are retried with `Schedule.recurs(maxRetries) && Schedule.exponential(delay)`; on this flow a final failure fails the request.
 
+### Archived accounts (issue 607, agreed, built in User Management slice 4)
+
+`getUserDetailsByEmail` no longer returns archived accounts, so an archived email takes the `None` branch. `insertUserDetails` then hits the now-named `uq_user_details_email` and returns `ConflictError.UniqueConstraintViolation`; it maps through `catchUniqueConstraintViolation` and no longer returns `RepositoryError`. Sign up catches exactly that error from the insert and answers like the "email past sign-up stages" path: a fake `otpID` from `idGenerator`, nothing stored, nothing emailed. The same catch also turns two simultaneous first sign-ups with one new email into one real answer and one look-alike, where the loser got a `500` before. See [User Management](user-management.md#archive-put-user-managementuserarchive).
+
 ## Key files
 
 - Domain: `backend/domain/src/main/scala/io/mesazon/domain/gateway/UserSignUp.scala` (the `SignUpEmailPostRequest`/`SignUpVerifyEmailPostRequest` request models)

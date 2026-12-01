@@ -152,12 +152,13 @@ Every organization-scoped endpoint is proven against each gate:
 4. incomplete onboard stage → `403 Forbidden`;
 5. disallowed organization role → `403 Forbidden`, when the endpoint's allowed-role set has a complement;
 6. missing user-details row → `500 InternalServerError`;
+6a. archived user → `401 Unauthorized` *(issue 607, User Management slice 4; applies to every bearer endpoint, organization-scoped or not; see [Authentication](authentication.md#bearer-auth))*: seed the caller's `user_details` with `isArchived = true`, a completed stage and, for scoped endpoints, a valid membership, then call with a valid token; assert nothing changed;
 7. user not in the organization → `500 InternalServerError`.
 8. organization archived → `403 Forbidden` *(issue 607; see [Organization Management](../features/organization-management.md#archived-organization-access))*: seed a membership of the caller in an organization whose `is_archived` is true; like the other gates, one test in the spec's middleware section covers every organization-scoped endpoint of the spec.
 
 For each rejection, seed unrelated prerequisites validly and assert the endpoint's tables and external systems are untouched. Generate allowed/disallowed stages and roles from their sets/complements; do not hardcode `Owner`.
 
-An untenanted endpoint (no organization header, no role trait, such as organization creation or the Organization Management public slug check) has only the token, onboarding and missing-user-details gates; its endpoint section also proves it succeeds for a caller with no membership.
+An untenanted endpoint (no organization header, no role trait, such as organization creation or the Organization Management public slug check) has only the token, onboarding, missing-user-details and archived-user gates; its endpoint section also proves it succeeds for a caller with no membership.
 
 If the endpoint deliberately permits every defined organization role, a disallowed role cannot be constructed. Record this in the feature doc and leave only that endpoint out of the role gate test. Add it if a future role expands the enum without joining the endpoint allow-list.
 

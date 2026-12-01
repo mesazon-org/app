@@ -308,6 +308,40 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
       }
     }
 
+    "getUserDetailsByPhoneNumber" should {
+      "successfully get the details of the user holding the phone number" in new TestContext {
+        val phoneNumber    = arbitrarySample[PhoneNumber]
+        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(phoneNumber = Some(phoneNumber))
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+
+        val userDetailsRowOptGet = userDetailsRepository
+          .getUserDetailsByPhoneNumber(phoneNumberE164 = phoneNumber.phoneNumberE164)
+          .zioValue
+
+        userDetailsRowOptGet shouldBe Some(userDetailsRow)
+      }
+
+      "return None when no user holds the phone number" in new TestContext {
+        val phoneNumber      = arbitrarySample[PhoneNumber]
+        val phoneNumberOther = Iterator
+          .continually(arbitrarySample[PhoneNumber])
+          .dropWhile(_ == phoneNumber)
+          .next()
+        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(phoneNumber = Some(phoneNumberOther))
+
+        phoneNumberOther shouldNot equal(phoneNumber)
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+
+        val userDetailsRowOptGet = userDetailsRepository
+          .getUserDetailsByPhoneNumber(phoneNumber.phoneNumberE164)
+          .zioValue
+
+        userDetailsRowOptGet shouldBe None
+      }
+    }
+
     "getUserDetailsByUserIDs" should {
       "successfully get the details of each requested person once, leaving out people without details" in new TestContext {
         val userDetailsRow1 = arbitrarySample[UserDetailsRow].copy(

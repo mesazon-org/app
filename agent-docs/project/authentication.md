@@ -56,6 +56,14 @@ When `AuthenticationService.auth` or `AuthorizationService.auth` fails, `ServerM
 5. If `@organizationUserRolesAllowed`: organization archived → 403; no current membership → 500; role not allowed → 403.
 6. Set `AuthState`.
 
+**Archived users (issue 607, agreed, built in User Management slice 4; user decision: an archived account is treated as if it never existed).** After step 3, every bearer request reads the user's access once, including routes without `@completedOnboardStage` or a role trait (today those read nothing). The read is `getUserAccess`, or `getOrganizationAccess` on role-scoped routes. `UserAccessRow` gains `isArchived`, and `OrganizationAccessRow` gains `isArchivedUser`, both from `user_details.is_archived`. These authorization reads stay unfiltered so they can tell the cases apart:
+
+- no row → `500`, unchanged;
+- an archived user → `401 UNAUTHORIZED_ERROR` (`UnauthorizedError.TokenFailedAuthorization`), before the stage, organization-archived and role checks;
+- otherwise steps 4–5 as above.
+
+This is the only middleware change, and the user approved it explicitly (2a). It covers Tapir too, because `securedEndpoint` calls the same `auth`. Every bearer acceptance spec's middleware section gains the gate ([Acceptance testing](acceptance-testing.md#organization-scoped-middleware-gates)). Refresh tokens are revoked by deleting them when the account is archived; see [User Management](../features/user-management.md#archive-put-user-managementuserarchive).
+
 `AuthState` is a request-scoped `FiberRef[Option[AuthedUser]]`. `get` defects when unset because reaching a protected handler without middleware is a wiring error.
 
 ## Organization scope

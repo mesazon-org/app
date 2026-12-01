@@ -45,6 +45,10 @@ Wired by `ServerMiddleware` for any smithy service annotated `@httpBasicAuth`:
 5. Generate access JWT + refresh JWT (`JwtService`), persist the refresh token (`user_token` table, type `RefreshToken`).
 6. Respond with `accessToken`, `refreshToken`, `accessTokenExpiresInSeconds`, the current `onboardStage` (client uses it to resume onboarding if incomplete), and `organizations`: a `@required` list of `SignInOrganization { organizationID, name, slug, userRole, logoUrl? }` in the order from step 2. The matching `OrganizationUserRole` domain and Smithy enums have identical cases and follow the [Chimney enum standard](../standards/chimney.md#enums). The list is empty for a user with no memberships, which is the common case at sign-in.
 
+### Archived accounts (issue 607, agreed, built in User Management slice 4)
+
+`getUserDetailsByEmail` no longer returns archived accounts, so signing in as one fails exactly like an unknown email (`401`, `AuthenticationEmailNotFound`), with no attempt counted. Existing tokens of an archived account get `401` at the middleware ([Authentication](../project/authentication.md#bearer-auth)).
+
 ## Key files
 
 The feature follows the [current consolidated layout](../project/feature-consolidation.md), with one deviation: `SignInPost` has **no request body** (credentials travel in the Basic-auth header), so there is no smithy request shape and therefore no smithy-arbitraries trait — just the domain model, the validator, and a domain-arbitraries trait.

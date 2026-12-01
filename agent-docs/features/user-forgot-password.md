@@ -47,6 +47,12 @@ Request validation (password rules) runs before any token check, so an invalid p
 
 Note: all other sessions are already gone by this point — deleted in step 5 of `POST /forgot/password/verify-otp`, as soon as the OTP was verified, not deferred to reset or to sign-in.
 
+### Archived accounts (issue 607, agreed, built in User Management slice 4)
+
+- **`POST /forgot/password`:** `getUserDetailsByEmail` no longer returns archived accounts, so an archived email gets the look-alike fake `otpID` and nothing is sent.
+- **`POST /forgot/password/verify-otp`:** archiving deletes the account's `user_otp` rows, so a forgot-password passcode issued before the archive gets the plain `400` rejection.
+- **`POST /forgot/password/reset`, accepted edge:** archiving also deletes the reset token, but `getUserDetails` runs first and no longer returns the archived row. A reset token minted in the 2 minutes before the archive therefore gets `500 UnexpectedError`, and nothing changes. This flow is not altered for that edge.
+
 ## Key files
 
 - Domain: `backend/domain/src/main/scala/io/mesazon/domain/gateway/UserForgotPassword.scala` (the `ForgotPasswordPostRequest`/`ForgotPasswordVerifyOTPPostRequest`/`ForgotPasswordResetPostRequest` request models)

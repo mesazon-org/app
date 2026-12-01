@@ -197,6 +197,21 @@ Concurrency (default READ COMMITTED; `FOR UPDATE` re-evaluates each row after a 
 - An organization archive and the logo upload or a details-only update share only the organization row, so they cannot deadlock. The details `UPDATE` matches only `is_archived = false`, so a details update or logo upload that commits after an archive writes nothing to the organization row (built with [archived-organization access](#archived-organization-access)). Role and removal writes of an update that passed the access check before the archive committed are not filtered; the memberships of an archived organization are never read again.
 - **Update vs handover (user decision, 2026-11-29):** the update locks no targets, so it cannot deadlock with a handover; the owner is protected by the `user_role <> 'Owner'` guard in SQL. A handover racing an update that removes or re-roles the new owner leaves exactly one owner, and the update always succeeds: if the handover commits first, the update skips that row (now the owner); if a removal commits first, the handover is refused as a user outside the organization (`403`); if a role change commits first, the handover still succeeds and promotes that user (repository tests, 50× each).
 
+### Account archive (issue 607, agreed, built in User Management slice 4)
+
+[User Management](user-management.md#archive-put-user-managementuserarchive) archives a person's account only if they own no active organization. Its ask step answers early from the existing `getUserOrganizations` read: any `Owner` role there → `403`, nothing sent. Its confirm step decides under lock and calls `OrganizationManagementRepository.archiveOrganizationUsersByUserID(userID)`, one transaction:
+
+1. Lock the user's current memberships in active organizations with `lockOrganizationUserRowsByUserID(userID)`: `organization_user` joined to `organization_details` where both `is_archived = false`, `ORDER BY organization_id`, `FOR UPDATE OF` the membership rows.
+2. If any locked row is `Owner` → `403 InvalidAction("archiveOrganizationUsersByUserID", "User [<userID>] owns organizations [<organizationIDs>]; hand over ownership or archive them first")`, and nothing changes.
+3. Otherwise archive those rows with `archiveOrganizationUserRowsByUserID` (`is_archived = true`, `updated_at`), exactly as if the user left each organization. No rows means nothing to do.
+
+The lock takes only that user's membership rows, in `organization_id` order, and never an organization row. The [lock order](#membership-rules) therefore gains no cycle:
+
+- A handover to this user serializes on their row. If the handover commits first, the archive is refused; if the archive commits first, the handover is refused as a user outside the organization.
+- The update and organization archive take organization rows; this operation takes none, so it cannot close a cycle with them.
+
+Memberships in archived organizations are left untouched, keeping the "record of who belonged" decision above. Owning an archived organization does not block the archive.
+
 ### Update service design
 
 Approved by the user on 2026-11-29 (all recommended options); built in three slices: skeleton (interfaces and failing tests, done) → validators and repository (done: the three validators, the `updateOrganization` lists, `updateOrganizationUserRows`, and `ORDER BY user_id` in `getUserDetailsByUserIDs`) → service, wiring and acceptance (done: all eight handlers, the `S3ClientOrganizationMedia` logo link, and the acceptance cases in `OrganizationManagementApiSpec`).

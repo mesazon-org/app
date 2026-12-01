@@ -6,14 +6,15 @@ title: User Management
 
 ### Overview
 
-Once someone has finished onboarding, they look after their own account: they read their profile, correct their full name, and move to a new phone number after proving they own it.
+Once someone has finished onboarding, they look after their own account: they read their profile, correct their full name, move to a new phone number after proving they own it, and archive the account, after proving they own its email, when they stop using the product.
 
-**Status: agreed for issue 607, not built yet.** Today nobody can read their own profile, and once onboarding is finished nobody can change their name or phone number. Everything below describes the agreed behaviour, not something that works today.
+**Status: agreed for issue 607, not built yet.** Today nobody can read their own profile, once onboarding is finished nobody can change their name or phone number, and no account can be archived. Everything below describes the agreed behaviour, not something that works today.
 
 ### Related / Out of scope
 
 - **Related** — [User Onboarding]({{ site.baseurl }}{% link epics/01-user-onboarding.md %}). The name and phone number are first set there, and the passcode rules used here are defined there.
-- **Related** — [Organization Management]({{ site.baseurl }}{% link epics/08-organization-management.md %}). The organization's user list shows each person's name, so a changed name shows there too.
+- **Related** — [Organization Management]({{ site.baseurl }}{% link epics/08-organization-management.md %}). The organization's user list shows each person's name, so a changed name shows there too. An owner hands over ownership or archives the organization there before archiving their account here.
+- **Related** — [Sign In]({{ site.baseurl }}{% link epics/03-sign-in.md %}) and [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}). An archived account is treated there as if it never existed.
 - **Out of scope** — Creating an account. Accounts come only from sign up and onboarding; this epic never creates one.
 - **Out of scope** — Changing a forgotten password. That is [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}).
 - **Not built yet** — Changing the email address. The email is how the person signs in, and it cannot be changed anywhere.
@@ -25,31 +26,37 @@ Once someone has finished onboarding, they look after their own account: they re
 
 1. Every request is about the signed-in person's own account. No request names another person.
 2. The email address cannot be changed.
-3. A phone number is unique: it is on at most one account at any moment. That includes a number saved by an account still in onboarding, before it is verified. A number already on a different account is refused as a conflict, both when the change is asked for and when it is confirmed. A number only waiting for confirmation is not on any account, so it does not count as taken: several people may ask for the same number, and whoever confirms first keeps it.
+3. A phone number is unique: it is on at most one account at any moment. That includes a number saved by an account still in onboarding, before it is verified, but not the number of an archived account. A number already on a different account is refused as a conflict, both when the change is asked for and when it is confirmed. A number only waiting for confirmation is not on any account, so it does not count as taken: several people may ask for the same number, and whoever confirms first keeps it.
 4. Changing the name or the phone number never changes the onboard stage. The person keeps full use of the product throughout, and their organizations and roles stay as they were.
+5. An **archived** account is treated everywhere as if it never existed: it cannot sign in, recover a password, or use any session, and it never appears in any list. Archiving is permanent and cannot be undone. Its data is kept as history.
+6. An archived account's email stays taken forever, so it can never be used to sign up again. Its phone number becomes free for another account.
 
 #### Non-functional
 
 1. Every request needs a signed-in person who has finished onboarding (`PhoneVerified`). A missing, invalid, or expired access token is refused with the same `UNAUTHORIZED_ERROR` used everywhere else in the product.
-2. Phone-change passcodes follow the onboarding rules. A one-time passcode (OTP) is six characters long and lasts 45 seconds. After 5 wrong tries in a row it is refused like an expired passcode and deleted. The person is never told how many tries are left.
-3. Every phone-change passcode comes with two countdowns, both set in configuration: the **expiry timer**, how long the passcode stays usable (45 seconds), and the **resend timer**, how long until a new request texts a new passcode (30 seconds, so a new request opens in the last 15 seconds before expiry, as in onboarding).
-4. If the passcode text cannot be sent, the request fails and the person is told.
-5. No email is sent for any change in this epic. See [gap 1](#1-nobody-is-told-when-the-phone-number-changes).
+2. Two kinds of passcode are used here: one texted to a new phone number (steps 3 and 4) and one emailed to confirm archiving (steps 5 and 6). Both follow the onboarding rules. A one-time passcode (OTP) is six characters long and lasts 45 seconds. After 5 wrong tries in a row it is refused like an expired passcode and deleted. The person is never told how many tries are left.
+3. Every passcode comes with two countdowns, both set in configuration: the **expiry timer**, how long the passcode stays usable (45 seconds), and the **resend timer**, how long until a new request sends a new passcode (30 seconds, so a new request opens in the last 15 seconds before expiry, as in onboarding).
+4. If a passcode text or email cannot be sent, the request fails and the person is told.
+5. No email is sent for a profile or phone change (see [gap 1](#1-nobody-is-told-when-the-phone-number-changes)). The only emails in this epic are the archive passcode in [step 5](#5-user-asks-to-archive-their-account) and the notice once the account is archived in [step 6](#6-user-confirms-archiving-their-account).
 
 ### User flow
 
-These are separate operations on the person's own account. Changing the phone number takes two steps, 3 and then 4.
+These are separate operations on the person's own account. Changing the phone number takes two steps, 3 and then 4, and archiving the account takes two steps, 5 and then 6.
 
 1. [User Opens Their Profile](#1-user-opens-their-profile)
 2. [User Changes Their Full Name](#2-user-changes-their-full-name)
 3. [User Asks to Change Their Phone Number](#3-user-asks-to-change-their-phone-number)
 4. [User Confirms the New Phone Number](#4-user-confirms-the-new-phone-number)
+5. [User Asks to Archive Their Account](#5-user-asks-to-archive-their-account)
+6. [User Confirms Archiving Their Account](#6-user-confirms-archiving-their-account)
 
 ### Prerequisites
 
 The **profile** is the person's full name, email address and phone number.
 
 A **pending phone change** is a new number the person has asked for but not yet confirmed with its passcode. Until it is confirmed, the account keeps its current number. A person has at most one pending phone change; a new request replaces it.
+
+A **pending archive request** is an archive the person has asked for but not yet confirmed with the emailed passcode. Until it is confirmed, the account is untouched. A person has at most one; a new request replaces it.
 
 The onboard stages are explained in [User Onboarding]({{ site.baseurl }}{% link epics/01-user-onboarding.md %}#prerequisites). Only `PhoneVerified` can use this epic.
 
@@ -271,6 +278,132 @@ Response is empty.
 | 409 | `CONFLICT_ERROR` | - The new number now belongs to a different account |
 | 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
 
+### 5. User Asks to Archive Their Account
+
+**Who can reach this step: a signed-in person at `PhoneVerified` who does not own any active organization.**
+
+- The person asks to close their own account when they stop using the product. Nobody else can archive it.
+- We email a passcode to the account's email address. The reply carries the expiry timer and the resend timer.
+- They go on to [confirm archiving](#6-user-confirms-archiving-their-account). Until then nothing about the account changes.
+- An owner first hands over ownership or archives each organization they own, in [Organization Management]({{ site.baseurl }}{% link epics/08-organization-management.md %}).
+
+#### Business Scenarios
+
+| **Scenarios** | **Requirements** |
+| --- | --- |
+| 1. Asks to archive, owning no active organization | - A passcode is emailed to the account's email address - The reply gives both timers - Nothing else changes |
+| 2. Asks again once the resend timer has run out, including after the passcode expired | - A new passcode is emailed, with fresh timers - The earlier passcode stops working - The wrong-try count starts over |
+| 3. Asks again before the resend timer has run out | - Nothing sent and nothing changes - The reply gives the existing passcode id with the time left on both timers - The ownership check below still comes first |
+| 4. Owns at least one active organization | - Refused as not allowed - Nothing sent and nothing changes - They must hand over ownership or archive that organization first |
+| 5. Owned organizations only in the past, all now handed over or archived | - Allowed as in scenario 1 |
+| 6. The passcode email cannot be sent | - The request fails and the person is told |
+| 7. Has not finished onboarding | - Rejected |
+
+#### Requirements
+
+1. Only the person can ask to archive their own account, and only once onboarding is finished.
+2. Asking is refused while the person owns any active organization. This is checked before the resend timer is considered.
+3. Asking never archives anything. Only a correct passcode in step 6 does.
+4. Once the resend timer has run out, a request emails a brand-new passcode and the earlier one stops working. Before that, a request sends nothing and answers with the existing passcode id and the time left on both timers.
+5. The passcode email uses its own template, in the same style as our other emails.
+
+#### Request / Response / Outcome
+
+**Request**
+
+Request is empty. The person is identified by their session.
+
+**Response**
+
+| **Field Name** | **Type** | **Constraint** | **Required** | **Description** |
+| --- | --- | --- | --- | --- |
+| OTP ID | `UUID` | Canonical 36-character form | ✅ | Identifies the passcode waiting in the person's inbox: a newly emailed one, or the existing one when asked again too early. Sent back together with the passcode in step 6. |
+| OTP Expires In Seconds | `Long` | Whole seconds | ✅ | The expiry timer: how long the passcode stays usable. |
+| OTP Resend In Seconds | `Long` | Whole seconds | ✅ | The resend timer: how long until a new request emails a new passcode. |
+
+**Outcome**
+
+- Once the resend timer has run out: a newly emailed passcode is waiting; any earlier one no longer works.
+- Before the resend timer has run out: nothing is sent and nothing changes; the reply repeats the existing passcode id with its remaining timers.
+- The account itself is unchanged.
+- On any refusal nothing changes and nothing is sent.
+
+#### Http Error Responses
+
+| **Http Code** | **Code** | **Description** |
+| --- | --- | --- |
+| 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
+| 403 | `FORBIDDEN_ERROR` | - Onboarding is not finished - The person owns at least one active organization |
+| 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
+
+### 6. User Confirms Archiving Their Account
+
+**Who can reach this step: a signed-in person at `PhoneVerified` who does not own any active organization.**
+
+- The person enters the passcode from the email.
+- On success the account is archived for good.
+
+#### Business Scenarios
+
+| **Scenarios** | **Requirements** |
+| --- | --- |
+| 1. Enters the correct passcode, owning no active organization | - The account is archived for good - Every session ends at once - Every organization membership is archived, exactly as if they had left - A notice is emailed to the account's email address |
+| 2. Enters a wrong passcode, under the limit | - Plain rejection - The passcode still works and nothing changes |
+| 3. Enters an expired passcode | - Rejected - The passcode is deleted and nothing changes; a new one means asking again in step 5 |
+| 4. Tries again after 5 wrong tries in a row | - Rejected like an expired passcode, and the passcode is deleted - A new one means asking again in step 5 |
+| 5. Sends a passcode id we hold no record of, including an earlier passcode replaced by a newer request, or has no archive request waiting | - Rejected like an expired passcode; nothing deleted |
+| 6. By the time they confirm, they own an active organization again, for example ownership was handed to them | - Refused as not allowed and nothing changes |
+| 7. The notice email cannot be sent | - The account is still archived; the failed email never makes the request fail |
+| 8. Uses an old session after archiving | - Refused as not signed in, on every request, including renewing the session |
+| 9. Tries to sign in, or to recover the password, after archiving | - Answered exactly as for an email with no account; nothing is sent |
+| 10. Anyone signs up with the archived email | - Sign up's usual look-alike answer; no account is created and nothing is sent |
+| 11. Another account asks for the archived account's phone number | - Allowed; the number is free |
+| 12. Had a phone change waiting | - It stops working with the account |
+| 13. Wants the account back | - Not possible. Archiving cannot be undone |
+| 14. Has not finished onboarding | - Rejected |
+
+#### Requirements
+
+1. Only the correct passcode archives the account. Every other outcome leaves it exactly as it was.
+2. A wrong passcode gets its own answer. An expired passcode, too many wrong tries, an unknown id, or no archive request waiting all get the expired answer.
+3. The ownership rule is checked again here, so an account is never archived while it owns an active organization.
+4. Archiving ends every session, archives every organization membership, and is permanent. Nothing is deleted.
+5. From then on the account is treated as if it never existed, as in the rules across the epic: its email stays taken, its phone number is freed.
+6. After archiving we email a notice to the account's email address, in the same style as our other emails. It says the person asked to delete their account, that if it was not them they should contact our support team, and that we are sorry to see them go. Like the welcome and password-change emails, it is attempted and never makes the request fail.
+
+#### Request / Response / Outcome
+
+**Request**
+
+| **Field Name** | **Type** | **Constraint** | **Required** | **Description** |
+| --- | --- | --- | --- | --- |
+| OTP ID | `UUID` | Canonical 36-character form | ✅ | The passcode id returned by step 5. |
+| OTP | `String` | Exactly 6 characters, uppercase letters and digits only | ✅ | The passcode from the email. |
+
+**Response**
+
+Response is empty.
+
+**Outcome**
+
+- The account is archived for good and every session on it has ended.
+- The person no longer belongs to any organization and disappears from every organization's user list.
+- Their email can never be used again; their phone number can be used by another account.
+- They receive the archive notice by email, if it could be sent.
+- A wrong passcode changes nothing. An expired passcode, or a try after 5 wrong ones, deletes it and the account stays as it was.
+- An unknown passcode id, no archive request waiting, or owning an active organization leaves the account as it was.
+
+#### Http Error Responses
+
+| **Http Code** | **Code** | **Description** |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | - Form validation error |
+| 400 | `BAD_REQUEST_ERROR` | - OTP was wrong |
+| 401 | `UNAUTHORIZED_OTP_ERROR` | - Expired or unrecognised passcode, too many wrong tries, or no archive request waiting |
+| 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
+| 403 | `FORBIDDEN_ERROR` | - Onboarding is not finished - The person owns at least one active organization |
+| 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
+
 ### Known gaps and open questions
 
 Nothing in this section exists yet; each one needs a product answer.
@@ -286,4 +419,5 @@ No email or other notice is sent when the phone number changes (agreed for issue
 Here the reply tells the app when it may ask again. Onboarding's phone step returns only the expiry, so its app cannot show a resend countdown. Both keep the existing passcode on an early request, but onboarding still saves a changed number then, while this epic changes nothing. Onboarding is unchanged by issue 607.
 
 **To decide:** whether onboarding's phone step should also return a resend timer, and treat an early request the same way as here.
+
 {% include abbreviations.md %}

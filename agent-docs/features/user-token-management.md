@@ -39,6 +39,12 @@ Defined in `backend/gateway/core/src/main/smithy/UserTokenService.smithy`.
 
 `AuthorizationService` (wired by `ServerMiddleware` for `@httpBearerAuth` smithy services, and by Tapir endpoints via `AuthorizationService.tapir`) extracts the `Bearer` token, verifies it, optionally enforces `OnboardStage.completedStages` when the service is annotated `@completedOnboardStage`, and sets `AuthedUser` in `AuthState`.
 
+### Archived accounts (issue 607, agreed, built in User Management slice 4)
+
+Archiving an account deletes all its `user_token` rows (`UserTokenRepository.deleteAllUserTokens`), so a later refresh fails `401` ("Refresh token not found in database"). The refresh flow itself is unchanged and never reads `user_details`.
+
+A refresh already in flight at the moment of archiving can still store one new refresh token. Every access token it yields is refused `401` by the middleware's archived check, and that refresh token keeps renewing until it expires. The middleware check is what guarantees the session is over.
+
 ## Key files
 
 - Domain: `backend/domain/src/main/scala/io/mesazon/domain/gateway/UserToken.scala` (the `TokenRefreshPostRequest` model)
