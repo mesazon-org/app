@@ -4109,16 +4109,17 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             catalogueItemPutRequest       = arbitrarySample[smithy.CatalogueItemPutRequest]
             catalogueItemName             = arbitrarySample[CatalogueItemName]
 
-            organizationDetailsRowArchivedOwner = arbitrarySample[OrganizationDetailsRow]
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
               .copy(organizationID = organizationID, isArchived = false)
-            organizationUserRowArchivedOwner = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userID = userID, userRole = OrganizationUserRole.Owner)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(organizationID = organizationID, userID = userID, userRole = organizationUserRole)
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived))
             _ <- postgresClient.executeQuery(
               for {
-                _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRowArchivedOwner)
-                _ <- organizationManagementQueries.insertOrganizationUserRow(organizationUserRowArchivedOwner)
+                _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+                _ <- organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
               } yield ()
             )
 
