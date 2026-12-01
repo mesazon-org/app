@@ -152,7 +152,7 @@ Every organization-scoped endpoint is proven against each gate:
 4. incomplete onboard stage → `403 Forbidden`;
 5. disallowed organization role → `403 Forbidden`, when the endpoint's allowed-role set has a complement;
 6. missing user-details row → `500 InternalServerError`;
-6a. archived user → `401 Unauthorized` *(issue 607, User Management slice 4; applies to every bearer endpoint, organization-scoped or not; see [Authentication](authentication.md#bearer-auth))*: seed the caller's `user_details` with `isArchived = true`, a completed stage and, for scoped endpoints, a valid membership, then call with a valid token; assert nothing changed;
+6a. archived user → `500 InternalServerError`, the same answer as gate 6 *(issue 607; applies to every bearer endpoint, organization-scoped or not; see [Authentication](authentication.md#bearer-auth))*: seed the caller's `user_details` with `isArchived = true`, a completed stage and, for scoped endpoints, a membership with a role every endpoint allows, then call with a valid token; assert nothing changed;
 7. user not in the organization → `500 InternalServerError`.
 8. organization archived → `403 Forbidden` *(issue 607; see [Organization Management](../features/organization-management.md#archived-organization-access))*: seed a membership of the caller in an organization whose `is_archived` is true; like the other gates, one test in the spec's middleware section covers every organization-scoped endpoint of the spec.
 
