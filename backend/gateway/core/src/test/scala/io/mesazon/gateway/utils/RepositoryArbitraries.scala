@@ -15,7 +15,8 @@ trait RepositoryArbitraries
       CatalogueDomainArbitraries,
       IronRefinedTypeArbitraries {
 
-  given arbUserDetailsRow: Arbitrary[UserDetailsRow] = Arbitrary(Gen.resultOf(UserDetailsRow.apply))
+  given arbUserDetailsRow: Arbitrary[UserDetailsRow] =
+    Arbitrary(Gen.resultOf(UserDetailsRow.apply).map(_.copy(isArchived = false)))
 
   given arbWahaUserRow: Arbitrary[WahaUserRow] = Arbitrary(Gen.resultOf(WahaUserRow.apply))
 
