@@ -169,12 +169,6 @@ object OrganizationManagementService {
       organizationUserRowByUserID = organizationWithUsersRow.organizationUserRows
         .map(organizationUserRow => organizationUserRow.userID -> organizationUserRow)
         .toMap
-      userDetailsRowUserIDs = userDetailsRows.map(_.userID).toSet
-      _ <- ZIO.foreachDiscard(userIDs)(userID =>
-        ZIO.unless(userDetailsRowUserIDs.contains(userID))(
-          ZIO.fail(ServiceError.InternalServerError.UnexpectedError(s"User details not found for userID: [$userID]"))
-        )
-      )
       organizationUsersSmithy <- ZIO.foreach(userDetailsRows)(userDetailsRow =>
         for {
           organizationUserRow <- ZIO
@@ -227,15 +221,19 @@ object OrganizationManagementService {
       userIDsArchive          = organizationManagementOrganizationPutRequest.usersArchive.toSet
       organizationUserUpdates = organizationManagementOrganizationPutRequest.usersUpdate
         .filterNot(organizationUserUpdate => userIDsArchive.contains(organizationUserUpdate.userID))
+      userIDs = NonEmptyChunk(
+        authedUser.userID,
+        (organizationUserUpdates.map(_.userID) ++
+          organizationManagementOrganizationPutRequest.usersArchive)*
+      ).distinct
       organizationUserRows <- organizationManagementRepository.getOrganizationUsers(
         OrganizationID(organizationID),
-        NonEmptyChunk(
-          authedUser.userID,
-          (organizationUserUpdates.map(_.userID) ++
-            organizationManagementOrganizationPutRequest.usersArchive)*
-        ).distinct,
+        userIDs,
       )
+      userDetailsRows <- userDetailsRepository.getUserDetailsByUserIDs(userIDs)
+      userDetailsRowUserIDs       = userDetailsRows.map(_.userID).toSet
       organizationUserRowByUserID = organizationUserRows
+        .filter(organizationUserRow => userDetailsRowUserIDs.contains(organizationUserRow.userID))
         .map(organizationUserRow => organizationUserRow.userID -> organizationUserRow)
         .toMap
       organizationUserRowRequesting <- ZIO
@@ -275,8 +273,9 @@ object OrganizationManagementService {
         organizationUserUpdateInputs = organizationUserUpdates.map(organizationUserUpdate =>
           OrganizationUserUpdateInput(organizationUserUpdate.userID, organizationUserUpdate.userRole)
         ),
-        organizationUserArchiveInputs =
-          organizationManagementOrganizationPutRequest.usersArchive.map(OrganizationUserArchiveInput(_)),
+        organizationUserArchiveInputs = organizationManagementOrganizationPutRequest.usersArchive
+          .filter(organizationUserRowByUserID.contains)
+          .map(OrganizationUserArchiveInput(_)),
       )
     } yield ()
 
@@ -338,6 +337,14 @@ object OrganizationManagementService {
           )
         )
       )
+      _ <- userDetailsRepository
+        .getUserDetails(userIDOwnerNew)
+        .someOrFail(
+          ServiceError.ForbiddenError.InvalidAction(
+            "updateOrganizationOwner",
+            s"User [$userIDOwnerNew] is not a current user of organization [$organizationID]",
+          )
+        )
       _ <- organizationManagementRepository.updateOrganizationOwner(
         OrganizationID(organizationID),
         authedUser.userID,
