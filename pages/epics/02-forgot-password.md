@@ -12,7 +12,7 @@ Someone who has forgotten their password can get back into their account using o
 
 - **Related** — [User Onboarding]({{ site.baseurl }}{% link epics/01-user-onboarding.md %}). Setting a password for the *first* time happens there; this epic only replaces one that already exists.
 - **Related** — [Sign In]({{ site.baseurl }}{% link epics/03-sign-in.md %}). People arrive here after failing to sign in, and go back there once the new password is set.
-- **Not built yet** — Archived accounts. [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %}#6-user-verifies-archiving-their-account) agrees that an archived account's email will get the same answer as an unknown address, with nothing saved or sent. No account can be archived today.
+- **Related** — Archived accounts, from [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %}#6-user-verifies-archiving-their-account). An archived account's email gets the same answer as an unknown address, with nothing saved or sent. A code or reset token issued before the account was archived fails with a server error, as for an account that does not exist, and nothing changes. This is built, but the requests that archive an account are not, so no account can be archived through the product today.
 - **Not built yet** — Changing a password while signed in and knowing the current one. It does not exist anywhere; today this flow is the only way to change a password, even for someone already signed in.
 
 ### Requirements across the epic

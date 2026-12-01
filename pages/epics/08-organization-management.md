@@ -15,7 +15,8 @@ Once an organization exists, its users look after it: they read its details and 
 - **Related** — [Organization Onboarding]({{ site.baseurl }}{% link epics/04-organization-onboarding.md %}). Creating the organization and uploading its logo live there. This epic reuses its contact and address shapes and its slug rules.
 - **Related** — [Customer Book]({{ site.baseurl }}{% link epics/05-customer-book.md %}) and [Catalogue]({{ site.baseurl }}{% link epics/06-catalogue.md %}). Updates here follow the same rules for left-out, cleared and replaced fields, and a removed organization user is archived like a customer.
 - **Not built yet** — Adding people to an organization. There is no invitation and no request to join, so until that exists role changes, the ownership handover and removals only ever meet the owner. When joining is built, someone who was removed and joins again gets a new membership; the archived one is never brought back.
-- **Not built yet** — Archived accounts. [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %}#6-user-verifies-archiving-their-account) agrees that an owner of an active organization cannot archive their account until they hand over ownership or archive the organization, and that archiving an account keeps its memberships but hides the person from every organization's list of users. No account can be archived today.
+- **Related** — Archived accounts, from [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %}#6-user-verifies-archiving-their-account). Archiving an account keeps its memberships, and an archived member is treated here as someone outside the organization ([rule 8](#functional)). This is built.
+- **Not built yet** — The requests that archive an account, including the rule that an owner of an active organization cannot archive their account until they hand over ownership or archive the organization. Until they are built, no account can be archived through the product.
 - **Not built yet** — Deleting an organization. An organization can only be archived, which keeps its data.
 
 ### Requirements across the epic
@@ -29,6 +30,7 @@ Once an organization exists, its users look after it: they read its details and 
 5. Only current users are listed, can have their role changed, can be removed, or can receive ownership. Archived memberships are never shown or used.
 6. Role changes and removals travel with the organization update and are all or nothing with it.
 7. The owner may **archive** the organization. Archiving is permanent. Afterwards nobody, the owner included, can see or use it: it is left out of every sign-in list, and every request naming it is refused as not allowed. Its data is kept, and its slug stays reserved forever.
+8. A user whose own account is archived (see [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %})) is treated as someone outside the organization, although their membership is kept. They are left out of the organization's user list. Changing their role is refused as not allowed. Removing them is skipped and changes nothing. Handing ownership to them is refused as not allowed.
 
 #### Non-functional
 
