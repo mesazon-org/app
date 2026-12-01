@@ -17,12 +17,16 @@ create table user_details
     phone_national_number text,
     phone_number_e164     text,
     onboard_stage         text        not null,
+    is_archived           boolean     not null,
     created_at            timestamptz not null,
     updated_at            timestamptz not null,
     primary key (user_id),
-    unique (email),
-    constraint uq_user_details_phone_number unique (phone_number_e164)
+    constraint uq_user_details_email unique (email)
 );
+
+create unique index uq_user_details_phone_number
+    on user_details (phone_number_e164)
+    where is_archived = false;
 
 create table user_action_attempt
 (
