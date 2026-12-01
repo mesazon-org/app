@@ -2600,6 +2600,103 @@ class CustomerBookFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
+      "fail with an InternalServerError when the user's account is archived on every endpoint" in withContext {
+        context =>
+          import context.*
+
+          for {
+            organizationID               = arbitrarySample[OrganizationID]
+            customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
+              .copy(organizationID = organizationID, isArchived = false)
+            customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow]
+              .copy(organizationID = organizationID, isArchived = false)
+            customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+              organizationID = organizationID,
+              customerID = customerBusinessDetailsRow.customerID,
+              isArchived = false,
+            )
+
+            _ <- postgresClient.executeQuery(
+              customerBookQueries.insertCustomerIndividualDetailsRow(customerIndividualDetailsRow)
+            )
+            _ <- postgresClient.executeQuery(
+              customerBookQueries.insertCustomerBusinessDetailsRow(customerBusinessDetailsRow)
+            )
+            _ <- postgresClient.executeQuery(
+              customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow))
+            )
+
+            userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
+              onboardStage = OnboardStage.PhoneVerified,
+              isArchived = true,
+            )
+
+            userID = userDetailsRowArchived.userID
+            organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
+              organizationID = organizationID,
+              userID = userID,
+              userRole = organizationUserRoleAllowed,
+            )
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
+
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+            )
+            _ <- postgresClient.executeQuery(
+              organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
+            )
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived))
+
+            accessJwt <- jwtService.generateAccessToken(userID)
+
+            customerBookFileExtractFileName = CustomerBookFileExtractFileName.assume("image-1.jpeg")
+            customerBookFileExtractFileBytes <- ZStream
+              .fromResource(s"assets-test/CustomerBookFileApiSpec/${customerBookFileExtractFileName.value}")
+              .runCollect
+
+            responses <- ZIO.collectAllPar(
+              List(
+                gatewayClient.customerBookFileAiExtractPost[smithy.InternalServerError](
+                  Some(organizationID),
+                  Some(customerBookFileExtractFileName),
+                  customerBookFileExtractFileBytes,
+                  Some(accessJwt.accessToken),
+                  None,
+                )
+              )
+            )
+
+            _ = responses.map(_.code) shouldBe List.fill(1)(StatusCode.InternalServerError)
+            _ = responses.map(_.body.left.toOption) shouldBe List.fill(1)(Some(smithy.InternalServerError()))
+
+            customerIDsAll <- postgresClient.executeQuery(customerBookQueries.getAllCustomerIDsTesting)
+            customerIndividualDetailsRowsAll <- postgresClient.executeQuery(
+              customerBookQueries.getAllCustomerIndividualDetailsRowsTesting
+            )
+            customerBusinessDetailsRowsAll <- postgresClient.executeQuery(
+              customerBookQueries.getAllCustomerBusinessDetailsRowsTesting
+            )
+            customerBusinessContactRowsAll <- postgresClient.executeQuery(
+              customerBookQueries.getAllCustomerBusinessContactRowsTesting
+            )
+
+            _ = customerIDsAll.toSet shouldBe Set(
+              customerIndividualDetailsRow.customerID,
+              customerBusinessDetailsRow.customerID,
+            )
+            _ = customerIndividualDetailsRowsAll shouldBe List(customerIndividualDetailsRow)
+            _ = customerBusinessDetailsRowsAll shouldBe List(customerBusinessDetailsRow)
+            _ = customerBusinessContactRowsAll shouldBe List(customerBusinessContactRow)
+
+            organizationMediaS3BucketKeysAll <- s3TestClient.listObjectKeys(organizationMediaBucket)
+
+            _ = organizationMediaS3BucketKeysAll shouldBe empty
+          } yield ()
+      }
+
       "fail with an InternalServerError when the user does not belong to the organization on every endpoint" in withContext {
         context =>
           import context.*
