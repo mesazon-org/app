@@ -89,7 +89,7 @@ class UserOtpRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Docker
         )
       }
 
-      "successfully insert a phone number change OTP with its pending phone number, stored with a type discriminator, and return the inserted row" in new TestContext {
+      "insert a phone number change OTP with its pending phone number, stored with a type discriminator, and return the inserted row" in new TestContext {
         val otpID = arbitrarySample[OtpID]
 
         inSequence(
@@ -139,7 +139,7 @@ class UserOtpRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Docker
         )
       }
 
-      "successfully insert an OTP without data and return the inserted row" in new TestContext {
+      "insert an OTP without data and return the inserted row" in new TestContext {
         val otpID = arbitrarySample[OtpID]
 
         inSequence(
@@ -236,7 +236,7 @@ class UserOtpRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Docker
         )
       }
 
-      "successfully replace a pending phone number change OTP with a new OTP ID, creation time, expiry and phone number, keeping one row" in new TestContext {
+      "replace a pending phone number change OTP with a new OTP ID, creation time, expiry and phone number, keeping one row" in new TestContext {
         val otpID             = arbitrarySample[OtpID]
         val instantNowUpdated = instantNow.plusSeconds(10)
 
