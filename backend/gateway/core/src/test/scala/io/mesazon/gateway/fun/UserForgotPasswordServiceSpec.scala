@@ -39,6 +39,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(userForgotPasswordConfig.otpExpiresAtOffset.toSeconds)),
           )
 
@@ -54,7 +55,7 @@ class UserForgotPasswordServiceSpec
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
           userOtpRepositoryMock.upsertUserOtp
-            .expects(userDetailsRow.userID, OtpType.ForgotPassword, userOtpRow.otp, userOtpRow.expiresAt)
+            .expects(userDetailsRow.userID, OtpType.ForgotPassword, userOtpRow.otp, userOtpRow.expiresAt, None)
             .returningZIO(userOtpRow)
             .once(),
           userActionAttemptRepositoryMock.deleteUserActionAttempt
@@ -85,6 +86,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(
                 userForgotPasswordConfig.otpResendCooldown.toSeconds + userOtpExpiresAtBufferSeconds
@@ -145,6 +147,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(
                 userForgotPasswordConfig.otpResendCooldown.toSeconds + userOtpExpiresAtBufferSeconds
@@ -205,6 +208,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(
                 userForgotPasswordConfig.otpResendCooldown.toSeconds + userOtpExpiresAtBufferSeconds
@@ -257,6 +261,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(
                 userForgotPasswordConfig.otpResendCooldown.toSeconds - userOtpExpiresAtBufferSeconds
@@ -281,6 +286,7 @@ class UserForgotPasswordServiceSpec
               OtpType.ForgotPassword,
               userOtpRow.otp,
               ExpiresAt(instantNow.plusSeconds(userForgotPasswordConfig.otpExpiresAtOffset.toSeconds)),
+              None,
             )
             .returningZIO(userOtpRow)
             .once(),
@@ -313,6 +319,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(
                 userForgotPasswordConfig.otpResendCooldown.toSeconds - userOtpExpiresAtBufferSeconds
@@ -347,6 +354,7 @@ class UserForgotPasswordServiceSpec
               OtpType.ForgotPassword,
               userOtpRow.otp,
               ExpiresAt(instantNow.plusSeconds(userForgotPasswordConfig.otpExpiresAtOffset.toSeconds)),
+              None,
             )
             .returningZIO(userOtpRow)
             .once(),
@@ -456,6 +464,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(userOtpExpiresAtBuffer)),
           )
 
@@ -535,6 +544,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(userOtpExpiresAtBuffer)),
           )
 
@@ -661,7 +671,7 @@ class UserForgotPasswordServiceSpec
 
       "fail with UnexpectedError when user details is missing for the user otp" in new TestContext {
         val userOtpRow = arbitrarySample[UserOtpRow]
-          .copy(otpType = OtpType.ForgotPassword)
+          .copy(otpType = OtpType.ForgotPassword, data = None)
 
         inSequence(
           userOtpRepositoryMock.getUserOtpByOtpID
@@ -699,6 +709,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
           )
 
         inSequence(
@@ -739,6 +750,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(userOtpExpiresAtBuffer)),
           )
 
@@ -792,6 +804,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(instantNow.minusSeconds(userOtpExpiresAtBuffer)),
           )
 
@@ -847,6 +860,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(userOtpExpiresAtBuffer)),
           )
 
