@@ -64,6 +64,20 @@ class AuthorizationRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, 
         } yield ()
       }
 
+      "return None for an archived user" in withContext { context =>
+        import context.*
+
+        for {
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(isArchived = true)
+
+          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+
+          userAccessRowOpt <- authorizationRepository.getUserAccess(userDetailsRow.userID)
+
+          _ = userAccessRowOpt shouldBe None
+        } yield ()
+      }
+
       "return None when the user has no details" in withContext { context =>
         import context.*
 
@@ -111,6 +125,34 @@ class AuthorizationRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, 
               )
             )
           } yield ()
+      }
+
+      "return None for an archived user, even with a current membership" in withContext { context =>
+        import context.*
+
+        for {
+          userDetailsRow         = arbitrarySample[UserDetailsRow].copy(isArchived = true)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow].copy(isArchived = false)
+          organizationUserRow    = arbitrarySample[OrganizationUserRow].copy(
+            organizationID = organizationDetailsRow.organizationID,
+            userID = userDetailsRow.userID,
+          )
+
+          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(
+            for {
+              _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+              _ <- organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
+            } yield ()
+          )
+
+          organizationAccessRowOpt <- authorizationRepository.getOrganizationAccess(
+            organizationDetailsRow.organizationID,
+            userDetailsRow.userID,
+          )
+
+          _ = organizationAccessRowOpt shouldBe None
+        } yield ()
       }
 
       "return the archive flag and the user's role for an archived organization" in withContext { context =>
