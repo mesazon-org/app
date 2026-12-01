@@ -19,10 +19,10 @@ trait UserManagementSmithyArbitraries extends UserManagementDomainArbitraries, I
         .map(_.transformInto[smithy.UserManagementUserPhoneNumberPutRequest])
     )
 
-  given arbUserManagementUserPhoneNumberConfirmPutRequestSmithy
-      : Arbitrary[smithy.UserManagementUserPhoneNumberConfirmPutRequest] = Arbitrary(
+  given arbUserManagementUserPhoneNumberVerifyPutRequestSmithy
+      : Arbitrary[smithy.UserManagementUserPhoneNumberVerifyPutRequest] = Arbitrary(
     Arbitrary
-      .arbitrary[UserManagementUserPhoneNumberConfirmPutRequest]
-      .map(_.transformInto[smithy.UserManagementUserPhoneNumberConfirmPutRequest])
+      .arbitrary[UserManagementUserPhoneNumberVerifyPutRequest]
+      .map(_.transformInto[smithy.UserManagementUserPhoneNumberVerifyPutRequest])
   )
 }

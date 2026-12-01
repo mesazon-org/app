@@ -17,7 +17,7 @@ service UserManagementService {
 
         UserManagementUserPhoneNumberPut
 
-        UserManagementUserPhoneNumberConfirmPut
+        UserManagementUserPhoneNumberVerifyPut
     ]
 }
 
@@ -45,15 +45,15 @@ operation UserManagementUserPhoneNumberPut {
         request: UserManagementUserPhoneNumberPutRequest
     }
     output: UserManagementUserPhoneNumberPutResponse
-    errors: [ValidationError, Unauthorized, Forbidden, Conflict, TooManyRequests, InternalServerError]
+    errors: [ValidationError, Unauthorized, Forbidden, TooManyRequests, InternalServerError]
 }
 
-@http(method: "PUT", uri: "/user-management/user/phone-number/confirm", code: 204)
-operation UserManagementUserPhoneNumberConfirmPut {
+@http(method: "PUT", uri: "/user-management/user/phone-number/verify", code: 204)
+operation UserManagementUserPhoneNumberVerifyPut {
     input := {
         @required
         @httpPayload
-        request: UserManagementUserPhoneNumberConfirmPutRequest
+        request: UserManagementUserPhoneNumberVerifyPutRequest
     }
     errors: [BadRequest, ValidationError, Unauthorized, UnauthorizedOtp, Forbidden, Conflict, InternalServerError]
 }

@@ -9,6 +9,8 @@ case class UserManagementConfig(
     sendPhoneNumberChangeOtpMaxRetries: Int,
     sendPhoneNumberChangeOtpRetryDelay: Duration,
     otpVerifyAttemptsMaxRetries: Int,
+    phoneNumberChangeRequestMaxAttempts: Int,
+    phoneNumberChangeRequestAttemptsWindow: Duration,
 )
 
 object UserManagementConfig {

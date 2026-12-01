@@ -20,10 +20,10 @@ final class UserManagementRequestValidator(phoneNumberDomainValidator: PhoneNumb
   ): IO[ServiceError.BadRequestError.ValidationError, UserManagementUserPhoneNumberPutRequest] =
     toValidatedRequestIO(validateUserManagementUserPhoneNumberPut(request))
 
-  def validatedUserManagementUserPhoneNumberConfirmPutRequest(
-      request: smithy.UserManagementUserPhoneNumberConfirmPutRequest
-  ): IO[ServiceError.BadRequestError.ValidationError, UserManagementUserPhoneNumberConfirmPutRequest] =
-    toValidatedRequestIO(validateUserManagementUserPhoneNumberConfirmPut(request))
+  def validatedUserManagementUserPhoneNumberVerifyPutRequest(
+      request: smithy.UserManagementUserPhoneNumberVerifyPutRequest
+  ): IO[ServiceError.BadRequestError.ValidationError, UserManagementUserPhoneNumberVerifyPutRequest] =
+    toValidatedRequestIO(validateUserManagementUserPhoneNumberVerifyPut(request))
 
   private def validateUserManagementUserPut(
       request: smithy.UserManagementUserPutRequest
@@ -39,14 +39,14 @@ final class UserManagementRequestValidator(phoneNumberDomainValidator: PhoneNumb
       .validate(request.phoneNumber.phoneCountryCode, request.phoneNumber.phoneNationalNumber)
       .map(_.map(UserManagementUserPhoneNumberPutRequest.apply))
 
-  private def validateUserManagementUserPhoneNumberConfirmPut(
-      request: smithy.UserManagementUserPhoneNumberConfirmPutRequest
-  ): UIO[ValidatedNec[InvalidFieldError, UserManagementUserPhoneNumberConfirmPutRequest]] =
+  private def validateUserManagementUserPhoneNumberVerifyPut(
+      request: smithy.UserManagementUserPhoneNumberVerifyPutRequest
+  ): UIO[ValidatedNec[InvalidFieldError, UserManagementUserPhoneNumberVerifyPutRequest]] =
     ZIO.succeed(
       (
         validateRequiredField("otpID", request.otpID, OtpID.either),
         validateRequiredField("otp", request.otp, Otp.either),
-      ).mapN(UserManagementUserPhoneNumberConfirmPutRequest.apply)
+      ).mapN(UserManagementUserPhoneNumberVerifyPutRequest.apply)
     )
 }
 

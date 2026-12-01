@@ -14,8 +14,8 @@ trait UserManagementDomainArbitraries extends GatewayArbitraries {
       Gen.resultOf(UserManagementUserPhoneNumberPutRequest.apply)
     )
 
-  given arbUserManagementUserPhoneNumberConfirmPutRequest: Arbitrary[UserManagementUserPhoneNumberConfirmPutRequest] =
+  given arbUserManagementUserPhoneNumberVerifyPutRequest: Arbitrary[UserManagementUserPhoneNumberVerifyPutRequest] =
     Arbitrary(
-      Gen.resultOf(UserManagementUserPhoneNumberConfirmPutRequest.apply)
+      Gen.resultOf(UserManagementUserPhoneNumberVerifyPutRequest.apply)
     )
 }

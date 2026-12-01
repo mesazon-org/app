@@ -102,22 +102,22 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
       }
     }
 
-    "validatedUserManagementUserPhoneNumberConfirmPutRequest" should {
-      "successfully validate a valid phone number change confirm request" in withContext { context =>
+    "validatedUserManagementUserPhoneNumberVerifyPutRequest" should {
+      "successfully validate a valid phone number verify request" in withContext { context =>
         import context.*
 
         for {
-          userManagementUserPhoneNumberConfirmPutRequest =
-            arbitrarySample[UserManagementUserPhoneNumberConfirmPutRequest]
+          userManagementUserPhoneNumberVerifyPutRequest =
+            arbitrarySample[UserManagementUserPhoneNumberVerifyPutRequest]
 
-          userManagementUserPhoneNumberConfirmPutRequestValidated <- userManagementRequestValidator
-            .validatedUserManagementUserPhoneNumberConfirmPutRequest(
-              userManagementUserPhoneNumberConfirmPutRequest
-                .transformInto[smithy.UserManagementUserPhoneNumberConfirmPutRequest]
+          userManagementUserPhoneNumberVerifyPutRequestValidated <- userManagementRequestValidator
+            .validatedUserManagementUserPhoneNumberVerifyPutRequest(
+              userManagementUserPhoneNumberVerifyPutRequest
+                .transformInto[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
             )
 
-          _ = userManagementUserPhoneNumberConfirmPutRequestValidated shouldBe
-            userManagementUserPhoneNumberConfirmPutRequest
+          _ = userManagementUserPhoneNumberVerifyPutRequestValidated shouldBe
+            userManagementUserPhoneNumberVerifyPutRequest
         } yield ()
       }
 
@@ -125,15 +125,15 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
         import context.*
 
         for {
-          userManagementUserPhoneNumberConfirmPutRequestSmithy =
-            arbitrarySample[smithy.UserManagementUserPhoneNumberConfirmPutRequest].copy(otp = "invalid-otp")
+          userManagementUserPhoneNumberVerifyPutRequestSmithy =
+            arbitrarySample[smithy.UserManagementUserPhoneNumberVerifyPutRequest].copy(otp = "invalid-otp")
 
-          validatedUserManagementUserPhoneNumberConfirmPutRequestResult <- userManagementRequestValidator
-            .validatedUserManagementUserPhoneNumberConfirmPutRequest(
-              userManagementUserPhoneNumberConfirmPutRequestSmithy
+          validatedUserManagementUserPhoneNumberVerifyPutRequestResult <- userManagementRequestValidator
+            .validatedUserManagementUserPhoneNumberVerifyPutRequest(
+              userManagementUserPhoneNumberVerifyPutRequestSmithy
             )
             .either
-          serviceError = validatedUserManagementUserPhoneNumberConfirmPutRequestResult.left.value
+          serviceError = validatedUserManagementUserPhoneNumberVerifyPutRequestResult.left.value
 
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
