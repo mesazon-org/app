@@ -7,6 +7,7 @@ case class UserOtpRow(
     userID: UserID,
     otp: Otp,
     otpType: OtpType,
+    data: Option[UserOtpData],
     createdAt: CreatedAt,
     updatedAt: UpdatedAt,
     expiresAt: ExpiresAt,
