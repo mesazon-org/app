@@ -21,7 +21,7 @@ trait UserDetailsRepository {
       onboardStageUpdate: OnboardStage,
       fullNameOptUpdate: Option[FullName] = None,
       phoneNumberOptUpdate: Option[PhoneNumber] = None,
-  ): IO[ServiceError, UserDetailsRow]
+  ): IO[ServiceError, Unit]
 
   def updateUserDetailsOptional(
       userID: UserID,
@@ -80,7 +80,7 @@ object UserDetailsRepository {
         onboardStageUpdate: OnboardStage,
         fullNameOptUpdate: Option[FullName],
         phoneNumberOptUpdate: Option[PhoneNumber],
-    ): IO[ServiceError, UserDetailsRow] =
+    ): IO[ServiceError, Unit] =
       updateUserDetailsRow(
         userID,
         Some(onboardStageUpdate),
@@ -101,7 +101,7 @@ object UserDetailsRepository {
         fullNameOptUpdate,
         phoneNumberOptUpdate,
         s"Failed to updateUserDetailsOptional: [$userID], [$onboardStageOptUpdate], [$fullNameOptUpdate], [$phoneNumberOptUpdate]",
-      ).unit
+      )
 
     override def getUserDetails(userID: UserID): IO[ServiceError, Option[UserDetailsRow]] =
       database
@@ -141,9 +141,9 @@ object UserDetailsRepository {
         fullNameOptUpdate: Option[FullName],
         phoneNumberOptUpdate: Option[PhoneNumber],
         errorMessage: String,
-    ): IO[ServiceError, UserDetailsRow] = for {
-      instantNow     <- timeProvider.instantNow
-      userDetailsRow <- database
+    ): IO[ServiceError, Unit] = for {
+      instantNow <- timeProvider.instantNow
+      _          <- database
         .transactionOrWiden(
           userDetailsQueries.updateUserDetails(
             userID,
@@ -154,7 +154,7 @@ object UserDetailsRepository {
           )
         )
         .mapError(catchUniqueConstraintViolation(errorMessage, uniqueConstraintViolationMessage))
-    } yield userDetailsRow
+    } yield ()
   }
 
   private def observed(repository: UserDetailsRepository): UserDetailsRepository = repository
