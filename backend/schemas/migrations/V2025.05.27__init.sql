@@ -42,27 +42,12 @@ create table user_otp
     user_id    uuid        not null,
     otp        text        not null,
     otp_type   text        not null,
+    data       jsonb,
     created_at timestamptz not null,
     updated_at timestamptz not null,
     expires_at timestamptz not null,
     primary key (otp_id),
     unique (user_id, otp_type)
-);
-
-create table user_phone_number_change
-(
-    user_id               uuid        not null,
-    otp_id                uuid        not null,
-    otp                   text        not null,
-    phone_region          text        not null,
-    phone_country_code    text        not null,
-    phone_national_number text        not null,
-    phone_number_e164     text        not null,
-    created_at            timestamptz not null,
-    updated_at            timestamptz not null,
-    expires_at            timestamptz not null,
-    primary key (user_id),
-    constraint fk_user_phone_number_change_user_details foreign key (user_id) references user_details (user_id)
 );
 
 create table user_token
