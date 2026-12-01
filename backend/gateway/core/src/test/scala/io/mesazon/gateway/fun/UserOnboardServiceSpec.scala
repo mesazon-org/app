@@ -220,6 +220,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt =
               ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
           )
@@ -258,7 +259,7 @@ class UserOnboardServiceSpec
             .once(),
           (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
           userOtpRepositoryMock.upsertUserOtp
-            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt)
+            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
             .returningZIO(userOtpRow)
             .once(),
           userActionAttemptRepositoryMock.deleteUserActionAttempt
@@ -297,6 +298,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt =
               ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
           )
@@ -336,7 +338,7 @@ class UserOnboardServiceSpec
             .once(),
           (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
           userOtpRepositoryMock.upsertUserOtp
-            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt)
+            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
             .returningZIO(userOtpRow)
             .once(),
           userActionAttemptRepositoryMock.deleteUserActionAttempt
@@ -371,6 +373,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = expiresAt,
           )
 
@@ -434,6 +437,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = expiresAt,
           )
 
@@ -467,6 +471,7 @@ class UserOnboardServiceSpec
               OtpType.PhoneVerification,
               userOtpRow.otp,
               ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
+              None,
             )
             .returningZIO(userOtpRow)
             .once(),
@@ -597,6 +602,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt =
               ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
           )
@@ -628,7 +634,7 @@ class UserOnboardServiceSpec
             .once(),
           (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
           userOtpRepositoryMock.upsertUserOtp
-            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt)
+            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
             .returningZIO(userOtpRow)
             .once(),
           userActionAttemptRepositoryMock.deleteUserActionAttempt
@@ -732,6 +738,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds + expiresAtBuffer)
             ),
@@ -799,6 +806,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds + expiresAtBuffer)
             ),
@@ -923,6 +931,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = ExpiresAt(instantNow.minusSeconds(expiresAtbuffer)),
           )
 
@@ -1023,6 +1032,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds + expiresAtBuffer)
             ),
@@ -1081,6 +1091,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds + expiresAtBuffer)
             ),
@@ -1139,6 +1150,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds + expiresAtBuffer)
             ),
@@ -1231,6 +1243,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt =
               ExpiresAt(Instant.now().plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds + 1)),
           )
@@ -1302,6 +1315,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt =
               ExpiresAt(Instant.now().plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds - 1)),
           )
