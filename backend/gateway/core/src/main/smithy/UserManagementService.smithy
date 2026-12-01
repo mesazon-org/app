@@ -45,7 +45,7 @@ operation UserManagementUserPhoneNumberPut {
         request: UserManagementUserPhoneNumberPutRequest
     }
     output: UserManagementUserPhoneNumberPutResponse
-    errors: [ValidationError, Unauthorized, Forbidden, Conflict, InternalServerError]
+    errors: [ValidationError, Unauthorized, Forbidden, Conflict, TooManyRequests, InternalServerError]
 }
 
 @http(method: "PUT", uri: "/user-management/user/phone-number/confirm", code: 204)
