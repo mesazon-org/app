@@ -85,7 +85,7 @@ Archive/delete operations prove the documented missing/already-completed behavio
 
 Use simple, distinct hardcoded strings when acceptance setup needs different valid names, SKUs, or similar text values. Sample the surrounding models through their existing arbitraries and override only those fixture fields. For optional strings, preserve generated presence with `Gen.option(Gen.const(...))`, for example `arbitrarySample(Gen.option(Gen.const(CatalogueItemVariantSku.assume("sku1"))))` and a second fixture using `"sku2"`.
 
-Do not build random prefixes/suffixes, repeat length/trim rules, or assert that these fixture strings differ. Their constants establish the setup; string validation and generator correctness belong to lower-level tests. This is an acceptance-specific exception to the general arbitrary-data and fixture-distinctness assertion rules. Keep arbitrary business statuses and other unrelated fields. Endpoint conflict scenarios still assert the actual uniqueness rejection and unchanged state required by their contract.
+Do not build random prefixes/suffixes, repeat length/trim rules, or assert that these fixture strings differ. Their constants establish the setup; string validation and generator correctness belong to lower-level tests. This applies the general hand-written-distinct-values rule ([Scala tests](../standards/scala.md#data-and-assertions); `assume` is allowed in every test scope, [Iron](../standards/iron.md#unchecked-construction-assume)). Keep arbitrary business statuses and other unrelated fields. Endpoint conflict scenarios still assert the actual uniqueness rejection and unchanged state required by their contract.
 
 ## Test layout
 

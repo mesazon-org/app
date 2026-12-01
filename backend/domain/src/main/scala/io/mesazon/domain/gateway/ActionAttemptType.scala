@@ -8,4 +8,5 @@ enum ActionAttemptType {
   case PhoneVerificationVerifyOTP
   case EmailVerificationOtpLifetime
   case PhoneNumberChangeVerifyOTP
+  case PhoneNumberChangeRequest
 }

@@ -1,5 +1,7 @@
 package io.mesazon.domain.gateway
 
+import java.time.Instant
+
 sealed abstract class ServiceError(
     val errorType: String,
     val message: String,
@@ -31,6 +33,12 @@ object ServiceError {
       override val message: String,
       override val underlying: Option[Throwable] = None,
   ) extends ServiceError("ConflictError", message, underlying)
+
+  // 429
+  sealed abstract class TooManyRequestsError(
+      override val message: String,
+      override val underlying: Option[Throwable] = None,
+  ) extends ServiceError("TooManyRequestsError", message, underlying)
 
   // 500
   sealed abstract class InternalServerError(
@@ -122,6 +130,22 @@ object ServiceError {
   object ConflictError {
     case class UniqueConstraintViolation(error: String, throwable: Throwable)
         extends ConflictError(error, Some(throwable))
+  }
+
+  object TooManyRequestsError {
+    case class OtpResendNotAllowedError(userID: UserID, otpType: OtpType, otpResendAllowedAt: Instant)
+        extends TooManyRequestsError(
+          s"OTP resend not allowed for userID: [$userID] and otpType: [$otpType] until [$otpResendAllowedAt]"
+        )
+
+    case class OtpRequestLimitReachedError(
+        userID: UserID,
+        otpType: OtpType,
+        attemptsMax: Int,
+        otpRequestAllowedAt: Instant,
+    ) extends TooManyRequestsError(
+          s"OTP request limit of [$attemptsMax] reached for userID: [$userID] and otpType: [$otpType] until [$otpRequestAllowedAt]"
+        )
   }
 
   object InternalServerError {

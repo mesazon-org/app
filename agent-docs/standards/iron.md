@@ -28,6 +28,14 @@ Reusable refined-newtype rules. Related: [validation](../features/flow/02-valida
 - To reuse a value across an API shaped around a different but structurally identical newtype (same base type, same constraint), convert with `.to[Target]` (`io.mesazon.domain.to`, defined in `domain.scala` alongside `SameRefinement`) instead of a manual `Target.assume(source.value)`. It only compiles when both newtypes share the same base type and constraint, so a mismatched conversion is a compile error, not a runtime bug; there is no check to write or test.
 - Do not add `.to[Target]` for two newtypes that happen to both wrap `String` but encode different constraints — that pair is deliberately excluded, not a bug in the extension.
 
+## Unchecked construction (`assume`)
+
+`assume` builds a newtype without validating it (user decision, issue 607).
+
+- Test code may call `.assume(...)` freely in every test scope: unit, functional, repository/integration, acceptance, and the test-kit arbitraries and helpers (including `backend/test-kit/src/main`). Use it, for example, to hand-write a fixed value (`FullName.assume("Full Name")`). Two values that must differ are two distinct hand-written literals ([Scala tests](scala.md#data-and-assertions)).
+- Production code (compile scope, `src/main` of every module other than `backend/test-kit`) never calls `.assume` unless the user has explicitly approved that specific use. Validate through the newtype's checked constructor, or convert with `.to[Target]` (below). Raise a proposed new production use as a user question.
+- Pre-existing production uses, not yet approved or removed: the `fromE164`/`fromUserAccountID`/`fromWhatsAppPhoneNumber`/`fromChatID`/`fromGroupID` builders on `WahaPhone`, `UserAccountID`, `WhatsAppPhoneNumber` and `ChatID` in `backend/domain/.../waha/waha.scala`; `MessageText.assume` in `backend/waha/core/.../WahaClient.scala`; `waha.SessionID.assume("testing")` (two calls) in `backend/gateway/core/.../stream/ReplyingToMessagesCronJobStream.scala`. Do not add to this list without user approval.
+
 ## Refined newtypes as jsoniter map keys
 
 - `JsonCodecMaker.make` auto-derives a `JsonKeyCodec` for a `Map` key type; for a refined newtype's chained opaque types (`RefinedType.T` through Iron's `IronType`), that auto-derivation `StackOverflowError`s while dealiasing. Avoid it: never put a refined-newtype key inside a macro-derived `Map` codec without a hand-written `JsonKeyCodec` already in scope.

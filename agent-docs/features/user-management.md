@@ -115,13 +115,13 @@ The steps run in this order; the number is always checked before the resend time
    - At exactly `createdAt + resendAtOffset` the freeze is over.
    - The client gets only the fixed `TooManyRequests` body (`code`, `message`); the `otpID` and the resend instant are only logged.
 6. Otherwise (no pending change, or the resend timer has run out):
-   1. `otpGenerator.generateOtp`.
-   2. Text it with `twilioClient.sendOtpSms(phoneNumberE164, otp)`. The send is retried with `Schedule.recurs(sendPhoneNumberChangeOtpMaxRetries) && Schedule.exponential(sendPhoneNumberChangeOtpRetryDelay)` and skipped when `is-dev` is true.
-   3. `userOtpRepository.upsertUserOtp(userID, OtpType.PhoneNumberChange, otp, ExpiresAt(instantNow + otpPhoneNumberChangeExpiresAtOffset), Some(UserOtpData.PhoneNumberChange(phoneNumber)))`.
-   4. `userActionAttemptRepository.deleteUserActionAttempt(userID, PhoneNumberChangeVerifyOTP)`.
+   1. `userActionAttemptRepository.deleteUserActionAttempt(userID, PhoneNumberChangeVerifyOTP)`: the wrong-try counter is reset first (user decision, issue 607). If the reset fails, the request is `500` and nothing is texted or stored.
+   2. `otpGenerator.generateOtp`.
+   3. Text it with `twilioClient.sendOtpSms(phoneNumberE164, otp)`. The send is retried with `Schedule.recurs(sendPhoneNumberChangeOtpMaxRetries) && Schedule.exponential(sendPhoneNumberChangeOtpRetryDelay)` and skipped when `is-dev` is true.
+   4. `userOtpRepository.upsertUserOtp(userID, OtpType.PhoneNumberChange, otp, ExpiresAt(instantNow + otpPhoneNumberChangeExpiresAtOffset), Some(UserOtpData.PhoneNumberChange(phoneNumber)))`.
    5. Return the new `otpID` with the full configured `otpExpiresInSeconds` (45) and `otpResendInSeconds` (30).
 
-**Text first, then store.** A final send failure propagates `TwilioClient`'s `InternalServerError.UnexpectedError` (`500 INTERNAL_SERVER_ERROR`, as in onboarding), and nothing is stored. Any earlier pending change stays as it was; its resend timer had already run out, so asking again texts a new passcode at once.
+**Text first, then store.** A final send failure propagates `TwilioClient`'s `InternalServerError.UnexpectedError` (`500 INTERNAL_SERVER_ERROR`, as in onboarding), and nothing is stored; the counter has already been reset. Any earlier pending change stays as it was; its resend timer had already run out, so asking again texts a new passcode at once.
 
 Onboarding stores first; this flow does not. That way a failed text never leaves an unreceived passcode blocking the person for 30 seconds. If the store fails after a successful text, the request is `500` and the texted passcode does not work; asking again texts a new one.
 
@@ -134,7 +134,7 @@ This mirrors `POST /onboard/verify/phone-number` ([User Onboarding](user-onboard
 3. `userActionAttemptRepository.getAndIncreaseUserActionAttempt(userID, PhoneNumberChangeVerifyOTP)`. Attempts above `otpVerifyAttemptsMaxRetries` (5) → `deleteUserOtp` and `401 UnauthorizedOtp`, without checking the code. The log states the attempt count and the max.
 4. `expiresAt` before `instantNow` → `deleteUserOtp` and `401 UnauthorizedOtp`. At exactly `expiresAt` the passcode still works.
 
-   **Passcode deletes never fail the request (user decision, issue 607).** Every `deleteUserOtp` in this confirm runs after the outcome is decided: the `401` in steps 3 and 4, the `409` below, and the success in step 6. A failing delete is recovered with `.catchAllCause(cause => ZIO.logErrorCause("Failed to delete phone number change OTP for otpID: [<otpID>], userID: [<userID>]", cause))` ([Scala](../standards/scala.md), best-effort recovery) and the request still returns its decided result. The leftover passcode stays until it is replaced or expires.
+   **Passcode and counter deletes never fail the request (user decision, issue 607).** Every `deleteUserOtp` in this confirm runs after the outcome is decided: the `401` in steps 3 and 4, the `409` below, and the success in step 6. The counter delete after a successful switch (step 6.4) is recovered the same way, logging `Failed to delete phone number change OTP attempts for userID: [<userID>]`. A failing delete is recovered with `.catchAllCause(cause => ZIO.logErrorCause("Failed to delete phone number change OTP for otpID: [<otpID>], userID: [<userID>]", cause))` ([Scala](../standards/scala.md), best-effort recovery) and the request still returns its decided result. The leftover passcode stays until it is replaced or expires.
 5. A wrong code → `400 BadRequest` (`OtpVerifyError`). The dev code `123QWE` counts as correct when `is-dev` is on (`verifyOtpInDev`). Nothing is deleted, and the passcode still works.
 6. A correct code:
    1. Take the number from `data` (`500` if it is missing; see storage above).
@@ -151,7 +151,7 @@ The pending change is deleted because it can no longer succeed while the number 
 
 **Not one transaction.** The phone update, the passcode delete and the counter delete are separate repository calls, as in onboarding.
 
-- If the passcode delete fails after the number switched, it is logged and the counter delete still runs; the request succeeds. If the counter delete fails, the request is `500`; confirming again with the same passcode writes the same number (no conflict with itself) and finishes the deletes.
+- If the passcode delete or the counter delete fails after the number switched, it is logged and the request still succeeds. A leftover passcode can only switch to the same number again; a leftover counter is reset by the next passcode request.
 - A confirm that loses a race with a replacing request still switches to the number its passcode proved. The delete keyed by `otpID` never removes the newer passcode.
 
 **Dev mode**: `user-management.is-dev` (`IS_DEV`) skips the text and also accepts `123QWE` at confirm, as onboarding and forgot password do. It must stay off in production.
@@ -311,7 +311,7 @@ Built for the profile, name and phone-change endpoints (slices 1–3); the archi
   - the own-number `400` from the caller's row, and the request-time `409` from `isUniqueUserPhoneNumber` returning `false`;
   - the caller's row missing, or missing its phone number, giving `500` at the phone-change request;
   - a `RepositoryError` from `getUserDetails` or from `isUniqueUserPhoneNumber` at the phone-change request, texting and storing nothing;
-  - a text retried then sent (`maxRetries + 1` calls), and a final text failure (nothing stored, counter untouched);
+  - a text retried then sent (`maxRetries + 1` calls), and a final text failure (nothing stored; the counter was already reset); a failing counter reset (`500`, nothing texted or stored); a failing counter delete after a successful switch (logged, still `204`);
   - dev mode skipping the text and accepting `123QWE`;
   - the last allowed attempt (counter at max) succeeding;
   - a `PhoneNumberChange` passcode without data giving `500`;
@@ -372,5 +372,5 @@ Built for the profile, name and phone-change endpoints (slices 1–3); the archi
 
 **Test data:**
 
-- `GatewayArbitraries.arbPhoneNumber` draws from large per-region ranges, so two draws almost never match but are not guaranteed to differ. Any test that needs the requested number to differ from the account's number, or two accounts to hold different numbers, forces it explicitly.
+- `GatewayArbitraries.arbPhoneNumber` draws from large per-region ranges, so two draws almost never match but are not guaranteed to differ. Any test that needs two numbers (or passcodes, names, onboard stages) to differ hand-writes two distinct fixed values, for example literal `PhoneNumber`s built with `PhoneRegion.assume`/`PhoneCountryCode.assume`/`PhoneNationalNumber.assume`/`PhoneNumberE164.assume` from valid CY/GB mobiles; they never draw until different (user decision, issue 607; [Acceptance testing](../project/acceptance-testing.md) hard-coded distinct values).
 - `RepositoryArbitraries.arbUserOtpRow` must keep `data` consistent with `otpType`: `Some(PhoneNumberChange(...))` only for `PhoneNumberChange`, `None` otherwise.
