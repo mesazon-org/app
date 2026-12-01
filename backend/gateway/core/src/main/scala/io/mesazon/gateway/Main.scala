@@ -80,7 +80,6 @@ object Main extends ZIOAppDefault {
       AuthorizationRepository.live,
       CustomerBookRepository.live,
       CatalogueRepository.live,
-      UserManagementRepository.live,
 
       // Queries
       WahaQueries.live,
@@ -93,7 +92,6 @@ object Main extends ZIOAppDefault {
       AuthorizationQueries.live,
       CustomerBookQueries.live,
       CatalogueQueries.live,
-      UserManagementQueries.live,
 
       // State
       AuthState.live,
