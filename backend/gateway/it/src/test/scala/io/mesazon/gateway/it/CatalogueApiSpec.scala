@@ -4071,6 +4071,122 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
+      "fail with an InternalServerError when the user's account is archived on every endpoint" in withContext {
+        context =>
+          import context.*
+
+          for {
+            userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
+              onboardStage = OnboardStage.PhoneVerified,
+              isArchived = true,
+            )
+            userID           = userDetailsRowArchived.userID
+            organizationID   = arbitrarySample[OrganizationID]
+            catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+              organizationID = organizationID,
+              isArchived = false,
+            )
+            catalogueItemVariantRow = arbitrarySample[CatalogueItemVariantRow].copy(
+              organizationID = organizationID,
+              catalogueItemID = catalogueItemRow.catalogueItemID,
+              isArchived = false,
+            )
+            catalogueItemVariantRowSibling = arbitrarySample[CatalogueItemVariantRow].copy(
+              organizationID = organizationID,
+              catalogueItemID = catalogueItemRow.catalogueItemID,
+              isArchived = false,
+            )
+
+            _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow))
+            _ <- postgresClient.executeQuery(
+              catalogueQueries.insertCatalogueItemVariantRows(
+                List(catalogueItemVariantRow, catalogueItemVariantRowSibling)
+              )
+            )
+
+            catalogueItemPostRequest      = arbitrarySample[smithy.CatalogueItemPostRequest]
+            catalogueItemBatchPostRequest = arbitrarySample[smithy.CatalogueItemBatchPostRequest]
+            catalogueItemPutRequest       = arbitrarySample[smithy.CatalogueItemPutRequest]
+            catalogueItemName             = arbitrarySample[CatalogueItemName]
+
+            organizationDetailsRowArchivedOwner = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationID, isArchived = false)
+            organizationUserRowArchivedOwner = arbitrarySample[OrganizationUserRow]
+              .copy(organizationID = organizationID, userID = userID, userRole = OrganizationUserRole.Owner)
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived))
+            _ <- postgresClient.executeQuery(
+              for {
+                _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRowArchivedOwner)
+                _ <- organizationManagementQueries.insertOrganizationUserRow(organizationUserRowArchivedOwner)
+              } yield ()
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userID)
+
+            responses <- ZIO.collectAllPar(
+              List(
+                gatewayClient.catalogueItemPost[smithy.InternalServerError](
+                  catalogueItemPostRequest,
+                  Some(organizationID),
+                  Some(accessJwt.accessToken),
+                ),
+                gatewayClient.catalogueItemBatchPost[smithy.InternalServerError](
+                  catalogueItemBatchPostRequest,
+                  Some(organizationID),
+                  Some(accessJwt.accessToken),
+                ),
+                gatewayClient.catalogueItemPut[smithy.InternalServerError](
+                  catalogueItemPutRequest,
+                  catalogueItemRow.catalogueItemID,
+                  Some(organizationID),
+                  Some(accessJwt.accessToken),
+                ),
+                gatewayClient.catalogueItemArchivePut[smithy.InternalServerError](
+                  catalogueItemRow.catalogueItemID,
+                  Some(organizationID),
+                  Some(accessJwt.accessToken),
+                ),
+                gatewayClient.catalogueItemVariantArchivePut[smithy.InternalServerError](
+                  catalogueItemRow.catalogueItemID,
+                  catalogueItemVariantRow.catalogueItemVariantID,
+                  Some(organizationID),
+                  Some(accessJwt.accessToken),
+                ),
+                gatewayClient.catalogueItemGet[smithy.InternalServerError](
+                  catalogueItemRow.catalogueItemID,
+                  Some(organizationID),
+                  Some(accessJwt.accessToken),
+                ),
+                gatewayClient.catalogueItemSummaryGet[smithy.InternalServerError](
+                  Nil,
+                  Some(organizationID),
+                  Some(accessJwt.accessToken),
+                ),
+                gatewayClient.catalogueItemUniquenessGet[smithy.InternalServerError](
+                  Some(catalogueItemName.value),
+                  None,
+                  None,
+                  None,
+                  Some(organizationID),
+                  Some(accessJwt.accessToken),
+                ),
+              )
+            )
+
+            _ = responses.map(_.code) shouldBe List.fill(8)(StatusCode.InternalServerError)
+            _ = responses.map(_.body.left.toOption) shouldBe List.fill(8)(Some(smithy.InternalServerError()))
+
+            catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
+            catalogueItemVariantRowsAll <- postgresClient.executeQuery(
+              catalogueQueries.getAllCatalogueItemVariantRowsTesting
+            )
+
+            _ = catalogueItemRowsAll shouldBe List(catalogueItemRow)
+            _ = catalogueItemVariantRowsAll.toSet shouldBe Set(catalogueItemVariantRow, catalogueItemVariantRowSibling)
+          } yield ()
+      }
+
       "fail with an InternalServerError when the user does not belong to the organization on every endpoint" in withContext {
         context =>
           import context.*
