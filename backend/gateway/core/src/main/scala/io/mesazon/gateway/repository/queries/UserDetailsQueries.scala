@@ -44,15 +44,15 @@ final class UserDetailsQueries(config: RepositoryConfig) {
 
   def updateUserDetails(
       userID: UserID,
-      onboardStageUpdate: OnboardStage,
+      onboardStageOptUpdate: Option[OnboardStage],
       updatedAtUpdate: UpdatedAt,
       fullNameOptUpdate: Option[FullName] = None,
       phoneNumberOptUpdate: Option[PhoneNumber] = None,
   ): TranzactIO[UserDetailsRow] = {
     val updates = NonEmptyList.of(
-      fr"onboard_stage = $onboardStageUpdate",
-      fr"updated_at = $updatedAtUpdate",
+      fr"updated_at = $updatedAtUpdate"
     ) ++ List(
+      onboardStageOptUpdate.map(v => fr"onboard_stage = $v"),
       fullNameOptUpdate.map(v => fr"full_name = $v"),
       phoneNumberOptUpdate.map(v => fr"phone_region = ${v.phoneRegion}"),
       phoneNumberOptUpdate.map(v => fr"phone_country_code = ${v.phoneCountryCode}"),

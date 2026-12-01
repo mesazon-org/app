@@ -23,6 +23,13 @@ trait UserDetailsRepository {
       phoneNumberOptUpdate: Option[PhoneNumber] = None,
   ): IO[ServiceError, UserDetailsRow]
 
+  def updateUserDetailsOptional(
+      userID: UserID,
+      onboardStageOptUpdate: Option[OnboardStage] = None,
+      fullNameOptUpdate: Option[FullName] = None,
+      phoneNumberOptUpdate: Option[PhoneNumber] = None,
+  ): IO[ServiceError, Unit]
+
   def getUserDetails(userID: UserID): IO[ServiceError, Option[UserDetailsRow]]
 
   def getUserDetailsByEmail(email: Email): IO[ServiceError, Option[UserDetailsRow]]
@@ -78,25 +85,28 @@ object UserDetailsRepository {
         onboardStageUpdate: OnboardStage,
         fullNameOptUpdate: Option[FullName],
         phoneNumberOptUpdate: Option[PhoneNumber],
-    ): IO[ServiceError, UserDetailsRow] = for {
-      instantNow     <- timeProvider.instantNow
-      userDetailsRow <- database
-        .transactionOrWiden(
-          userDetailsQueries.updateUserDetails(
-            userID,
-            onboardStageUpdate,
-            UpdatedAt(instantNow),
-            fullNameOptUpdate,
-            phoneNumberOptUpdate,
-          )
-        )
-        .mapError(
-          catchUniqueConstraintViolation(
-            s"Failed to updateUserDetails: [$userID], [$onboardStageUpdate], [$fullNameOptUpdate], [$phoneNumberOptUpdate]",
-            uniqueConstraintViolationMessage,
-          )
-        )
-    } yield userDetailsRow
+    ): IO[ServiceError, UserDetailsRow] =
+      updateUserDetailsRow(
+        userID,
+        Some(onboardStageUpdate),
+        fullNameOptUpdate,
+        phoneNumberOptUpdate,
+        s"Failed to updateUserDetails: [$userID], [$onboardStageUpdate], [$fullNameOptUpdate], [$phoneNumberOptUpdate]",
+      )
+
+    override def updateUserDetailsOptional(
+        userID: UserID,
+        onboardStageOptUpdate: Option[OnboardStage],
+        fullNameOptUpdate: Option[FullName],
+        phoneNumberOptUpdate: Option[PhoneNumber],
+    ): IO[ServiceError, Unit] =
+      updateUserDetailsRow(
+        userID,
+        onboardStageOptUpdate,
+        fullNameOptUpdate,
+        phoneNumberOptUpdate,
+        s"Failed to updateUserDetailsOptional: [$userID], [$onboardStageOptUpdate], [$fullNameOptUpdate], [$phoneNumberOptUpdate]",
+      ).unit
 
     override def getUserDetails(userID: UserID): IO[ServiceError, Option[UserDetailsRow]] =
       database
@@ -142,6 +152,27 @@ object UserDetailsRepository {
       case "uq_user_details_phone_number" =>
         "The phone number given already belongs to a different account"
     }
+
+    private def updateUserDetailsRow(
+        userID: UserID,
+        onboardStageOptUpdate: Option[OnboardStage],
+        fullNameOptUpdate: Option[FullName],
+        phoneNumberOptUpdate: Option[PhoneNumber],
+        errorMessage: String,
+    ): IO[ServiceError, UserDetailsRow] = for {
+      instantNow     <- timeProvider.instantNow
+      userDetailsRow <- database
+        .transactionOrWiden(
+          userDetailsQueries.updateUserDetails(
+            userID,
+            onboardStageOptUpdate,
+            UpdatedAt(instantNow),
+            fullNameOptUpdate,
+            phoneNumberOptUpdate,
+          )
+        )
+        .mapError(catchUniqueConstraintViolation(errorMessage, uniqueConstraintViolationMessage))
+    } yield userDetailsRow
   }
 
   private def observed(repository: UserDetailsRepository): UserDetailsRepository = repository

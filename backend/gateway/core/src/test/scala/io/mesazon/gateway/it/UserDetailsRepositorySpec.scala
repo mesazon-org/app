@@ -260,6 +260,153 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
       }
     }
 
+    "updateUserDetailsOptional" should {
+      "update the full name, leaving the onboard stage and phone number unchanged" in new TestContext {
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(
+            createdAt = CreatedAt(instantNow),
+            updatedAt = UpdatedAt(instantNow),
+          )
+
+        val instantNowUpdated = instantNow.plusSeconds(10)
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNowUpdated)
+            .once()
+        )
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+
+        val fullNameUpdate = arbitrarySample[FullName]
+
+        userDetailsRepository
+          .updateUserDetailsOptional(
+            userID = userDetailsRow.userID,
+            fullNameOptUpdate = Some(fullNameUpdate),
+          )
+          .zioValue
+
+        val userDetailsRowsAll =
+          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+
+        userDetailsRowsAll should have size 1
+        userDetailsRowsAll.head shouldBe userDetailsRow.copy(
+          fullName = Some(fullNameUpdate),
+          updatedAt = UpdatedAt(instantNowUpdated),
+        )
+      }
+
+      "update the phone number, leaving the onboard stage and full name unchanged" in new TestContext {
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(
+            createdAt = CreatedAt(instantNow),
+            updatedAt = UpdatedAt(instantNow),
+          )
+
+        val instantNowUpdated = instantNow.plusSeconds(10)
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNowUpdated)
+            .once()
+        )
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+
+        val phoneNumberUpdate = arbitrarySample[PhoneNumber]
+
+        userDetailsRepository
+          .updateUserDetailsOptional(
+            userID = userDetailsRow.userID,
+            phoneNumberOptUpdate = Some(phoneNumberUpdate),
+          )
+          .zioValue
+
+        val userDetailsRowsAll =
+          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+
+        userDetailsRowsAll should have size 1
+        userDetailsRowsAll.head shouldBe userDetailsRow.copy(
+          phoneNumber = Some(phoneNumberUpdate),
+          updatedAt = UpdatedAt(instantNowUpdated),
+        )
+      }
+
+      "leave the onboard stage unchanged when no onboard stage is given, moving only the update time" in new TestContext {
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(
+            createdAt = CreatedAt(instantNow),
+            updatedAt = UpdatedAt(instantNow),
+          )
+
+        val instantNowUpdated = instantNow.plusSeconds(10)
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNowUpdated)
+            .once()
+        )
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+
+        userDetailsRepository
+          .updateUserDetailsOptional(
+            userID = userDetailsRow.userID
+          )
+          .zioValue
+
+        val userDetailsRowsAll =
+          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+
+        userDetailsRowsAll should have size 1
+        userDetailsRowsAll.head shouldBe userDetailsRow.copy(
+          updatedAt = UpdatedAt(instantNowUpdated)
+        )
+      }
+
+      "fail with a UniqueConstraintViolation when the phone number given already belongs to a different account, leaving both rows unchanged" in new TestContext {
+        val phoneNumberExisting = arbitrarySample[PhoneNumber]
+
+        val userDetailsRowExisting = arbitrarySample[UserDetailsRow]
+          .copy(
+            email = Email.assume("user1@example.com"),
+            phoneNumber = Some(phoneNumberExisting),
+          )
+        val userDetailsRowTarget = arbitrarySample[UserDetailsRow]
+          .copy(
+            email = Email.assume("user2@example.com"),
+            phoneNumber = None,
+          )
+
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNow)
+            .once()
+        )
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowExisting)).zioValue
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowTarget)).zioValue
+
+        val serviceError = userDetailsRepository
+          .updateUserDetailsOptional(
+            userID = userDetailsRowTarget.userID,
+            phoneNumberOptUpdate = Some(phoneNumberExisting),
+          )
+          .zioError
+
+        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
+        serviceError.message shouldBe "The phone number given already belongs to a different account"
+        serviceError.underlying.value shouldBe a[DbException]
+
+        val userDetailsRowsAll =
+          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+
+        userDetailsRowsAll should contain theSameElementsAs List(userDetailsRowExisting, userDetailsRowTarget)
+      }
+    }
+
     "getUserDetails" should {
       "successfully get existing details for a user by user ID" in new TestContext {
         val userDetailsRow = arbitrarySample[UserDetailsRow]
