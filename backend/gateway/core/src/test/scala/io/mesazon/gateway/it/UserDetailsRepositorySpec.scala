@@ -132,7 +132,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
         val fullNameOptUpdate    = arbitrarySample[Option[FullName]]
         val phoneNumberOptUpdate = arbitrarySample[Option[PhoneNumber]]
 
-        val userDetailsRowUpdate = userDetailsRepository
+        userDetailsRepository
           .updateUserDetails(
             userID = userDetailsRow.userID,
             onboardStageUpdate = onboardStageUpdate,
@@ -149,7 +149,6 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
         userDetailsRowsAll.head.email shouldBe userDetailsRow.email
         userDetailsRowsAll.head.createdAt shouldBe userDetailsRow.createdAt
         userDetailsRowsAll.head.updatedAt should not be userDetailsRow.updatedAt
-        userDetailsRowsAll.head shouldBe userDetailsRowUpdate
         userDetailsRowsAll.head shouldBe userDetailsRow.copy(
           onboardStage = onboardStageUpdate,
           fullName = fullNameOptUpdate orElse userDetailsRow.fullName,
@@ -158,7 +157,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
         )
       }
 
-      "fail to update details for a not existing user" in new TestContext {
+      "change nothing for a user that does not exist" in new TestContext {
         inSequence(
           (() => timeProviderMock.instantNow)
             .expects()
@@ -166,22 +165,28 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once()
         )
 
+        val userDetailsRowOther = arbitrarySample[UserDetailsRow]
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther)).zioValue
+
         val userID               = arbitrarySample[UserID]
         val onboardStageUpdate   = arbitrarySample[OnboardStage]
         val fullNameOptUpdate    = arbitrarySample[Option[FullName]]
         val phoneNumberOptUpdate = arbitrarySample[Option[PhoneNumber]]
 
-        val serviceError = userDetailsRepository
+        userDetailsRepository
           .updateUserDetails(
             userID = userID,
             onboardStageUpdate = onboardStageUpdate,
             fullNameOptUpdate = fullNameOptUpdate,
             phoneNumberOptUpdate = phoneNumberOptUpdate,
           )
-          .zioError
+          .zioValue
 
-        serviceError.underlying.value shouldBe a[DbException]
-        serviceError.message shouldBe s"Failed to updateUserDetails: [$userID], [$onboardStageUpdate], [$fullNameOptUpdate], [$phoneNumberOptUpdate]"
+        val userDetailsRowsAll =
+          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+
+        userDetailsRowsAll shouldBe List(userDetailsRowOther)
       }
 
       "fail with ConflictError when the phone number given already belongs to a different account, even when that account was never phone-verified" in new TestContext {
@@ -243,7 +248,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
 
         postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
 
-        val userDetailsRowUpdate = userDetailsRepository
+        userDetailsRepository
           .updateUserDetails(
             userID = userDetailsRow.userID,
             onboardStageUpdate = userDetailsRow.onboardStage,
@@ -255,7 +260,6 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll should have size 1
-        userDetailsRowsAll.head shouldBe userDetailsRowUpdate
         userDetailsRowsAll.head shouldBe userDetailsRow.copy(updatedAt = UpdatedAt(instantNowUpdated))
       }
     }
@@ -419,7 +423,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
         )
       }
 
-      "fail to update details for a not existing user" in new TestContext {
+      "change nothing for a user that does not exist" in new TestContext {
         inSequence(
           (() => timeProviderMock.instantNow)
             .expects()
@@ -427,22 +431,28 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once()
         )
 
+        val userDetailsRowOther = arbitrarySample[UserDetailsRow]
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther)).zioValue
+
         val userID                = arbitrarySample[UserID]
         val onboardStageOptUpdate = arbitrarySample[Option[OnboardStage]]
         val fullNameOptUpdate     = arbitrarySample[Option[FullName]]
         val phoneNumberOptUpdate  = arbitrarySample[Option[PhoneNumber]]
 
-        val serviceError = userDetailsRepository
+        userDetailsRepository
           .updateUserDetailsOptional(
             userID = userID,
             onboardStageOptUpdate = onboardStageOptUpdate,
             fullNameOptUpdate = fullNameOptUpdate,
             phoneNumberOptUpdate = phoneNumberOptUpdate,
           )
-          .zioError
+          .zioValue
 
-        serviceError.underlying.value shouldBe a[DbException]
-        serviceError.message shouldBe s"Failed to updateUserDetailsOptional: [$userID], [$onboardStageOptUpdate], [$fullNameOptUpdate], [$phoneNumberOptUpdate]"
+        val userDetailsRowsAll =
+          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+
+        userDetailsRowsAll shouldBe List(userDetailsRowOther)
       }
 
       "fail with a UniqueConstraintViolation when the phone number given already belongs to a different account, leaving both rows unchanged" in new TestContext {

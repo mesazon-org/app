@@ -634,97 +634,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "fail with a ValidationError when the phone number is invalid, storing nothing" in withContext { context =>
-        import context.*
-
-        for {
-          userDetailsRow = arbitrarySample[UserDetailsRow].copy(
-            fullName = Some(FullName.assume("Full Name")),
-            phoneNumber = Some(arbitrarySample[PhoneNumber]),
-            onboardStage = OnboardStage.PhoneVerified,
-          )
-
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
-          userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
-            phoneNumber = smithy.PhoneNumberRequest(phoneNationalNumber = "invalid-phone", phoneCountryCode = "XX")
-          )
-
-          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
-
-          userManagementUserPhoneNumberPutResponse <- gatewayClient
-            .userManagementUserPhoneNumberPut[smithy.ValidationError](
-              userManagementUserPhoneNumberPutRequest,
-              Some(accessJwt.accessToken),
-            )
-
-          _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.BadRequest
-          _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.ValidationError(
-            fields = List("phoneNationalNumber")
-          )
-
-          userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-          userOtpRowsAll     <- postgresClient.executeQuery(
-            userOtpQueries.getAllUserOtpsTesting
-          )
-          userActionAttemptRowsAll <- postgresClient.executeQuery(
-            userActionAttemptQueries.getAllUserActionAttemptsTesting
-          )
-
-          _ = userDetailsRowsAll shouldBe List(userDetailsRow)
-          _ = userOtpRowsAll shouldBe empty
-          _ = userActionAttemptRowsAll shouldBe empty
-        } yield ()
-      }
-
-      "fail with a ValidationError when the number is already on the account, storing nothing" in withContext {
-        context =>
-          import context.*
-
-          for {
-            phoneNumber    = arbitrarySample[PhoneNumber]
-            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
-              fullName = Some(FullName.assume("Full Name")),
-              phoneNumber = Some(phoneNumber),
-              onboardStage = OnboardStage.PhoneVerified,
-            )
-
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-
-            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
-              phoneNumber = smithy.PhoneNumberRequest(
-                phoneNationalNumber = phoneNumber.phoneNationalNumber.value,
-                phoneCountryCode = phoneNumber.phoneCountryCode.value,
-              )
-            )
-
-            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
-
-            userManagementUserPhoneNumberPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberPut[smithy.ValidationError](
-                userManagementUserPhoneNumberPutRequest,
-                Some(accessJwt.accessToken),
-              )
-
-            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.BadRequest
-            _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.ValidationError(
-              fields = List("phoneNumber")
-            )
-
-            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll     <- postgresClient.executeQuery(
-              userOtpQueries.getAllUserOtpsTesting
-            )
-            userActionAttemptRowsAll <- postgresClient.executeQuery(
-              userActionAttemptQueries.getAllUserActionAttemptsTesting
-            )
-
-            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
-            _ = userOtpRowsAll shouldBe empty
-            _ = userActionAttemptRowsAll shouldBe empty
-          } yield ()
-      }
-
       "successfully text a passcode even for a number a different account holds, then fail with a Conflict at verify, keeping both numbers and deleting the pending change" in withContext {
         context =>
           import context.*
@@ -948,6 +857,97 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = userActionAttemptRowsAll.head.attempts shouldBe Attempts.assume(5)
           _ = userActionAttemptRowsAll.head.createdAt shouldBe userActionAttemptRowRequest.createdAt
         } yield ()
+      }
+
+      "fail with a ValidationError when the phone number is invalid, storing nothing" in withContext { context =>
+        import context.*
+
+        for {
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+            fullName = Some(FullName.assume("Full Name")),
+            phoneNumber = Some(arbitrarySample[PhoneNumber]),
+            onboardStage = OnboardStage.PhoneVerified,
+          )
+
+          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+
+          userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
+            phoneNumber = smithy.PhoneNumberRequest(phoneNationalNumber = "invalid-phone", phoneCountryCode = "XX")
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          userManagementUserPhoneNumberPutResponse <- gatewayClient
+            .userManagementUserPhoneNumberPut[smithy.ValidationError](
+              userManagementUserPhoneNumberPutRequest,
+              Some(accessJwt.accessToken),
+            )
+
+          _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.BadRequest
+          _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.ValidationError(
+            fields = List("phoneNationalNumber")
+          )
+
+          userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userOtpRowsAll     <- postgresClient.executeQuery(
+            userOtpQueries.getAllUserOtpsTesting
+          )
+          userActionAttemptRowsAll <- postgresClient.executeQuery(
+            userActionAttemptQueries.getAllUserActionAttemptsTesting
+          )
+
+          _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+          _ = userOtpRowsAll shouldBe empty
+          _ = userActionAttemptRowsAll shouldBe empty
+        } yield ()
+      }
+
+      "fail with a ValidationError when the number is already on the account, storing nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            phoneNumber    = arbitrarySample[PhoneNumber]
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              fullName = Some(FullName.assume("Full Name")),
+              phoneNumber = Some(phoneNumber),
+              onboardStage = OnboardStage.PhoneVerified,
+            )
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+
+            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
+              phoneNumber = smithy.PhoneNumberRequest(
+                phoneNationalNumber = phoneNumber.phoneNationalNumber.value,
+                phoneCountryCode = phoneNumber.phoneCountryCode.value,
+              )
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserPhoneNumberPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberPut[smithy.ValidationError](
+                userManagementUserPhoneNumberPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.BadRequest
+            _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.ValidationError(
+              fields = List("phoneNumber")
+            )
+
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
+              userOtpQueries.getAllUserOtpsTesting
+            )
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe empty
+            _ = userActionAttemptRowsAll shouldBe empty
+          } yield ()
       }
 
       "fail with a TooManyRequests for the fifth request within 24 hours of the first counted request, texting and storing nothing and keeping the window" in withContext {

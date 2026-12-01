@@ -48,19 +48,18 @@ object UserOnboardService {
           onboardStageUser = userDetailsRow.onboardStage,
           onboardStagesAllowed = List(OnboardStage.EmailVerified),
         )
-        passwordHash          <- passwordService.hashPassword(onboardPasswordPostRequest.password)
-        _                     <- userCredentialsRepository.insertUserCredentials(authedUser.userID, passwordHash)
-        userDetailsRowUpdated <- userDetailsRepository
-          .updateUserDetails(authedUser.userID, OnboardStage.PasswordProvided)
-        _ <- emailClient
-          .sendWelcomeEmail(userDetailsRowUpdated.email)
+        passwordHash <- passwordService.hashPassword(onboardPasswordPostRequest.password)
+        _            <- userCredentialsRepository.insertUserCredentials(authedUser.userID, passwordHash)
+        _            <- userDetailsRepository.updateUserDetails(authedUser.userID, OnboardStage.PasswordProvided)
+        _            <- emailClient
+          .sendWelcomeEmail(userDetailsRow.email)
           .retry(
             Schedule.recurs(userOnboardConfig.sendWelcomeEmailMaxRetries) && Schedule
               .exponential(userOnboardConfig.sendWelcomeEmailRetryDelay)
           )
           .catchAllCause(cause =>
             ZIO.logWarning(
-              s"Failed to send welcome email after onboarding completed for userID=${authedUser.userID}, email=${userDetailsRowUpdated.email}"
+              s"Failed to send welcome email after onboarding completed for userID=${authedUser.userID}, email=${userDetailsRow.email}"
             ) *> ZIO.logDebugCause("Welcome email send failure cause", cause)
           )
       } yield smithy.OnboardPasswordPostResponse(smithy.OnboardStage.PasswordProvided)

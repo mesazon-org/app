@@ -123,8 +123,6 @@ object UserManagementService {
             )
           )
         }
-        // getAndIncreaseUserActionAttempt returns the counter as it was before this request, so `attempts` is this
-        // request's 1-based number within the window and `createdAt` is when the window's first request was counted
         userActionAttemptRowRequestCounted <- userActionAttemptRepository.getAndIncreaseUserActionAttempt(
           authedUser.userID,
           ActionAttemptType.PhoneNumberChangeRequest,
@@ -261,7 +259,7 @@ object UserManagementService {
                 )
                 .catchSome { case uniqueConstraintViolation: ServiceError.ConflictError.UniqueConstraintViolation =>
                   userOtpRepository
-                    .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, OtpType.PhoneNumberChange)
+                    .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType)
                     .catchAllCause(cause =>
                       ZIO.logErrorCause(
                         s"Failed to delete phone number change OTP for otpID: [${userOtpRow.otpID}], userID: [${authedUser.userID}]",
@@ -270,7 +268,7 @@ object UserManagementService {
                     ) *> ZIO.fail(uniqueConstraintViolation)
                 }
               _ <- userOtpRepository
-                .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, OtpType.PhoneNumberChange)
+                .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType)
                 .catchAllCause(cause =>
                   ZIO.logErrorCause(
                     s"Failed to delete phone number change OTP for otpID: [${userOtpRow.otpID}], userID: [${authedUser.userID}]",

@@ -36,8 +36,6 @@ class UserOnboardServiceSpec
         val password     = arbitrarySample[Password]
         val passwordHash = arbitrarySample[PasswordHash]
 
-        val userDetailsRowUpdated = userDetailsRow.copy(onboardStage = OnboardStage.PasswordProvided)
-
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
           userDetailsRepositoryMock.getUserDetails
@@ -51,7 +49,7 @@ class UserOnboardServiceSpec
             .once(),
           userDetailsRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.PasswordProvided, None, None)
-            .returningZIO(userDetailsRowUpdated)
+            .returningZIOUnit
             .once(),
           emailClientMock.sendWelcomeEmail
             .expects(userDetailsRow.email)
@@ -79,8 +77,6 @@ class UserOnboardServiceSpec
         val password     = arbitrarySample[Password]
         val passwordHash = arbitrarySample[PasswordHash]
 
-        val userDetailsRowUpdated = userDetailsRow.copy(onboardStage = OnboardStage.PasswordProvided)
-
         val sendWelcomeEmailCounter = counterRef.zioValue
 
         inSequence(
@@ -96,7 +92,7 @@ class UserOnboardServiceSpec
             .once(),
           userDetailsRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.PasswordProvided, None, None)
-            .returningZIO(userDetailsRowUpdated)
+            .returningZIOUnit
             .once(),
           emailClientMock.sendWelcomeEmail
             .expects(userDetailsRow.email)
@@ -250,7 +246,7 @@ class UserOnboardServiceSpec
               Some(fullName),
               Some(phoneNumber),
             )
-            .returningZIO(userDetailsRow)
+            .returningZIOUnit
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.getUserOtpByUserID
@@ -329,7 +325,7 @@ class UserOnboardServiceSpec
               Some(fullName),
               Some(phoneNumber),
             )
-            .returningZIO(userDetailsRow)
+            .returningZIOUnit
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.getUserOtpByUserID
@@ -402,7 +398,7 @@ class UserOnboardServiceSpec
               Some(fullName),
               Some(phoneNumber),
             )
-            .returningZIO(userDetailsRow)
+            .returningZIOUnit
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.getUserOtpByUserID
@@ -457,7 +453,7 @@ class UserOnboardServiceSpec
               Some(fullName),
               Some(phoneNumber),
             )
-            .returningZIO(userDetailsRow)
+            .returningZIOUnit
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.getUserOtpByUserID
@@ -625,7 +621,7 @@ class UserOnboardServiceSpec
               Some(fullName),
               Some(phoneNumber),
             )
-            .returningZIO(userDetailsRow)
+            .returningZIOUnit
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.getUserOtpByUserID
@@ -768,7 +764,7 @@ class UserOnboardServiceSpec
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userDetailsRepositoryMock.updateUserDetails
             .expects(authedUser.userID, OnboardStage.PhoneVerified, None, None)
-            .returningZIO(userDetailsRow)
+            .returningZIOUnit
             .once(),
           userOtpRepositoryMock.deleteUserOtp
             .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)
@@ -836,7 +832,7 @@ class UserOnboardServiceSpec
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userDetailsRepositoryMock.updateUserDetails
             .expects(authedUser.userID, OnboardStage.PhoneVerified, None, None)
-            .returningZIO(userDetailsRow)
+            .returningZIOUnit
             .once(),
           userOtpRepositoryMock.deleteUserOtp
             .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)

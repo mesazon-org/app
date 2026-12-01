@@ -251,9 +251,19 @@ class UserOtpRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Docker
             .once(),
         )
 
-        val phoneNumber       = arbitrarySample[PhoneNumber]
-        val phoneNumberUpdate = Iterator.continually(arbitrarySample[PhoneNumber]).dropWhile(_ == phoneNumber).next()
-        val userOtpRow        = arbitrarySample[UserOtpRow].copy(
+        val phoneNumber = PhoneNumber(
+          PhoneRegion.assume("CY"),
+          PhoneCountryCode.assume("+357"),
+          PhoneNationalNumber.assume("99135215"),
+          PhoneNumberE164.assume("+35799135215"),
+        )
+        val phoneNumberUpdate = PhoneNumber(
+          PhoneRegion.assume("GB"),
+          PhoneCountryCode.assume("+44"),
+          PhoneNationalNumber.assume("7734737752"),
+          PhoneNumberE164.assume("+447734737752"),
+        )
+        val userOtpRow = arbitrarySample[UserOtpRow].copy(
           otpType = OtpType.PhoneNumberChange,
           data = Some(UserOtpData.PhoneNumberChange(phoneNumber)),
           createdAt = CreatedAt(instantNow),
@@ -263,7 +273,6 @@ class UserOtpRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Docker
         val otpUpdate       = arbitrarySample[Otp]
         val expiresAtUpdate = ExpiresAt(instantNowUpdated.plusSeconds(1))
 
-        phoneNumberUpdate shouldNot equal(phoneNumber)
         otpID shouldNot equal(userOtpRow.otpID)
 
         postgresClient
