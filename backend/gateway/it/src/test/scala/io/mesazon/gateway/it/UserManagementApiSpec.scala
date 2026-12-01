@@ -123,8 +123,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               ),
             )
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
 
@@ -178,8 +178,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = userManagementUserPutResponse.code shouldBe StatusCode.NoContent
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
 
@@ -293,8 +293,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 Some(accessJwt.accessToken),
               )
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -351,8 +351,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               phoneNumber = Some(phoneNumber),
               onboardStage = OnboardStage.PhoneVerified,
             )
-            createdAtPending         = instantNow.minusSeconds(otpPhoneNumberChangeResendAtOffsetSeconds + 1)
-            userOtpRow = arbitrarySample[UserOtpRow].copy(
+            createdAtPending = instantNow.minusSeconds(otpPhoneNumberChangeResendAtOffsetSeconds + 1)
+            userOtpRow       = arbitrarySample[UserOtpRow].copy(
               userID = userDetailsRow.userID,
               otpType = OtpType.PhoneNumberChange,
               data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
@@ -372,7 +372,9 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ <- postgresClient.executeQuery(
               userOtpQueries.insertUserOtp(userOtpRow)
             )
-            _ <- postgresClient.executeQuery(userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow))
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+            )
 
             userManagementUserPhoneNumberChangePutRequest = smithy.UserManagementUserPhoneNumberChangePutRequest(
               phoneNumber = smithy.PhoneNumberRequest(
@@ -389,8 +391,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 Some(accessJwt.accessToken),
               )
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -444,8 +446,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               phoneNumber = Some(phoneNumber),
               onboardStage = OnboardStage.PhoneVerified,
             )
-            createdAtPending         = instantNow.minusSeconds(otpPhoneNumberChangeExpiresAtOffsetSeconds + 15)
-            userOtpRow = arbitrarySample[UserOtpRow].copy(
+            createdAtPending = instantNow.minusSeconds(otpPhoneNumberChangeExpiresAtOffsetSeconds + 15)
+            userOtpRow       = arbitrarySample[UserOtpRow].copy(
               userID = userDetailsRow.userID,
               otpType = OtpType.PhoneNumberChange,
               data = Some(UserOtpData.PhoneNumberChange(phoneNumberNew)),
@@ -476,8 +478,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 Some(accessJwt.accessToken),
               )
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
 
@@ -526,8 +528,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               phoneNumber = Some(phoneNumber),
               onboardStage = OnboardStage.PhoneVerified,
             )
-            createdAtPending         = instantNow.minusSeconds(10)
-            userOtpRow = arbitrarySample[UserOtpRow].copy(
+            createdAtPending = instantNow.minusSeconds(10)
+            userOtpRow       = arbitrarySample[UserOtpRow].copy(
               userID = userDetailsRow.userID,
               otpType = OtpType.PhoneNumberChange,
               data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
@@ -547,7 +549,9 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ <- postgresClient.executeQuery(
               userOtpQueries.insertUserOtp(userOtpRow)
             )
-            _ <- postgresClient.executeQuery(userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow))
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+            )
 
             userManagementUserPhoneNumberChangePutRequest = smithy.UserManagementUserPhoneNumberChangePutRequest(
               phoneNumber = smithy.PhoneNumberRequest(
@@ -570,8 +574,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userManagementUserPhoneNumberChangePutResponse.body.value.otpExpiresInSeconds shouldBe (35L +- 1L)
             _ = userManagementUserPhoneNumberChangePutResponse.body.value.otpResendInSeconds shouldBe (20L +- 1L)
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -589,8 +593,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           import context.*
 
           for {
-            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            phoneNumber    = arbitrarySample[PhoneNumber]
+            instantNow       = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            phoneNumber      = arbitrarySample[PhoneNumber]
             phoneNumberOther = Iterator
               .continually(arbitrarySample[PhoneNumber])
               .dropWhile(_ == phoneNumber)
@@ -641,8 +645,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 Some(accessJwt.accessToken),
               )
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userOtpRow = userOtpRowsAll.find(_.userID == userDetailsRow.userID).value
@@ -688,8 +692,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             fields = List("phoneNationalNumber")
           )
 
-          userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-          userOtpRowsAll <- postgresClient.executeQuery(
+          userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userOtpRowsAll     <- postgresClient.executeQuery(
             userOtpQueries.getAllUserOtpsTesting
           )
           userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -736,8 +740,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               fields = List("phoneNumber")
             )
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -755,7 +759,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           import context.*
 
           for {
-            phoneNumber    = arbitrarySample[PhoneNumber]
+            phoneNumber      = arbitrarySample[PhoneNumber]
             phoneNumberOther = Iterator
               .continually(arbitrarySample[PhoneNumber])
               .dropWhile(_ == phoneNumber)
@@ -796,8 +800,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               "The phone number given already belongs to a different account"
             )
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -815,8 +819,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           import context.*
 
           for {
-            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            phoneNumber    = arbitrarySample[PhoneNumber]
+            instantNow       = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            phoneNumber      = arbitrarySample[PhoneNumber]
             phoneNumberOther = Iterator
               .continually(arbitrarySample[PhoneNumber])
               .dropWhile(_ == phoneNumber)
@@ -872,8 +876,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               "The phone number given already belongs to a different account"
             )
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -924,7 +928,9 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ <- postgresClient.executeQuery(
               userOtpQueries.insertUserOtp(userOtpRow)
             )
-            _ <- postgresClient.executeQuery(userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow))
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+            )
 
             userManagementUserPhoneNumberChangeConfirmPutRequest =
               smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
@@ -942,8 +948,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.NoContent
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -996,7 +1002,9 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ <- postgresClient.executeQuery(
             userOtpQueries.insertUserOtp(userOtpRow)
           )
-          _ <- postgresClient.executeQuery(userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow))
+          _ <- postgresClient.executeQuery(
+            userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+          )
 
           userManagementUserPhoneNumberChangeConfirmPutRequest =
             smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
@@ -1014,8 +1022,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.NoContent
 
-          userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-          userOtpRowsAll <- postgresClient.executeQuery(
+          userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userOtpRowsAll     <- postgresClient.executeQuery(
             userOtpQueries.getAllUserOtpsTesting
           )
           userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1083,8 +1091,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.BadRequest
             _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe smithy.BadRequest()
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1154,8 +1162,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe
             smithy.ValidationError(fields = List("otp"))
 
-          userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-          userOtpRowsAll <- postgresClient.executeQuery(
+          userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userOtpRowsAll     <- postgresClient.executeQuery(
             userOtpQueries.getAllUserOtpsTesting
           )
           userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1217,8 +1225,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.Unauthorized
             _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1276,7 +1284,9 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ <- postgresClient.executeQuery(
               userOtpQueries.insertUserOtp(userOtpRow)
             )
-            _ <- postgresClient.executeQuery(userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow))
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+            )
 
             userManagementUserPhoneNumberChangeConfirmPutRequest =
               smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
@@ -1295,8 +1305,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.Unauthorized
             _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1364,8 +1374,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.Unauthorized
             _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1405,8 +1415,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.Unauthorized
             _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1424,8 +1434,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           import context.*
 
           for {
-            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            phoneNumber    = arbitrarySample[PhoneNumber]
+            instantNow       = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            phoneNumber      = arbitrarySample[PhoneNumber]
             phoneNumberOther = Iterator
               .continually(arbitrarySample[PhoneNumber])
               .dropWhile(_ == phoneNumber)
@@ -1490,8 +1500,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.Unauthorized
             _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1618,8 +1628,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               "The phone number given already belongs to a different account"
             )
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1730,8 +1740,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userDetailsRowLoser =
               if (responses.head.code == StatusCode.NoContent) userDetailsRow2 else userDetailsRow1
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1764,7 +1774,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
         import context.*
 
         for {
-          userManagementUserPutRequest = smithy.UserManagementUserPutRequest(fullName = "Full Name")
+          userManagementUserPutRequest                  = smithy.UserManagementUserPutRequest(fullName = "Full Name")
           userManagementUserPhoneNumberChangePutRequest =
             arbitrarySample[smithy.UserManagementUserPhoneNumberChangePutRequest]
           userManagementUserPhoneNumberChangeConfirmPutRequest =
@@ -1788,8 +1798,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = responses.map(_.code) shouldBe List.fill(4)(StatusCode.Unauthorized)
           _ = responses.map(_.body.left.toOption) shouldBe List.fill(4)(Some(smithy.Unauthorized()))
 
-          userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-          userOtpRowsAll <- postgresClient.executeQuery(
+          userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userOtpRowsAll     <- postgresClient.executeQuery(
             userOtpQueries.getAllUserOtpsTesting
           )
           userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1806,7 +1816,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
         import context.*
 
         for {
-          userManagementUserPutRequest = smithy.UserManagementUserPutRequest(fullName = "Full Name")
+          userManagementUserPutRequest                  = smithy.UserManagementUserPutRequest(fullName = "Full Name")
           userManagementUserPhoneNumberChangePutRequest =
             arbitrarySample[smithy.UserManagementUserPhoneNumberChangePutRequest]
           userManagementUserPhoneNumberChangeConfirmPutRequest =
@@ -1834,8 +1844,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = responses.map(_.code) shouldBe List.fill(4)(StatusCode.Unauthorized)
           _ = responses.map(_.body.left.toOption) shouldBe List.fill(4)(Some(smithy.Unauthorized()))
 
-          userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-          userOtpRowsAll <- postgresClient.executeQuery(
+          userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userOtpRowsAll     <- postgresClient.executeQuery(
             userOtpQueries.getAllUserOtpsTesting
           )
           userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1852,7 +1862,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
         import context.*
 
         for {
-          instantNow          = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
           onboardStageInvalid <- Random
             .shuffle(OnboardStage.values.toList diff OnboardStage.completedStages)
             .map(_.head)
@@ -1918,8 +1928,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = responses.map(_.code) shouldBe List.fill(4)(StatusCode.Forbidden)
           _ = responses.map(_.body.left.toOption) shouldBe List.fill(4)(Some(smithy.Forbidden()))
 
-          userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-          userOtpRowsAll <- postgresClient.executeQuery(
+          userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userOtpRowsAll     <- postgresClient.executeQuery(
             userOtpQueries.getAllUserOtpsTesting
           )
           userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1939,7 +1949,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           for {
             userID = arbitrarySample[UserID]
 
-            userManagementUserPutRequest = smithy.UserManagementUserPutRequest(fullName = "Full Name")
+            userManagementUserPutRequest                  = smithy.UserManagementUserPutRequest(fullName = "Full Name")
             userManagementUserPhoneNumberChangePutRequest =
               arbitrarySample[smithy.UserManagementUserPhoneNumberChangePutRequest]
             userManagementUserPhoneNumberChangeConfirmPutRequest =
@@ -1968,8 +1978,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = responses.map(_.code) shouldBe List.fill(4)(StatusCode.InternalServerError)
             _ = responses.map(_.body.left.toOption) shouldBe List.fill(4)(Some(smithy.InternalServerError()))
 
-            userDetailsRowsAll           <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll <- postgresClient.executeQuery(
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
             )
             userActionAttemptRowsAll <- postgresClient.executeQuery(

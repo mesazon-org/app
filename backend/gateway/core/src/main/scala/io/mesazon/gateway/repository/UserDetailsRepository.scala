@@ -27,9 +27,12 @@ trait UserDetailsRepository {
 
   def getUserDetailsByEmail(email: Email): IO[ServiceError, Option[UserDetailsRow]]
 
-  def getUserDetailsByPhoneNumber(phoneNumberE164: PhoneNumberE164): IO[ServiceError, Option[UserDetailsRow]]
-
   def getUserDetailsByUserIDs(userIDs: NonEmptyChunk[UserID]): IO[ServiceError, List[UserDetailsRow]]
+
+  def isUniqueUserPhoneNumber(
+      phoneNumberE164: PhoneNumberE164,
+      userIDOpt: Option[UserID],
+  ): IO[ServiceError, Boolean]
 }
 
 object UserDetailsRepository {
@@ -113,11 +116,6 @@ object UserDetailsRepository {
           ServiceError.InternalServerError.RepositoryError(s"Failed to getUserDetailsByEmail: [$email]", e)
         )
 
-    override def getUserDetailsByPhoneNumber(
-        phoneNumberE164: PhoneNumberE164
-    ): IO[ServiceError, Option[UserDetailsRow]] =
-      ZIO.die(new NotImplementedError(s"getUserDetailsByPhoneNumber is not implemented: [$phoneNumberE164]"))
-
     override def getUserDetailsByUserIDs(userIDs: NonEmptyChunk[UserID]): IO[ServiceError, List[UserDetailsRow]] =
       database
         .transactionOrWiden(
@@ -125,6 +123,19 @@ object UserDetailsRepository {
         )
         .mapError(e =>
           ServiceError.InternalServerError.RepositoryError(s"Failed to getUserDetailsByUserIDs: [$userIDs]", e)
+        )
+
+    override def isUniqueUserPhoneNumber(
+        phoneNumberE164: PhoneNumberE164,
+        userIDOpt: Option[UserID],
+    ): IO[ServiceError, Boolean] =
+      database
+        .transactionOrWiden(userDetailsQueries.isUniqueUserPhoneNumber(phoneNumberE164, userIDOpt))
+        .mapError(e =>
+          ServiceError.InternalServerError.RepositoryError(
+            s"Failed to check phone number uniqueness for phoneNumberE164: [$phoneNumberE164]",
+            e,
+          )
         )
 
     private val uniqueConstraintViolationMessage: PartialFunction[String, String] = {

@@ -308,40 +308,6 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
       }
     }
 
-    "getUserDetailsByPhoneNumber" should {
-      "successfully get the details of the user holding the phone number" in new TestContext {
-        val phoneNumber    = arbitrarySample[PhoneNumber]
-        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(phoneNumber = Some(phoneNumber))
-
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
-
-        val userDetailsRowOptGet = userDetailsRepository
-          .getUserDetailsByPhoneNumber(phoneNumberE164 = phoneNumber.phoneNumberE164)
-          .zioValue
-
-        userDetailsRowOptGet shouldBe Some(userDetailsRow)
-      }
-
-      "return None when no user holds the phone number" in new TestContext {
-        val phoneNumber      = arbitrarySample[PhoneNumber]
-        val phoneNumberOther = Iterator
-          .continually(arbitrarySample[PhoneNumber])
-          .dropWhile(_ == phoneNumber)
-          .next()
-        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(phoneNumber = Some(phoneNumberOther))
-
-        phoneNumberOther shouldNot equal(phoneNumber)
-
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
-
-        val userDetailsRowOptGet = userDetailsRepository
-          .getUserDetailsByPhoneNumber(phoneNumber.phoneNumberE164)
-          .zioValue
-
-        userDetailsRowOptGet shouldBe None
-      }
-    }
-
     "getUserDetailsByUserIDs" should {
       "successfully get the details of each requested person once, leaving out people without details" in new TestContext {
         val userDetailsRow1 = arbitrarySample[UserDetailsRow].copy(
@@ -407,6 +373,81 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         userDetailsRows shouldBe userDetailsRowsExpected
+      }
+    }
+
+    "isUniqueUserPhoneNumber" should {
+      "return true when no user uses the phone number" in new TestContext {
+        val phoneNumber      = arbitrarySample[PhoneNumber]
+        val phoneNumberOther = Iterator
+          .continually(arbitrarySample[PhoneNumber])
+          .dropWhile(_ == phoneNumber)
+          .next()
+        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(phoneNumber = Some(phoneNumberOther))
+
+        phoneNumberOther shouldNot equal(phoneNumber)
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+
+        val isPhoneNumberUnique = userDetailsRepository
+          .isUniqueUserPhoneNumber(phoneNumber.phoneNumberE164, None)
+          .zioValue
+
+        isPhoneNumberUnique shouldBe true
+      }
+
+      "return false when a user uses the phone number" in new TestContext {
+        val phoneNumber    = arbitrarySample[PhoneNumber]
+        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(phoneNumber = Some(phoneNumber))
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+
+        val isPhoneNumberUnique = userDetailsRepository
+          .isUniqueUserPhoneNumber(phoneNumber.phoneNumberE164, None)
+          .zioValue
+
+        isPhoneNumberUnique shouldBe false
+      }
+
+      "return true when only the excluded user uses the phone number" in new TestContext {
+        val phoneNumber    = arbitrarySample[PhoneNumber]
+        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(phoneNumber = Some(phoneNumber))
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+
+        val isPhoneNumberUnique = userDetailsRepository
+          .isUniqueUserPhoneNumber(phoneNumber.phoneNumberE164, Some(userDetailsRow.userID))
+          .zioValue
+
+        isPhoneNumberUnique shouldBe true
+      }
+
+      "return false when another user uses the phone number and a user is excluded" in new TestContext {
+        val phoneNumber      = arbitrarySample[PhoneNumber]
+        val phoneNumberOther = Iterator
+          .continually(arbitrarySample[PhoneNumber])
+          .dropWhile(_ == phoneNumber)
+          .next()
+        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+          email = Email.assume("user1@example.com"),
+          phoneNumber = Some(phoneNumber),
+        )
+        val userDetailsRowOther = arbitrarySample[UserDetailsRow].copy(
+          email = Email.assume("user2@example.com"),
+          phoneNumber = Some(phoneNumberOther),
+        )
+
+        phoneNumberOther shouldNot equal(phoneNumber)
+        userDetailsRowOther.userID shouldNot equal(userDetailsRow.userID)
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther)).zioValue
+
+        val isPhoneNumberUnique = userDetailsRepository
+          .isUniqueUserPhoneNumber(phoneNumberOther.phoneNumberE164, Some(userDetailsRow.userID))
+          .zioValue
+
+        isPhoneNumberUnique shouldBe false
       }
     }
   }

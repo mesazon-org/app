@@ -165,31 +165,30 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
     }
 
     "userManagementUserPut" should {
-      "successfully change the full name, writing the onboard stage PhoneVerified unchanged" in withContext {
-        context =>
-          import context.*
+      "successfully change the full name, writing the onboard stage PhoneVerified unchanged" in withContext { context =>
+        import context.*
 
-          for {
-            authedUser                         = arbitrarySample[AuthedUser]
-            userManagementUserPutRequest       = arbitrarySample[UserManagementUserPutRequest]
-            userManagementUserPutRequestSmithy =
-              userManagementUserPutRequest.transformInto[smithy.UserManagementUserPutRequest]
-            userDetailsRowUpdated = arbitrarySample[UserDetailsRow].copy(
-              userID = authedUser.userID,
-              fullName = Some(userManagementUserPutRequest.fullName),
-              onboardStage = OnboardStage.PhoneVerified,
-            )
+        for {
+          authedUser                         = arbitrarySample[AuthedUser]
+          userManagementUserPutRequest       = arbitrarySample[UserManagementUserPutRequest]
+          userManagementUserPutRequestSmithy =
+            userManagementUserPutRequest.transformInto[smithy.UserManagementUserPutRequest]
+          userDetailsRowUpdated = arbitrarySample[UserDetailsRow].copy(
+            userID = authedUser.userID,
+            fullName = Some(userManagementUserPutRequest.fullName),
+            onboardStage = OnboardStage.PhoneVerified,
+          )
 
-            _ = inSequence(
-              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.updateUserDetails
-                .expects(authedUser.userID, OnboardStage.PhoneVerified, Some(userManagementUserPutRequest.fullName), None)
-                .returningZIO(userDetailsRowUpdated)
-                .once(),
-            )
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userDetailsRepositoryMock.updateUserDetails
+              .expects(authedUser.userID, OnboardStage.PhoneVerified, Some(userManagementUserPutRequest.fullName), None)
+              .returningZIO(userDetailsRowUpdated)
+              .once(),
+          )
 
-            _ <- userManagementService.userManagementUserPut(userManagementUserPutRequestSmithy)
-          } yield ()
+          _ <- userManagementService.userManagementUserPut(userManagementUserPutRequestSmithy)
+        } yield ()
       }
 
       "fail with a ValidationError when the full name is invalid, changing nothing" in withContext { context =>
@@ -261,6 +260,14 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               arbitrarySample[UserManagementUserPhoneNumberChangePutRequest]
             userManagementUserPhoneNumberChangePutRequestSmithy = userManagementUserPhoneNumberChangePutRequest
               .transformInto[smithy.UserManagementUserPhoneNumberChangePutRequest]
+            phoneNumberCurrent = Iterator
+              .continually(arbitrarySample[PhoneNumber])
+              .dropWhile(_ == userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+              .next()
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              userID = authedUser.userID,
+              phoneNumber = Some(phoneNumberCurrent),
+            )
             otp           = arbitrarySample[Otp]
             userOtpRowNew = arbitrarySample[UserOtpRow].copy(
               userID = authedUser.userID,
@@ -271,11 +278,20 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 ExpiresAt(instantNow.plusSeconds(userManagementConfig.otpPhoneNumberChangeExpiresAtOffset.toSeconds)),
             )
 
+            _ = phoneNumberCurrent shouldNot equal(userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetailsByPhoneNumber
-                .expects(userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164)
-                .returningZIO(None)
+              userDetailsRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              userDetailsRepositoryMock.isUniqueUserPhoneNumber
+                .expects(
+                  userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164,
+                  Some(authedUser.userID),
+                )
+                .returningZIO(true)
                 .once(),
               userOtpRepositoryMock.getUserOtpByUserID
                 .expects(authedUser.userID, OtpType.PhoneNumberChange)
@@ -328,6 +344,14 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               arbitrarySample[UserManagementUserPhoneNumberChangePutRequest]
             userManagementUserPhoneNumberChangePutRequestSmithy = userManagementUserPhoneNumberChangePutRequest
               .transformInto[smithy.UserManagementUserPhoneNumberChangePutRequest]
+            phoneNumberCurrent = Iterator
+              .continually(arbitrarySample[PhoneNumber])
+              .dropWhile(_ == userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+              .next()
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              userID = authedUser.userID,
+              phoneNumber = Some(phoneNumberCurrent),
+            )
             createdAtPending =
               instantNow.minusSeconds(userManagementConfig.otpPhoneNumberChangeResendAtOffset.toSeconds)
             userOtpRowPending = arbitrarySample[UserOtpRow].copy(
@@ -350,11 +374,20 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 ExpiresAt(instantNow.plusSeconds(userManagementConfig.otpPhoneNumberChangeExpiresAtOffset.toSeconds)),
             )
 
+            _ = phoneNumberCurrent shouldNot equal(userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetailsByPhoneNumber
-                .expects(userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164)
-                .returningZIO(None)
+              userDetailsRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              userDetailsRepositoryMock.isUniqueUserPhoneNumber
+                .expects(
+                  userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164,
+                  Some(authedUser.userID),
+                )
+                .returningZIO(true)
                 .once(),
               userOtpRepositoryMock.getUserOtpByUserID
                 .expects(authedUser.userID, OtpType.PhoneNumberChange)
@@ -407,6 +440,14 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               arbitrarySample[UserManagementUserPhoneNumberChangePutRequest]
             userManagementUserPhoneNumberChangePutRequestSmithy = userManagementUserPhoneNumberChangePutRequest
               .transformInto[smithy.UserManagementUserPhoneNumberChangePutRequest]
+            phoneNumberCurrent = Iterator
+              .continually(arbitrarySample[PhoneNumber])
+              .dropWhile(_ == userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+              .next()
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              userID = authedUser.userID,
+              phoneNumber = Some(phoneNumberCurrent),
+            )
             userOtpRowPending = arbitrarySample[UserOtpRow].copy(
               userID = authedUser.userID,
               otpType = OtpType.PhoneNumberChange,
@@ -425,11 +466,20 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 ExpiresAt(instantNow.plusSeconds(userManagementConfig.otpPhoneNumberChangeExpiresAtOffset.toSeconds)),
             )
 
+            _ = phoneNumberCurrent shouldNot equal(userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetailsByPhoneNumber
-                .expects(userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164)
-                .returningZIO(None)
+              userDetailsRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              userDetailsRepositoryMock.isUniqueUserPhoneNumber
+                .expects(
+                  userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164,
+                  Some(authedUser.userID),
+                )
+                .returningZIO(true)
                 .once(),
               userOtpRepositoryMock.getUserOtpByUserID
                 .expects(authedUser.userID, OtpType.PhoneNumberChange)
@@ -482,11 +532,19 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               arbitrarySample[UserManagementUserPhoneNumberChangePutRequest]
             userManagementUserPhoneNumberChangePutRequestSmithy = userManagementUserPhoneNumberChangePutRequest
               .transformInto[smithy.UserManagementUserPhoneNumberChangePutRequest]
+            phoneNumberCurrent = Iterator
+              .continually(arbitrarySample[PhoneNumber])
+              .dropWhile(_ == userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+              .next()
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              userID = authedUser.userID,
+              phoneNumber = Some(phoneNumberCurrent),
+            )
             phoneNumberPending = Iterator
               .continually(arbitrarySample[PhoneNumber])
               .dropWhile(_ == userManagementUserPhoneNumberChangePutRequest.phoneNumber)
               .next()
-            createdAtPending         = instantNow.minusSeconds(10)
+            createdAtPending  = instantNow.minusSeconds(10)
             userOtpRowPending = arbitrarySample[UserOtpRow].copy(
               userID = authedUser.userID,
               otpType = OtpType.PhoneNumberChange,
@@ -500,11 +558,20 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = phoneNumberPending shouldNot equal(userManagementUserPhoneNumberChangePutRequest.phoneNumber)
 
+            _ = phoneNumberCurrent shouldNot equal(userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetailsByPhoneNumber
-                .expects(userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164)
-                .returningZIO(None)
+              userDetailsRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              userDetailsRepositoryMock.isUniqueUserPhoneNumber
+                .expects(
+                  userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164,
+                  Some(authedUser.userID),
+                )
+                .returningZIO(true)
                 .once(),
               userOtpRepositoryMock.getUserOtpByUserID
                 .expects(authedUser.userID, OtpType.PhoneNumberChange)
@@ -535,6 +602,14 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
             arbitrarySample[UserManagementUserPhoneNumberChangePutRequest]
           userManagementUserPhoneNumberChangePutRequestSmithy = userManagementUserPhoneNumberChangePutRequest
             .transformInto[smithy.UserManagementUserPhoneNumberChangePutRequest]
+          phoneNumberCurrent = Iterator
+            .continually(arbitrarySample[PhoneNumber])
+            .dropWhile(_ == userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+            .next()
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+            userID = authedUser.userID,
+            phoneNumber = Some(phoneNumberCurrent),
+          )
           otp           = arbitrarySample[Otp]
           userOtpRowNew = arbitrarySample[UserOtpRow].copy(
             userID = authedUser.userID,
@@ -545,13 +620,22 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               ExpiresAt(instantNow.plusSeconds(userManagementConfig.otpPhoneNumberChangeExpiresAtOffset.toSeconds)),
           )
 
+          _ = phoneNumberCurrent shouldNot equal(userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+
           sendOtpSmsCounter <- counterRef
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetailsByPhoneNumber
-              .expects(userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164)
-              .returningZIO(None)
+            userDetailsRepositoryMock.getUserDetails
+              .expects(authedUser.userID)
+              .returningZIO(Some(userDetailsRow))
+              .once(),
+            userDetailsRepositoryMock.isUniqueUserPhoneNumber
+              .expects(
+                userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164,
+                Some(authedUser.userID),
+              )
+              .returningZIO(true)
               .once(),
             userOtpRepositoryMock.getUserOtpByUserID
               .expects(authedUser.userID, OtpType.PhoneNumberChange)
@@ -613,6 +697,14 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
             arbitrarySample[UserManagementUserPhoneNumberChangePutRequest]
           userManagementUserPhoneNumberChangePutRequestSmithy = userManagementUserPhoneNumberChangePutRequest
             .transformInto[smithy.UserManagementUserPhoneNumberChangePutRequest]
+          phoneNumberCurrent = Iterator
+            .continually(arbitrarySample[PhoneNumber])
+            .dropWhile(_ == userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+            .next()
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+            userID = authedUser.userID,
+            phoneNumber = Some(phoneNumberCurrent),
+          )
           otp           = arbitrarySample[Otp]
           userOtpRowNew = arbitrarySample[UserOtpRow].copy(
             userID = authedUser.userID,
@@ -623,11 +715,20 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               ExpiresAt(instantNow.plusSeconds(userManagementConfig.otpPhoneNumberChangeExpiresAtOffset.toSeconds)),
           )
 
+          _ = phoneNumberCurrent shouldNot equal(userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetailsByPhoneNumber
-              .expects(userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164)
-              .returningZIO(None)
+            userDetailsRepositoryMock.getUserDetails
+              .expects(authedUser.userID)
+              .returningZIO(Some(userDetailsRow))
+              .once(),
+            userDetailsRepositoryMock.isUniqueUserPhoneNumber
+              .expects(
+                userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164,
+                Some(authedUser.userID),
+              )
+              .returningZIO(true)
               .once(),
             userOtpRepositoryMock.getUserOtpByUserID
               .expects(authedUser.userID, OtpType.PhoneNumberChange)
@@ -713,8 +814,8 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetailsByPhoneNumber
-                .expects(userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164)
+              userDetailsRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
             )
@@ -746,17 +847,29 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               arbitrarySample[UserManagementUserPhoneNumberChangePutRequest]
             userManagementUserPhoneNumberChangePutRequestSmithy = userManagementUserPhoneNumberChangePutRequest
               .transformInto[smithy.UserManagementUserPhoneNumberChangePutRequest]
-            userDetailsRowOther = arbitrarySample[UserDetailsRow].copy(
-              phoneNumber = Some(userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+            phoneNumberCurrent = Iterator
+              .continually(arbitrarySample[PhoneNumber])
+              .dropWhile(_ == userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+              .next()
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              userID = authedUser.userID,
+              phoneNumber = Some(phoneNumberCurrent),
             )
 
-            _ = userDetailsRowOther.userID shouldNot equal(authedUser.userID)
+            _ = phoneNumberCurrent shouldNot equal(userManagementUserPhoneNumberChangePutRequest.phoneNumber)
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetailsByPhoneNumber
-                .expects(userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164)
-                .returningZIO(Some(userDetailsRowOther))
+              userDetailsRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              userDetailsRepositoryMock.isUniqueUserPhoneNumber
+                .expects(
+                  userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164,
+                  Some(authedUser.userID),
+                )
+                .returningZIO(false)
                 .once(),
             )
 
@@ -769,7 +882,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
             _ = serviceError.message shouldBe "The phone number given already belongs to a different account"
             _ = serviceError.underlying.value shouldBe a[IllegalStateException]
             _ = serviceError.underlying.value.getMessage shouldBe
-              s"Phone number [${userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164}] already belongs to userID: [${userDetailsRowOther.userID}]"
+              s"Phone number [${userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164}] already belongs to a different account"
           } yield ()
       }
 
@@ -784,16 +897,33 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               arbitrarySample[UserManagementUserPhoneNumberChangePutRequest]
             userManagementUserPhoneNumberChangePutRequestSmithy = userManagementUserPhoneNumberChangePutRequest
               .transformInto[smithy.UserManagementUserPhoneNumberChangePutRequest]
+            phoneNumberCurrent = Iterator
+              .continually(arbitrarySample[PhoneNumber])
+              .dropWhile(_ == userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+              .next()
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              userID = authedUser.userID,
+              phoneNumber = Some(phoneNumberCurrent),
+            )
             otp                  = arbitrarySample[Otp]
             serviceErrorExpected = ServiceError.InternalServerError.UnexpectedError("Failed to send sms")
+
+            _ = phoneNumberCurrent shouldNot equal(userManagementUserPhoneNumberChangePutRequest.phoneNumber)
 
             sendOtpSmsCounter <- counterRef
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetailsByPhoneNumber
-                .expects(userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164)
-                .returningZIO(None)
+              userDetailsRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              userDetailsRepositoryMock.isUniqueUserPhoneNumber
+                .expects(
+                  userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164,
+                  Some(authedUser.userID),
+                )
+                .returningZIO(true)
                 .once(),
               userOtpRepositoryMock.getUserOtpByUserID
                 .expects(authedUser.userID, OtpType.PhoneNumberChange)
@@ -831,17 +961,34 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               arbitrarySample[UserManagementUserPhoneNumberChangePutRequest]
             userManagementUserPhoneNumberChangePutRequestSmithy = userManagementUserPhoneNumberChangePutRequest
               .transformInto[smithy.UserManagementUserPhoneNumberChangePutRequest]
+            phoneNumberCurrent = Iterator
+              .continually(arbitrarySample[PhoneNumber])
+              .dropWhile(_ == userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+              .next()
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              userID = authedUser.userID,
+              phoneNumber = Some(phoneNumberCurrent),
+            )
             otp                  = arbitrarySample[Otp]
             serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
               "Failed to upsert user OTP",
               new RuntimeException("database failure"),
             )
 
+            _ = phoneNumberCurrent shouldNot equal(userManagementUserPhoneNumberChangePutRequest.phoneNumber)
+
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetailsByPhoneNumber
-                .expects(userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164)
-                .returningZIO(None)
+              userDetailsRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              userDetailsRepositoryMock.isUniqueUserPhoneNumber
+                .expects(
+                  userManagementUserPhoneNumberChangePutRequest.phoneNumber.phoneNumberE164,
+                  Some(authedUser.userID),
+                )
+                .returningZIO(true)
                 .once(),
               userOtpRepositoryMock.getUserOtpByUserID
                 .expects(authedUser.userID, OtpType.PhoneNumberChange)
@@ -883,10 +1030,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           import context.*
 
           for {
-            instantNow               = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            authedUser               = arbitrarySample[AuthedUser]
+            instantNow         = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser         = arbitrarySample[AuthedUser]
             phoneNumberPending = arbitrarySample[PhoneNumber]
-            userOtpRow = arbitrarySample[UserOtpRow].copy(
+            userOtpRow         = arbitrarySample[UserOtpRow].copy(
               userID = authedUser.userID,
               otpType = OtpType.PhoneNumberChange,
               data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
@@ -943,10 +1090,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
         import context.*
 
         for {
-          instantNow               = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-          authedUser               = arbitrarySample[AuthedUser]
+          instantNow         = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser         = arbitrarySample[AuthedUser]
           phoneNumberPending = arbitrarySample[PhoneNumber]
-          userOtpRow = arbitrarySample[UserOtpRow].copy(
+          userOtpRow         = arbitrarySample[UserOtpRow].copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneNumberChange,
             data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
@@ -1003,10 +1150,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
         import context.*
 
         for {
-          instantNow               = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-          authedUser               = arbitrarySample[AuthedUser]
+          instantNow         = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser         = arbitrarySample[AuthedUser]
           phoneNumberPending = arbitrarySample[PhoneNumber]
-          userOtpRow = arbitrarySample[UserOtpRow].copy(
+          userOtpRow         = arbitrarySample[UserOtpRow].copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneNumberChange,
             data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
@@ -1063,11 +1210,11 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
         import context.*
 
         for {
-          instantNow               = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-          authedUser               = arbitrarySample[AuthedUser]
-          otpDev                   = Otp.assume(DevOtp)
+          instantNow         = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser         = arbitrarySample[AuthedUser]
+          otpDev             = Otp.assume(DevOtp)
           phoneNumberPending = arbitrarySample[PhoneNumber]
-          userOtpRow = arbitrarySample[UserOtpRow].copy(
+          userOtpRow         = arbitrarySample[UserOtpRow].copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneNumberChange,
             data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
@@ -1127,10 +1274,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
         import context.*
 
         for {
-          instantNow               = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-          authedUser               = arbitrarySample[AuthedUser]
+          instantNow         = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser         = arbitrarySample[AuthedUser]
           phoneNumberPending = arbitrarySample[PhoneNumber]
-          userOtpRow = arbitrarySample[UserOtpRow].copy(
+          userOtpRow         = arbitrarySample[UserOtpRow].copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneNumberChange,
             data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
@@ -1234,14 +1381,14 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           import context.*
 
           for {
-            authedUser               = arbitrarySample[AuthedUser]
+            authedUser         = arbitrarySample[AuthedUser]
             phoneNumberPending = arbitrarySample[PhoneNumber]
-            userOtpRow = arbitrarySample[UserOtpRow].copy(
+            userOtpRow         = arbitrarySample[UserOtpRow].copy(
               userID = authedUser.userID,
               otpType = OtpType.PhoneNumberChange,
               data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
             )
-            userActionAttemptRow     = arbitrarySample[UserActionAttemptRow].copy(
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
               userID = authedUser.userID,
               actionAttemptType = ActionAttemptType.PhoneNumberChangeVerifyOTP,
               attempts = Attempts.assume(userManagementConfig.otpVerifyAttemptsMaxRetries + 1),
@@ -1284,10 +1431,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           import context.*
 
           for {
-            instantNow               = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            authedUser               = arbitrarySample[AuthedUser]
+            instantNow         = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser         = arbitrarySample[AuthedUser]
             phoneNumberPending = arbitrarySample[PhoneNumber]
-            userOtpRow = arbitrarySample[UserOtpRow].copy(
+            userOtpRow         = arbitrarySample[UserOtpRow].copy(
               userID = authedUser.userID,
               otpType = OtpType.PhoneNumberChange,
               data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
@@ -1337,10 +1484,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           import context.*
 
           for {
-            instantNow               = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            authedUser               = arbitrarySample[AuthedUser]
+            instantNow         = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser         = arbitrarySample[AuthedUser]
             phoneNumberPending = arbitrarySample[PhoneNumber]
-            userOtpRow = arbitrarySample[UserOtpRow].copy(
+            userOtpRow         = arbitrarySample[UserOtpRow].copy(
               userID = authedUser.userID,
               otpType = OtpType.PhoneNumberChange,
               data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
@@ -1444,10 +1591,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           import context.*
 
           for {
-            instantNow               = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            authedUser               = arbitrarySample[AuthedUser]
+            instantNow         = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser         = arbitrarySample[AuthedUser]
             phoneNumberPending = arbitrarySample[PhoneNumber]
-            userOtpRow = arbitrarySample[UserOtpRow].copy(
+            userOtpRow         = arbitrarySample[UserOtpRow].copy(
               userID = authedUser.userID,
               otpType = OtpType.PhoneNumberChange,
               data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
