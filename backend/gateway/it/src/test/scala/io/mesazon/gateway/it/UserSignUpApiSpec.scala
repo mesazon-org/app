@@ -82,6 +82,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRowsAll.head.userID,
               otp = userOtpRowsAll.head.otp,
               otpType = OtpType.EmailVerification,
+              data = None,
               createdAt = userOtpRowsAll.head.createdAt,
               updatedAt = userOtpRowsAll.head.updatedAt,
               expiresAt = userOtpRowsAll.head.expiresAt,
@@ -163,6 +164,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 userID = userDetailsRowsAll.head.userID,
                 otp = userOtpRowsAll1.head.otp,
                 otpType = OtpType.EmailVerification,
+                data = None,
                 createdAt = userOtpRowsAll2.head.createdAt,
                 updatedAt = userOtpRowsAll2.head.updatedAt,
                 expiresAt = userOtpRowsAll2.head.expiresAt,
@@ -210,6 +212,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.EmailVerification,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(5)),
               )
 
@@ -269,6 +272,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.EmailVerification,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(40)),
               )
 
@@ -339,6 +343,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.EmailVerification,
+                data = None,
                 createdAt = CreatedAt(instantNow.minusSeconds(1)),
                 expiresAt = ExpiresAt(instantNow.plusSeconds(40)),
               )
@@ -410,6 +415,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.EmailVerification,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(40)),
               )
 
@@ -499,6 +505,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               otp = userOtpRowsAll.head.otp,
               otpType = OtpType.EmailVerification,
+              data = None,
               createdAt = userOtpRowsAll.head.createdAt,
               updatedAt = userOtpRowsAll.head.updatedAt,
               expiresAt = userOtpRowsAll.head.expiresAt,
@@ -626,6 +633,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.EmailVerification,
+                data = None,
                 expiresAt = ExpiresAt.assume(instantNow.plusSeconds(10)),
               )
 
@@ -690,6 +698,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.EmailVerification,
+                data = None,
                 expiresAt = ExpiresAt.assume(instantNow.plusSeconds(10)),
               )
             userTokenRowRefreshToken = arbitrarySample[UserTokenRow]
@@ -754,6 +763,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.EmailVerification,
+                data = None,
                 expiresAt = ExpiresAt.assume(instantNow.plusSeconds(10)),
               )
 
@@ -832,6 +842,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
             .copy(
               userID = userDetailsRow.userID,
               otpType = OtpType.EmailVerification,
+              data = None,
               expiresAt = ExpiresAt.assume(instantNow.plusSeconds(10)),
             )
 
@@ -891,6 +902,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
             .copy(
               userID = userDetailsRow.userID,
               otpType = OtpType.EmailVerification,
+              data = None,
               expiresAt = ExpiresAt.assume(instantNow.minusSeconds(10)),
             )
 
@@ -949,6 +961,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.EmailVerification,
+                data = None,
                 expiresAt = ExpiresAt.assume(instantNow.plusSeconds(100)),
               )
 
@@ -1055,6 +1068,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
             .copy(
               userID = userDetailsRow.userID,
               otpType = OtpType.ForgotPassword,
+              data = None,
               expiresAt = ExpiresAt.assume(instantNow.plusSeconds(10)),
             )
 
@@ -1106,6 +1120,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
             .copy(
               userID = userDetailsRow.userID,
               otpType = OtpType.EmailVerification,
+              data = None,
               expiresAt = ExpiresAt.assume(instantNow.plusSeconds(10)),
             )
 
@@ -1152,6 +1167,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userOtpRow = arbitrarySample[UserOtpRow]
             .copy(
               otpType = OtpType.EmailVerification,
+              data = None,
               expiresAt = ExpiresAt.assume(instantNow.plusSeconds(10)),
             )
 
