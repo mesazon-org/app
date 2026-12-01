@@ -25,6 +25,9 @@ trait RepositoryArbitraries
 
   given arbUserOtpRow: Arbitrary[UserOtpRow] = Arbitrary(Gen.resultOf(UserOtpRow.apply))
 
+  given arbUserPhoneNumberChangeRow: Arbitrary[UserPhoneNumberChangeRow] =
+    Arbitrary(Gen.resultOf(UserPhoneNumberChangeRow.apply))
+
   given arbUserTokenRow: Arbitrary[UserTokenRow] = Arbitrary(Gen.resultOf(UserTokenRow.apply))
 
   given arbUserCredentialsRow: Arbitrary[UserCredentialsRow] = Arbitrary(Gen.resultOf(UserCredentialsRow.apply))

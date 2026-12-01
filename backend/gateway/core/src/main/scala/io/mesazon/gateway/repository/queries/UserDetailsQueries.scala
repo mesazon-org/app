@@ -102,6 +102,9 @@ final class UserDetailsQueries(config: RepositoryConfig) {
       q.query[UserDetailsRow].option
     }
 
+  def getUserDetailsByPhoneNumber(phoneNumberE164: PhoneNumberE164): TranzactIO[Option[UserDetailsRow]] =
+    ZIO.die(new NotImplementedError(s"getUserDetailsByPhoneNumber is not implemented: [$phoneNumberE164]"))
+
   // Testing
   def getAllUserDetailsTesting: TranzactIO[List[UserDetailsRow]] =
     tzio {

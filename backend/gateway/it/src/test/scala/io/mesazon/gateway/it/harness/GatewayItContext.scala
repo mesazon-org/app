@@ -34,6 +34,7 @@ final case class GatewayItContext(
     customerBookQueries: CustomerBookQueries,
     catalogueQueries: CatalogueQueries,
     authorizationQueries: AuthorizationQueries,
+    userManagementQueries: UserManagementQueries,
 )
 
 object GatewayItContext {
@@ -67,5 +68,6 @@ object GatewayItContext {
       CustomerBookQueries.live,
       CatalogueQueries.live,
       AuthorizationQueries.live,
+      UserManagementQueries.live,
     )
 }
