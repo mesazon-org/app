@@ -30,7 +30,6 @@ object UserActionAttemptRepository {
       idGenerator: IDGenerator,
   ) extends UserActionAttemptRepository {
 
-    // The stored count is one ahead: it holds the number the next attempt will get
     private lazy val attemptsFirst = Attempts.applyUnsafe(1)
 
     override def getAndIncreaseUserActionAttempt(

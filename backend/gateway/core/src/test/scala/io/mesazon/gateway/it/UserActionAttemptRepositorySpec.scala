@@ -278,11 +278,11 @@ class UserActionAttemptRepositorySpec extends ZWordSpecBase, RepositoryArbitrari
           .returns(actionAttemptIDQueue.take.map(_.value))
           .repeated(attemptsParallel)
 
-        val userActionAttemptRepositoryParallel = userActionAttemptRepository
+        val userActionAttemptRepositoryShared = userActionAttemptRepository
 
         val userActionAttemptRowsGet = ZIO
           .foreachPar(1 to attemptsParallel)(_ =>
-            userActionAttemptRepositoryParallel.getAndIncreaseUserActionAttempt(userID, actionAttemptType)
+            userActionAttemptRepositoryShared.getAndIncreaseUserActionAttempt(userID, actionAttemptType)
           )
           .zioValue
 
