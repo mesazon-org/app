@@ -38,6 +38,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             expiresAt =
               ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
           )
@@ -57,7 +58,7 @@ class UserSignUpServiceSpec
             .returningZIO(userOtpRow.otp)
             .once(),
           userOtpRepositoryMock.upsertUserOtp
-            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRow.otp, userOtpRow.expiresAt)
+            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
             .returningZIO(userOtpRow)
             .once(),
           emailClientMock.sendEmailVerificationEmail.expects(userDetailsRow.email, userOtpRow.otp).returnsZIOUnit.once(),
@@ -86,6 +87,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             createdAt = CreatedAt(instantNow.minusSeconds(1)),
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationResendCooldown.toSeconds + expiresAtBuffer)
@@ -97,6 +99,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             otp = userOtpRowNonExpired.otp,
             expiresAt =
               ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
@@ -142,6 +145,7 @@ class UserSignUpServiceSpec
               OtpType.EmailVerification,
               userOtpRowNonExpired.otp,
               userOtpRowNew.expiresAt,
+              None,
             )
             .returningZIO(userOtpRowNew)
             .once(),
@@ -173,6 +177,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationResendCooldown.toSeconds + expiresAtBuffer)
             ),
@@ -183,6 +188,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             otp = userOtpRowNonExpired.otp,
             expiresAt =
               ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
@@ -229,6 +235,7 @@ class UserSignUpServiceSpec
               OtpType.EmailVerification,
               userOtpRowNonExpired.otp,
               userOtpRowNew.expiresAt,
+              None,
             )
             .returningZIO(userOtpRowNew)
             .once(),
@@ -260,6 +267,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationResendCooldown.toSeconds + expiresAtBuffer)
             ),
@@ -276,6 +284,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             expiresAt =
               ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
           )
@@ -321,7 +330,7 @@ class UserSignUpServiceSpec
             .returningZIO(instantNow)
             .once(),
           userOtpRepositoryMock.upsertUserOtp
-            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRowNew.otp, userOtpRowNew.expiresAt)
+            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRowNew.otp, userOtpRowNew.expiresAt, None)
             .returningZIO(userOtpRowNew)
             .once(),
           emailClientMock.sendEmailVerificationEmail
@@ -354,6 +363,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)
             ),
@@ -396,7 +406,7 @@ class UserSignUpServiceSpec
             .returningZIO(instantNow)
             .once(),
           userOtpRepositoryMock.upsertUserOtp
-            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRow.otp, userOtpRow.expiresAt)
+            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
             .returningZIO(userOtpRow)
             .once(),
           emailClientMock.sendEmailVerificationEmail.expects(userDetailsRow.email, userOtpRow.otp).returnsZIOUnit.once(),
@@ -425,6 +435,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow
                 .plusSeconds(userSignUpConfig.otpEmailVerificationResendCooldown.toSeconds - expiresAtBuffer)
@@ -435,6 +446,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             expiresAt =
               ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.getSeconds)),
           )
@@ -481,6 +493,7 @@ class UserSignUpServiceSpec
               OtpType.EmailVerification,
               userOtpRowUpdated.otp,
               userOtpRowUpdated.expiresAt,
+              None,
             )
             .returningZIO(userOtpRowUpdated)
             .once(),
@@ -615,7 +628,7 @@ class UserSignUpServiceSpec
             .returningZIO(instantNow)
             .once(),
           userOtpRepositoryMock.upsertUserOtp
-            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRow.otp, userOtpRow.expiresAt)
+            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
             .returningZIO(userOtpRow)
             .once(),
           emailClientMock.sendEmailVerificationEmail
@@ -672,7 +685,7 @@ class UserSignUpServiceSpec
             .returningZIO(userOtpRow.otp)
             .once(),
           userOtpRepositoryMock.upsertUserOtp
-            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRow.otp, userOtpRow.expiresAt)
+            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
             .returningZIO(userOtpRow)
             .once(),
           emailClientMock.sendEmailVerificationEmail
@@ -709,6 +722,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(expiresAtBuffer)),
           )
 
@@ -785,6 +799,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(expiresAtBuffer)),
           )
 
@@ -909,7 +924,7 @@ class UserSignUpServiceSpec
           .copy(onboardStage = onboardStage)
 
         val userOtpRow = arbitrarySample[UserOtpRow]
-          .copy(userID = userDetailsRow.userID, otpType = OtpType.EmailVerification)
+          .copy(userID = userDetailsRow.userID, otpType = OtpType.EmailVerification, data = None)
 
         inSequence(
           userOtpRepositoryMock.getUserOtpByOtpID
@@ -945,6 +960,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             expiresAt = ExpiresAt(instantNow.minusSeconds(10)),
           )
 
@@ -996,6 +1012,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
           )
 
@@ -1041,6 +1058,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
           )
 
@@ -1086,6 +1104,7 @@ class UserSignUpServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.EmailVerification,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
           )
 
