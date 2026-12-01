@@ -30,6 +30,8 @@ trait UserDetailsRepository {
       phoneNumberOptUpdate: Option[PhoneNumber] = None,
   ): IO[ServiceError, Unit]
 
+  def archiveUserDetails(userID: UserID): IO[ServiceError, Unit]
+
   def getUserDetails(userID: UserID): IO[ServiceError, Option[UserDetailsRow]]
 
   def getUserDetailsByEmail(email: Email): IO[ServiceError, Option[UserDetailsRow]]
@@ -62,6 +64,7 @@ object UserDetailsRepository {
           fullName = None,
           phoneNumber = None,
           onboardStage = onboardStage,
+          isArchived = false,
           createdAt = CreatedAt(instantNow),
           updatedAt = UpdatedAt(instantNow),
         )
@@ -69,9 +72,11 @@ object UserDetailsRepository {
           .transactionOrWiden(
             userDetailsQueries.insertUserDetails(userDetailsRow)
           )
-          .mapError(e =>
-            ServiceError.InternalServerError
-              .RepositoryError(s"Failed to insertUserDetails: [$email], [$onboardStage]", e)
+          .mapError(
+            catchUniqueConstraintViolation(
+              s"Failed to insertUserDetails: [$email], [$onboardStage]",
+              uniqueConstraintViolationMessage,
+            )
           )
       } yield userDetailsRow
 
@@ -103,6 +108,17 @@ object UserDetailsRepository {
         s"Failed to updateUserDetailsOptional: [$userID], [$onboardStageOptUpdate], [$fullNameOptUpdate], [$phoneNumberOptUpdate]",
       )
 
+    override def archiveUserDetails(userID: UserID): IO[ServiceError, Unit] = for {
+      instantNow <- timeProvider.instantNow
+      _          <- database
+        .transactionOrWiden(
+          userDetailsQueries.archiveUserDetails(userID, UpdatedAt(instantNow))
+        )
+        .mapError(e =>
+          ServiceError.InternalServerError.RepositoryError(s"Failed to archive user details for userID: [$userID]", e)
+        )
+    } yield ()
+
     override def getUserDetails(userID: UserID): IO[ServiceError, Option[UserDetailsRow]] =
       database
         .transactionOrWiden(
@@ -131,6 +147,8 @@ object UserDetailsRepository {
         )
 
     private val uniqueConstraintViolationMessage: PartialFunction[String, String] = {
+      case "uq_user_details_email" =>
+        "The email given already belongs to a different account"
       case "uq_user_details_phone_number" =>
         "The phone number given already belongs to a different account"
     }

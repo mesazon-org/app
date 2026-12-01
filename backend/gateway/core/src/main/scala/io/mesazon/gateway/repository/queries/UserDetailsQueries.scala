@@ -28,6 +28,7 @@ final class UserDetailsQueries(config: RepositoryConfig) {
         |phone_national_number,
         |phone_number_e164,
         |onboard_stage,
+        |is_archived,
         |created_at,
         |updated_at
          """.stripMargin
@@ -64,18 +65,33 @@ final class UserDetailsQueries(config: RepositoryConfig) {
       val q =
         fr"UPDATE" ++ frTable ++
           set(updates) ++
-          whereAnd(fr"user_id = $userID")
+          whereAnd(fr"user_id = $userID", fr"is_archived = false")
 
       q.update.run.void
     }
   }
+
+  def archiveUserDetails(userID: UserID, updatedAtUpdate: UpdatedAt): TranzactIO[Unit] =
+    tzio {
+      val q =
+        fr"UPDATE" ++ frTable ++
+          set(
+            NonEmptyList.of(
+              fr"is_archived = true",
+              fr"updated_at = $updatedAtUpdate",
+            )
+          ) ++
+          whereAnd(fr"user_id = $userID", fr"is_archived = false")
+
+      q.update.run.void
+    }
 
   def getUserDetails(userID: UserID): TranzactIO[Option[UserDetailsRow]] =
     tzio {
       val q =
         fr"SELECT" ++ frUserDetailsFields ++
           fr"FROM" ++ frTable ++
-          whereAnd(fr"user_id = $userID")
+          whereAnd(fr"user_id = $userID", fr"is_archived = false")
 
       q.query[UserDetailsRow].option
     }
@@ -85,7 +101,7 @@ final class UserDetailsQueries(config: RepositoryConfig) {
       val q =
         fr"SELECT" ++ frUserDetailsFields ++
           fr"FROM" ++ frTable ++
-          whereAnd(in(fr"user_id", userIDs)) ++
+          whereAnd(in(fr"user_id", userIDs), fr"is_archived = false") ++
           fr"ORDER BY user_id ASC"
 
       q.query[UserDetailsRow].to[List]
@@ -96,7 +112,7 @@ final class UserDetailsQueries(config: RepositoryConfig) {
       val q =
         fr"SELECT" ++ frUserDetailsFields ++
           fr"FROM" ++ frTable ++
-          whereAnd(fr"email = $email")
+          whereAnd(fr"email = $email", fr"is_archived = false")
 
       q.query[UserDetailsRow].option
     }

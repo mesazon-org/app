@@ -81,13 +81,15 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             fullName = None,
             phoneNumber = None,
             onboardStage = onboardStage,
+            isArchived = false,
             createdAt = CreatedAt(instantNow),
             updatedAt = UpdatedAt(instantNow),
           )
       }
 
-      "fail to insert details for already existing email" in new TestContext {
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
+      "fail with a UniqueConstraintViolation when the email already belongs to an account, even an archived one" in new TestContext {
+        val userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(isArchived = true)
+        val userID                 = arbitrarySample[UserID]
 
         inSequence(
           (() => timeProviderMock.instantNow)
@@ -96,17 +98,24 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once(),
           (() => idGeneratorMock.generateID)
             .expects()
-            .returningZIO(userDetailsRow.userID.value)
+            .returningZIO(userID.value)
             .once(),
         )
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
 
-        val serviceError =
-          userDetailsRepository.insertUserDetails(userDetailsRow.email, userDetailsRow.onboardStage).zioError
+        val serviceError = userDetailsRepository
+          .insertUserDetails(userDetailsRowArchived.email, userDetailsRowArchived.onboardStage)
+          .zioError
 
-        serviceError.message shouldBe s"Failed to insertUserDetails: [${userDetailsRow.email}], [${userDetailsRow.onboardStage}]"
+        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
+        serviceError.message shouldBe "The email given already belongs to a different account"
         serviceError.underlying.value shouldBe a[DbException]
+
+        val userDetailsRowsAll =
+          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+
+        userDetailsRowsAll shouldBe List(userDetailsRowArchived)
       }
     }
 
@@ -187,6 +196,75 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll shouldBe List(userDetailsRowOther)
+      }
+
+      "change nothing for an archived user" in new TestContext {
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNow.plusSeconds(10))
+            .once()
+        )
+
+        val userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(isArchived = true)
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+
+        userDetailsRepository
+          .updateUserDetails(
+            userID = userDetailsRowArchived.userID,
+            onboardStageUpdate = arbitrarySample[OnboardStage],
+            fullNameOptUpdate = Some(FullName.assume("Full Name Updated")),
+          )
+          .zioValue
+
+        val userDetailsRowsAll =
+          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+
+        userDetailsRowsAll shouldBe List(userDetailsRowArchived)
+      }
+
+      "take the phone number of an archived account" in new TestContext {
+        val phoneNumberArchived = arbitrarySample[PhoneNumber]
+        val instantNowUpdated   = instantNow.plusSeconds(10)
+
+        val userDetailsRowArchived = arbitrarySample[UserDetailsRow]
+          .copy(
+            email = Email.assume("archived@example.com"),
+            phoneNumber = Some(phoneNumberArchived),
+            isArchived = true,
+          )
+        val userDetailsRowTarget = arbitrarySample[UserDetailsRow]
+          .copy(
+            email = Email.assume("target@example.com"),
+            phoneNumber = None,
+          )
+
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNowUpdated)
+            .once()
+        )
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowTarget)).zioValue
+
+        userDetailsRepository
+          .updateUserDetails(
+            userID = userDetailsRowTarget.userID,
+            onboardStageUpdate = userDetailsRowTarget.onboardStage,
+            phoneNumberOptUpdate = Some(phoneNumberArchived),
+          )
+          .zioValue
+
+        val userDetailsRowsAll =
+          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+
+        userDetailsRowsAll should contain theSameElementsAs List(
+          userDetailsRowArchived,
+          userDetailsRowTarget.copy(phoneNumber = Some(phoneNumberArchived), updatedAt = UpdatedAt(instantNowUpdated)),
+        )
       }
 
       "fail with ConflictError when the phone number given already belongs to a different account, even when that account was never phone-verified" in new TestContext {
@@ -455,6 +533,31 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
         userDetailsRowsAll shouldBe List(userDetailsRowOther)
       }
 
+      "change nothing for an archived user" in new TestContext {
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNow.plusSeconds(10))
+            .once()
+        )
+
+        val userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(isArchived = true)
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+
+        userDetailsRepository
+          .updateUserDetailsOptional(
+            userID = userDetailsRowArchived.userID,
+            fullNameOptUpdate = Some(FullName.assume("Full Name Updated")),
+          )
+          .zioValue
+
+        val userDetailsRowsAll =
+          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+
+        userDetailsRowsAll shouldBe List(userDetailsRowArchived)
+      }
+
       "fail with a UniqueConstraintViolation when the phone number given already belongs to a different account, leaving both rows unchanged" in new TestContext {
         val phoneNumberExisting = arbitrarySample[PhoneNumber]
 
@@ -497,6 +600,55 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
       }
     }
 
+    "archiveUserDetails" should {
+      "archive the user, moving only the archived flag and the update time" in new TestContext {
+        val instantNowUpdated = instantNow.plusSeconds(10)
+        val userDetailsRow    = arbitrarySample[UserDetailsRow]
+          .copy(createdAt = CreatedAt(instantNow), updatedAt = UpdatedAt(instantNow))
+        val userDetailsRowOther = arbitrarySample[UserDetailsRow]
+
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNowUpdated)
+            .once()
+        )
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther)).zioValue
+
+        userDetailsRepository.archiveUserDetails(userDetailsRow.userID).zioValue
+
+        val userDetailsRowsAll =
+          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+
+        userDetailsRowsAll should contain theSameElementsAs List(
+          userDetailsRow.copy(isArchived = true, updatedAt = UpdatedAt(instantNowUpdated)),
+          userDetailsRowOther,
+        )
+      }
+
+      "change nothing for a user that is already archived" in new TestContext {
+        val userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(isArchived = true)
+
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNow.plusSeconds(10))
+            .once()
+        )
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+
+        userDetailsRepository.archiveUserDetails(userDetailsRowArchived.userID).zioValue
+
+        val userDetailsRowsAll =
+          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+
+        userDetailsRowsAll shouldBe List(userDetailsRowArchived)
+      }
+    }
+
     "getUserDetails" should {
       "successfully get existing details for a user by user ID" in new TestContext {
         val userDetailsRow = arbitrarySample[UserDetailsRow]
@@ -508,6 +660,14 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         userDetailsRowOptGet shouldBe Some(userDetailsRow)
+      }
+
+      "return None for an archived user" in new TestContext {
+        val userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(isArchived = true)
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+
+        userDetailsRepository.getUserDetails(userDetailsRowArchived.userID).zioValue shouldBe None
       }
 
       "return None when there are no user details for the given user ID" in new TestContext {
@@ -532,6 +692,14 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         userDetailsRowOptGet shouldBe Some(userDetailsRow)
+      }
+
+      "return None for an archived account's email" in new TestContext {
+        val userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(isArchived = true)
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+
+        userDetailsRepository.getUserDetailsByEmail(userDetailsRowArchived.email).zioValue shouldBe None
       }
 
       "return None when there are no details for the given email" in new TestContext {
@@ -575,6 +743,25 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         userDetailsRows should contain theSameElementsAs List(userDetailsRow1, userDetailsRow2)
+      }
+
+      "leave out archived users" in new TestContext {
+        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+          email = Email.assume("user1@example.com"),
+          phoneNumber = None,
+        )
+        val userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
+          email = Email.assume("archived@example.com"),
+          phoneNumber = None,
+          isArchived = true,
+        )
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+
+        userDetailsRepository
+          .getUserDetailsByUserIDs(NonEmptyChunk(userDetailsRow.userID, userDetailsRowArchived.userID))
+          .zioValue shouldBe List(userDetailsRow)
       }
 
       "return the requested people's details in user ID order" in new TestContext {
