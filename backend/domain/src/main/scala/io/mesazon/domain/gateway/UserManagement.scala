@@ -4,11 +4,11 @@ case class UserManagementUserPutRequest(
     fullName: FullName
 )
 
-case class UserManagementUserPhoneNumberChangePutRequest(
+case class UserManagementUserPhoneNumberPutRequest(
     phoneNumber: PhoneNumber
 )
 
-case class UserManagementUserPhoneNumberChangeConfirmPutRequest(
+case class UserManagementUserPhoneNumberConfirmPutRequest(
     otpID: OtpID,
     otp: Otp,
 )

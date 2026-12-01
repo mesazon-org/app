@@ -18,12 +18,12 @@ structure UserManagementUserPutRequest {
     fullName: String
 }
 
-structure UserManagementUserPhoneNumberChangePutRequest {
+structure UserManagementUserPhoneNumberPutRequest {
     @required
     phoneNumber: PhoneNumberRequest
 }
 
-structure UserManagementUserPhoneNumberChangePutResponse {
+structure UserManagementUserPhoneNumberPutResponse {
     @required
     otpID: UUID
     @required
@@ -32,7 +32,7 @@ structure UserManagementUserPhoneNumberChangePutResponse {
     otpResendInSeconds: Long
 }
 
-structure UserManagementUserPhoneNumberChangeConfirmPutRequest {
+structure UserManagementUserPhoneNumberConfirmPutRequest {
     @required
     otpID: UUID
     @required

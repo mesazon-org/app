@@ -254,7 +254,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
       }
     }
 
-    "PUT /user-management/user/phone-number-change" should {
+    "PUT /user-management/user/phone-number" should {
       "successfully text a passcode for a number no other account has, storing the pending change and keeping the current number" in withContext {
         context =>
           import context.*
@@ -278,7 +278,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
 
-            userManagementUserPhoneNumberChangePutRequest = smithy.UserManagementUserPhoneNumberChangePutRequest(
+            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
               phoneNumber = smithy.PhoneNumberRequest(
                 phoneNationalNumber = phoneNumberNew.phoneNationalNumber.value,
                 phoneCountryCode = phoneNumberNew.phoneCountryCode.value,
@@ -287,9 +287,9 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangePutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangePut[smithy.InternalServerError](
-                userManagementUserPhoneNumberChangePutRequest,
+            userManagementUserPhoneNumberPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberPut[smithy.InternalServerError](
+                userManagementUserPhoneNumberPutRequest,
                 Some(accessJwt.accessToken),
               )
 
@@ -301,9 +301,9 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userActionAttemptQueries.getAllUserActionAttemptsTesting
             )
 
-            _ = userManagementUserPhoneNumberChangePutResponse.code shouldBe StatusCode.Ok
-            _ = userManagementUserPhoneNumberChangePutResponse.body.value shouldBe
-              smithy.UserManagementUserPhoneNumberChangePutResponse(
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Ok
+            _ = userManagementUserPhoneNumberPutResponse.body.value shouldBe
+              smithy.UserManagementUserPhoneNumberPutResponse(
                 otpID = userOtpRowsAll.head.otpID.value,
                 otpExpiresInSeconds = otpPhoneNumberChangeExpiresAtOffsetSeconds,
                 otpResendInSeconds = otpPhoneNumberChangeResendAtOffsetSeconds,
@@ -376,7 +376,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
             )
 
-            userManagementUserPhoneNumberChangePutRequest = smithy.UserManagementUserPhoneNumberChangePutRequest(
+            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
               phoneNumber = smithy.PhoneNumberRequest(
                 phoneNationalNumber = phoneNumberNew.phoneNationalNumber.value,
                 phoneCountryCode = phoneNumberNew.phoneCountryCode.value,
@@ -385,9 +385,9 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangePutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangePut[smithy.InternalServerError](
-                userManagementUserPhoneNumberChangePutRequest,
+            userManagementUserPhoneNumberPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberPut[smithy.InternalServerError](
+                userManagementUserPhoneNumberPutRequest,
                 Some(accessJwt.accessToken),
               )
 
@@ -399,9 +399,9 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userActionAttemptQueries.getAllUserActionAttemptsTesting
             )
 
-            _ = userManagementUserPhoneNumberChangePutResponse.code shouldBe StatusCode.Ok
-            _ = userManagementUserPhoneNumberChangePutResponse.body.value shouldBe
-              smithy.UserManagementUserPhoneNumberChangePutResponse(
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Ok
+            _ = userManagementUserPhoneNumberPutResponse.body.value shouldBe
+              smithy.UserManagementUserPhoneNumberPutResponse(
                 otpID = userOtpRowsAll.head.otpID.value,
                 otpExpiresInSeconds = otpPhoneNumberChangeExpiresAtOffsetSeconds,
                 otpResendInSeconds = otpPhoneNumberChangeResendAtOffsetSeconds,
@@ -463,7 +463,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpQueries.insertUserOtp(userOtpRow)
             )
 
-            userManagementUserPhoneNumberChangePutRequest = smithy.UserManagementUserPhoneNumberChangePutRequest(
+            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
               phoneNumber = smithy.PhoneNumberRequest(
                 phoneNationalNumber = phoneNumberNew.phoneNationalNumber.value,
                 phoneCountryCode = phoneNumberNew.phoneCountryCode.value,
@@ -472,9 +472,9 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangePutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangePut[smithy.InternalServerError](
-                userManagementUserPhoneNumberChangePutRequest,
+            userManagementUserPhoneNumberPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberPut[smithy.InternalServerError](
+                userManagementUserPhoneNumberPutRequest,
                 Some(accessJwt.accessToken),
               )
 
@@ -483,9 +483,9 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpQueries.getAllUserOtpsTesting
             )
 
-            _ = userManagementUserPhoneNumberChangePutResponse.code shouldBe StatusCode.Ok
-            _ = userManagementUserPhoneNumberChangePutResponse.body.value shouldBe
-              smithy.UserManagementUserPhoneNumberChangePutResponse(
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Ok
+            _ = userManagementUserPhoneNumberPutResponse.body.value shouldBe
+              smithy.UserManagementUserPhoneNumberPutResponse(
                 otpID = userOtpRowsAll.head.otpID.value,
                 otpExpiresInSeconds = otpPhoneNumberChangeExpiresAtOffsetSeconds,
                 otpResendInSeconds = otpPhoneNumberChangeResendAtOffsetSeconds,
@@ -553,7 +553,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
             )
 
-            userManagementUserPhoneNumberChangePutRequest = smithy.UserManagementUserPhoneNumberChangePutRequest(
+            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
               phoneNumber = smithy.PhoneNumberRequest(
                 phoneNationalNumber = phoneNumberNew.phoneNationalNumber.value,
                 phoneCountryCode = phoneNumberNew.phoneCountryCode.value,
@@ -562,17 +562,17 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangePutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangePut[smithy.InternalServerError](
-                userManagementUserPhoneNumberChangePutRequest,
+            userManagementUserPhoneNumberPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberPut[smithy.InternalServerError](
+                userManagementUserPhoneNumberPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberChangePutResponse.code shouldBe StatusCode.Ok
-            _ = userManagementUserPhoneNumberChangePutResponse.body.value.otpID shouldBe
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Ok
+            _ = userManagementUserPhoneNumberPutResponse.body.value.otpID shouldBe
               userOtpRow.otpID.value
-            _ = userManagementUserPhoneNumberChangePutResponse.body.value.otpExpiresInSeconds shouldBe (35L +- 1L)
-            _ = userManagementUserPhoneNumberChangePutResponse.body.value.otpResendInSeconds shouldBe (20L +- 1L)
+            _ = userManagementUserPhoneNumberPutResponse.body.value.otpExpiresInSeconds shouldBe (35L +- 1L)
+            _ = userManagementUserPhoneNumberPutResponse.body.value.otpResendInSeconds shouldBe (20L +- 1L)
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -630,7 +630,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpQueries.insertUserOtp(userOtpRowOther)
             )
 
-            userManagementUserPhoneNumberChangePutRequest = smithy.UserManagementUserPhoneNumberChangePutRequest(
+            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
               phoneNumber = smithy.PhoneNumberRequest(
                 phoneNationalNumber = phoneNumberNew.phoneNationalNumber.value,
                 phoneCountryCode = phoneNumberNew.phoneCountryCode.value,
@@ -639,9 +639,9 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangePutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangePut[smithy.InternalServerError](
-                userManagementUserPhoneNumberChangePutRequest,
+            userManagementUserPhoneNumberPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberPut[smithy.InternalServerError](
+                userManagementUserPhoneNumberPutRequest,
                 Some(accessJwt.accessToken),
               )
 
@@ -651,8 +651,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
             userOtpRow = userOtpRowsAll.find(_.userID == userDetailsRow.userID).value
 
-            _ = userManagementUserPhoneNumberChangePutResponse.code shouldBe StatusCode.Ok
-            _ = userManagementUserPhoneNumberChangePutResponse.body.value.otpID shouldBe
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Ok
+            _ = userManagementUserPhoneNumberPutResponse.body.value.otpID shouldBe
               userOtpRow.otpID.value
             _ = userDetailsRowsAll should contain theSameElementsAs List(userDetailsRow, userDetailsRowOther)
             _ = userOtpRowsAll should contain theSameElementsAs List(
@@ -675,20 +675,20 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
 
-          userManagementUserPhoneNumberChangePutRequest = smithy.UserManagementUserPhoneNumberChangePutRequest(
+          userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
             phoneNumber = smithy.PhoneNumberRequest(phoneNationalNumber = "invalid-phone", phoneCountryCode = "XX")
           )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-          userManagementUserPhoneNumberChangePutResponse <- gatewayClient
-            .userManagementUserPhoneNumberChangePut[smithy.ValidationError](
-              userManagementUserPhoneNumberChangePutRequest,
+          userManagementUserPhoneNumberPutResponse <- gatewayClient
+            .userManagementUserPhoneNumberPut[smithy.ValidationError](
+              userManagementUserPhoneNumberPutRequest,
               Some(accessJwt.accessToken),
             )
 
-          _ = userManagementUserPhoneNumberChangePutResponse.code shouldBe StatusCode.BadRequest
-          _ = userManagementUserPhoneNumberChangePutResponse.body.left.value shouldBe smithy.ValidationError(
+          _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.BadRequest
+          _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.ValidationError(
             fields = List("phoneNationalNumber")
           )
 
@@ -720,7 +720,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
 
-            userManagementUserPhoneNumberChangePutRequest = smithy.UserManagementUserPhoneNumberChangePutRequest(
+            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
               phoneNumber = smithy.PhoneNumberRequest(
                 phoneNationalNumber = phoneNumber.phoneNationalNumber.value,
                 phoneCountryCode = phoneNumber.phoneCountryCode.value,
@@ -729,14 +729,14 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangePutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangePut[smithy.ValidationError](
-                userManagementUserPhoneNumberChangePutRequest,
+            userManagementUserPhoneNumberPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberPut[smithy.ValidationError](
+                userManagementUserPhoneNumberPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberChangePutResponse.code shouldBe StatusCode.BadRequest
-            _ = userManagementUserPhoneNumberChangePutResponse.body.left.value shouldBe smithy.ValidationError(
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.BadRequest
+            _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.ValidationError(
               fields = List("phoneNumber")
             )
 
@@ -780,7 +780,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther))
 
-            userManagementUserPhoneNumberChangePutRequest = smithy.UserManagementUserPhoneNumberChangePutRequest(
+            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
               phoneNumber = smithy.PhoneNumberRequest(
                 phoneNationalNumber = phoneNumberOther.phoneNationalNumber.value,
                 phoneCountryCode = phoneNumberOther.phoneCountryCode.value,
@@ -789,14 +789,14 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangePutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangePut[smithy.Conflict](
-                userManagementUserPhoneNumberChangePutRequest,
+            userManagementUserPhoneNumberPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberPut[smithy.Conflict](
+                userManagementUserPhoneNumberPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberChangePutResponse.code shouldBe StatusCode.Conflict
-            _ = userManagementUserPhoneNumberChangePutResponse.body.left.value shouldBe smithy.Conflict(message =
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Conflict
+            _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.Conflict(message =
               "The phone number given already belongs to a different account"
             )
 
@@ -856,7 +856,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpQueries.insertUserOtp(userOtpRow)
             )
 
-            userManagementUserPhoneNumberChangePutRequest = smithy.UserManagementUserPhoneNumberChangePutRequest(
+            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
               phoneNumber = smithy.PhoneNumberRequest(
                 phoneNationalNumber = phoneNumberOther.phoneNationalNumber.value,
                 phoneCountryCode = phoneNumberOther.phoneCountryCode.value,
@@ -865,14 +865,14 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangePutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangePut[smithy.Conflict](
-                userManagementUserPhoneNumberChangePutRequest,
+            userManagementUserPhoneNumberPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberPut[smithy.Conflict](
+                userManagementUserPhoneNumberPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberChangePutResponse.code shouldBe StatusCode.Conflict
-            _ = userManagementUserPhoneNumberChangePutResponse.body.left.value shouldBe smithy.Conflict(message =
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Conflict
+            _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.Conflict(message =
               "The phone number given already belongs to a different account"
             )
 
@@ -891,7 +891,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
       }
     }
 
-    "PUT /user-management/user/phone-number-change/confirm" should {
+    "PUT /user-management/user/phone-number/confirm" should {
       "successfully switch the account to the new number, deleting the pending change and the wrong-try counter" in withContext {
         context =>
           import context.*
@@ -932,21 +932,21 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
             )
 
-            userManagementUserPhoneNumberChangeConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
+            userManagementUserPhoneNumberConfirmPutRequest =
+              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
                 otpID = userOtpRow.otpID.value,
                 otp = userOtpRow.otp.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangeConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangeConfirmPut[smithy.InternalServerError](
-                userManagementUserPhoneNumberChangeConfirmPutRequest,
+            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberConfirmPut[smithy.InternalServerError](
+                userManagementUserPhoneNumberConfirmPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.NoContent
+            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.NoContent
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1006,21 +1006,21 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
           )
 
-          userManagementUserPhoneNumberChangeConfirmPutRequest =
-            smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
+          userManagementUserPhoneNumberConfirmPutRequest =
+            smithy.UserManagementUserPhoneNumberConfirmPutRequest(
               otpID = userOtpRow.otpID.value,
               otp = userOtpRow.otp.value,
             )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-          userManagementUserPhoneNumberChangeConfirmPutResponse <- gatewayClient
-            .userManagementUserPhoneNumberChangeConfirmPut[smithy.InternalServerError](
-              userManagementUserPhoneNumberChangeConfirmPutRequest,
+          userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
+            .userManagementUserPhoneNumberConfirmPut[smithy.InternalServerError](
+              userManagementUserPhoneNumberConfirmPutRequest,
               Some(accessJwt.accessToken),
             )
 
-          _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.NoContent
+          _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.NoContent
 
           userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
           userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1074,22 +1074,22 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpQueries.insertUserOtp(userOtpRow)
             )
 
-            userManagementUserPhoneNumberChangeConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
+            userManagementUserPhoneNumberConfirmPutRequest =
+              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
                 otpID = userOtpRow.otpID.value,
                 otp = otpWrong.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangeConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangeConfirmPut[smithy.BadRequest](
-                userManagementUserPhoneNumberChangeConfirmPutRequest,
+            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberConfirmPut[smithy.BadRequest](
+                userManagementUserPhoneNumberConfirmPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.BadRequest
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe smithy.BadRequest()
+            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.BadRequest
+            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.BadRequest()
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1144,22 +1144,22 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userOtpQueries.insertUserOtp(userOtpRow)
           )
 
-          userManagementUserPhoneNumberChangeConfirmPutRequest =
-            smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
+          userManagementUserPhoneNumberConfirmPutRequest =
+            smithy.UserManagementUserPhoneNumberConfirmPutRequest(
               otpID = userOtpRow.otpID.value,
               otp = "invalidotp",
             )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-          userManagementUserPhoneNumberChangeConfirmPutResponse <- gatewayClient
-            .userManagementUserPhoneNumberChangeConfirmPut[smithy.ValidationError](
-              userManagementUserPhoneNumberChangeConfirmPutRequest,
+          userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
+            .userManagementUserPhoneNumberConfirmPut[smithy.ValidationError](
+              userManagementUserPhoneNumberConfirmPutRequest,
               Some(accessJwt.accessToken),
             )
 
-          _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.BadRequest
-          _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe
+          _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.BadRequest
+          _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe
             smithy.ValidationError(fields = List("otp"))
 
           userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
@@ -1208,22 +1208,22 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpQueries.insertUserOtp(userOtpRow)
             )
 
-            userManagementUserPhoneNumberChangeConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
+            userManagementUserPhoneNumberConfirmPutRequest =
+              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
                 otpID = userOtpRow.otpID.value,
                 otp = userOtpRow.otp.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangeConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangeConfirmPut[smithy.UnauthorizedOtp](
-                userManagementUserPhoneNumberChangeConfirmPutRequest,
+            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberConfirmPut[smithy.UnauthorizedOtp](
+                userManagementUserPhoneNumberConfirmPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.Unauthorized
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1288,22 +1288,22 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
             )
 
-            userManagementUserPhoneNumberChangeConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
+            userManagementUserPhoneNumberConfirmPutRequest =
+              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
                 otpID = userOtpRow.otpID.value,
                 otp = userOtpRow.otp.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangeConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangeConfirmPut[smithy.UnauthorizedOtp](
-                userManagementUserPhoneNumberChangeConfirmPutRequest,
+            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberConfirmPut[smithy.UnauthorizedOtp](
+                userManagementUserPhoneNumberConfirmPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.Unauthorized
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1357,22 +1357,22 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpQueries.insertUserOtp(userOtpRow)
             )
 
-            userManagementUserPhoneNumberChangeConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
+            userManagementUserPhoneNumberConfirmPutRequest =
+              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
                 otpID = otpIDReplaced.value,
                 otp = userOtpRow.otp.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangeConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangeConfirmPut[smithy.UnauthorizedOtp](
-                userManagementUserPhoneNumberChangeConfirmPutRequest,
+            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberConfirmPut[smithy.UnauthorizedOtp](
+                userManagementUserPhoneNumberConfirmPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.Unauthorized
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1401,19 +1401,19 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
 
-            userManagementUserPhoneNumberChangeConfirmPutRequest =
-              arbitrarySample[smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest]
+            userManagementUserPhoneNumberConfirmPutRequest =
+              arbitrarySample[smithy.UserManagementUserPhoneNumberConfirmPutRequest]
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangeConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangeConfirmPut[smithy.UnauthorizedOtp](
-                userManagementUserPhoneNumberChangeConfirmPutRequest,
+            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberConfirmPut[smithy.UnauthorizedOtp](
+                userManagementUserPhoneNumberConfirmPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.Unauthorized
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1483,22 +1483,22 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpQueries.insertUserOtp(userOtpRowOther)
             )
 
-            userManagementUserPhoneNumberChangeConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
+            userManagementUserPhoneNumberConfirmPutRequest =
+              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
                 otpID = userOtpRowOther.otpID.value,
                 otp = userOtpRowOther.otp.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangeConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangeConfirmPut[smithy.UnauthorizedOtp](
-                userManagementUserPhoneNumberChangeConfirmPutRequest,
+            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberConfirmPut[smithy.UnauthorizedOtp](
+                userManagementUserPhoneNumberConfirmPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.Unauthorized
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1542,22 +1542,22 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowOtherType))
 
-            userManagementUserPhoneNumberChangeConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
+            userManagementUserPhoneNumberConfirmPutRequest =
+              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
                 otpID = userOtpRowOtherType.otpID.value,
                 otp = userOtpRowOtherType.otp.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangeConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangeConfirmPut[smithy.UnauthorizedOtp](
-                userManagementUserPhoneNumberChangeConfirmPutRequest,
+            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberConfirmPut[smithy.UnauthorizedOtp](
+                userManagementUserPhoneNumberConfirmPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.Unauthorized
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
             userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
@@ -1609,22 +1609,22 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpQueries.insertUserOtp(userOtpRow)
             )
 
-            userManagementUserPhoneNumberChangeConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
+            userManagementUserPhoneNumberConfirmPutRequest =
+              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
                 otpID = userOtpRow.otpID.value,
                 otp = userOtpRow.otp.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberChangeConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberChangeConfirmPut[smithy.Conflict](
-                userManagementUserPhoneNumberChangeConfirmPutRequest,
+            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberConfirmPut[smithy.Conflict](
+                userManagementUserPhoneNumberConfirmPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.code shouldBe StatusCode.Conflict
-            _ = userManagementUserPhoneNumberChangeConfirmPutResponse.body.left.value shouldBe smithy.Conflict(message =
+            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.Conflict
+            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.Conflict(message =
               "The phone number given already belongs to a different account"
             )
 
@@ -1703,13 +1703,13 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpQueries.insertUserOtp(userOtpRow2)
             )
 
-            userManagementUserPhoneNumberChangeConfirmPutRequest1 =
-              smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
+            userManagementUserPhoneNumberConfirmPutRequest1 =
+              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
                 otpID = userOtpRow1.otpID.value,
                 otp = userOtpRow1.otp.value,
               )
-            userManagementUserPhoneNumberChangeConfirmPutRequest2 =
-              smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
+            userManagementUserPhoneNumberConfirmPutRequest2 =
+              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
                 otpID = userOtpRow2.otpID.value,
                 otp = userOtpRow2.otp.value,
               )
@@ -1719,12 +1719,12 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             responses <- ZIO.collectAllPar(
               List(
-                gatewayClient.userManagementUserPhoneNumberChangeConfirmPut[smithy.Conflict](
-                  userManagementUserPhoneNumberChangeConfirmPutRequest1,
+                gatewayClient.userManagementUserPhoneNumberConfirmPut[smithy.Conflict](
+                  userManagementUserPhoneNumberConfirmPutRequest1,
                   Some(accessJwt1.accessToken),
                 ),
-                gatewayClient.userManagementUserPhoneNumberChangeConfirmPut[smithy.Conflict](
-                  userManagementUserPhoneNumberChangeConfirmPutRequest2,
+                gatewayClient.userManagementUserPhoneNumberConfirmPut[smithy.Conflict](
+                  userManagementUserPhoneNumberConfirmPutRequest2,
                   Some(accessJwt2.accessToken),
                 ),
               )
@@ -1774,22 +1774,22 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
         import context.*
 
         for {
-          userManagementUserPutRequest                  = smithy.UserManagementUserPutRequest(fullName = "Full Name")
-          userManagementUserPhoneNumberChangePutRequest =
-            arbitrarySample[smithy.UserManagementUserPhoneNumberChangePutRequest]
-          userManagementUserPhoneNumberChangeConfirmPutRequest =
-            arbitrarySample[smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest]
+          userManagementUserPutRequest            = smithy.UserManagementUserPutRequest(fullName = "Full Name")
+          userManagementUserPhoneNumberPutRequest =
+            arbitrarySample[smithy.UserManagementUserPhoneNumberPutRequest]
+          userManagementUserPhoneNumberConfirmPutRequest =
+            arbitrarySample[smithy.UserManagementUserPhoneNumberConfirmPutRequest]
 
           responses <- ZIO.collectAllPar(
             List(
               gatewayClient.userManagementUserGet[smithy.Unauthorized](None),
               gatewayClient.userManagementUserPut[smithy.Unauthorized](userManagementUserPutRequest, None),
-              gatewayClient.userManagementUserPhoneNumberChangePut[smithy.Unauthorized](
-                userManagementUserPhoneNumberChangePutRequest,
+              gatewayClient.userManagementUserPhoneNumberPut[smithy.Unauthorized](
+                userManagementUserPhoneNumberPutRequest,
                 None,
               ),
-              gatewayClient.userManagementUserPhoneNumberChangeConfirmPut[smithy.Unauthorized](
-                userManagementUserPhoneNumberChangeConfirmPutRequest,
+              gatewayClient.userManagementUserPhoneNumberConfirmPut[smithy.Unauthorized](
+                userManagementUserPhoneNumberConfirmPutRequest,
                 None,
               ),
             )
@@ -1816,11 +1816,11 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
         import context.*
 
         for {
-          userManagementUserPutRequest                  = smithy.UserManagementUserPutRequest(fullName = "Full Name")
-          userManagementUserPhoneNumberChangePutRequest =
-            arbitrarySample[smithy.UserManagementUserPhoneNumberChangePutRequest]
-          userManagementUserPhoneNumberChangeConfirmPutRequest =
-            arbitrarySample[smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest]
+          userManagementUserPutRequest            = smithy.UserManagementUserPutRequest(fullName = "Full Name")
+          userManagementUserPhoneNumberPutRequest =
+            arbitrarySample[smithy.UserManagementUserPhoneNumberPutRequest]
+          userManagementUserPhoneNumberConfirmPutRequest =
+            arbitrarySample[smithy.UserManagementUserPhoneNumberConfirmPutRequest]
           accessTokenInvalid = AccessToken("invalidtoken")
 
           responses <- ZIO.collectAllPar(
@@ -1830,12 +1830,12 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 userManagementUserPutRequest,
                 Some(accessTokenInvalid),
               ),
-              gatewayClient.userManagementUserPhoneNumberChangePut[smithy.Unauthorized](
-                userManagementUserPhoneNumberChangePutRequest,
+              gatewayClient.userManagementUserPhoneNumberPut[smithy.Unauthorized](
+                userManagementUserPhoneNumberPutRequest,
                 Some(accessTokenInvalid),
               ),
-              gatewayClient.userManagementUserPhoneNumberChangeConfirmPut[smithy.Unauthorized](
-                userManagementUserPhoneNumberChangeConfirmPutRequest,
+              gatewayClient.userManagementUserPhoneNumberConfirmPut[smithy.Unauthorized](
+                userManagementUserPhoneNumberConfirmPutRequest,
                 Some(accessTokenInvalid),
               ),
             )
@@ -1892,15 +1892,15 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userOtpQueries.insertUserOtp(userOtpRow)
           )
 
-          userManagementUserPutRequest = smithy.UserManagementUserPutRequest(fullName = "Full Name New")
-          userManagementUserPhoneNumberChangePutRequest = smithy.UserManagementUserPhoneNumberChangePutRequest(
+          userManagementUserPutRequest            = smithy.UserManagementUserPutRequest(fullName = "Full Name New")
+          userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
             phoneNumber = smithy.PhoneNumberRequest(
               phoneNationalNumber = phoneNumberNew.phoneNationalNumber.value,
               phoneCountryCode = phoneNumberNew.phoneCountryCode.value,
             )
           )
-          userManagementUserPhoneNumberChangeConfirmPutRequest =
-            smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest(
+          userManagementUserPhoneNumberConfirmPutRequest =
+            smithy.UserManagementUserPhoneNumberConfirmPutRequest(
               otpID = userOtpRow.otpID.value,
               otp = userOtpRow.otp.value,
             )
@@ -1914,12 +1914,12 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 userManagementUserPutRequest,
                 Some(accessJwt.accessToken),
               ),
-              gatewayClient.userManagementUserPhoneNumberChangePut[smithy.Forbidden](
-                userManagementUserPhoneNumberChangePutRequest,
+              gatewayClient.userManagementUserPhoneNumberPut[smithy.Forbidden](
+                userManagementUserPhoneNumberPutRequest,
                 Some(accessJwt.accessToken),
               ),
-              gatewayClient.userManagementUserPhoneNumberChangeConfirmPut[smithy.Forbidden](
-                userManagementUserPhoneNumberChangeConfirmPutRequest,
+              gatewayClient.userManagementUserPhoneNumberConfirmPut[smithy.Forbidden](
+                userManagementUserPhoneNumberConfirmPutRequest,
                 Some(accessJwt.accessToken),
               ),
             )
@@ -1949,11 +1949,11 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           for {
             userID = arbitrarySample[UserID]
 
-            userManagementUserPutRequest                  = smithy.UserManagementUserPutRequest(fullName = "Full Name")
-            userManagementUserPhoneNumberChangePutRequest =
-              arbitrarySample[smithy.UserManagementUserPhoneNumberChangePutRequest]
-            userManagementUserPhoneNumberChangeConfirmPutRequest =
-              arbitrarySample[smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest]
+            userManagementUserPutRequest            = smithy.UserManagementUserPutRequest(fullName = "Full Name")
+            userManagementUserPhoneNumberPutRequest =
+              arbitrarySample[smithy.UserManagementUserPhoneNumberPutRequest]
+            userManagementUserPhoneNumberConfirmPutRequest =
+              arbitrarySample[smithy.UserManagementUserPhoneNumberConfirmPutRequest]
 
             accessJwt <- jwtService.generateAccessToken(userID)
 
@@ -1964,12 +1964,12 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                   userManagementUserPutRequest,
                   Some(accessJwt.accessToken),
                 ),
-                gatewayClient.userManagementUserPhoneNumberChangePut[smithy.InternalServerError](
-                  userManagementUserPhoneNumberChangePutRequest,
+                gatewayClient.userManagementUserPhoneNumberPut[smithy.InternalServerError](
+                  userManagementUserPhoneNumberPutRequest,
                   Some(accessJwt.accessToken),
                 ),
-                gatewayClient.userManagementUserPhoneNumberChangeConfirmPut[smithy.InternalServerError](
-                  userManagementUserPhoneNumberChangeConfirmPutRequest,
+                gatewayClient.userManagementUserPhoneNumberConfirmPut[smithy.InternalServerError](
+                  userManagementUserPhoneNumberConfirmPutRequest,
                   Some(accessJwt.accessToken),
                 ),
               )

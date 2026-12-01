@@ -8,7 +8,7 @@ title: User Management
 
 Once someone has finished onboarding, they look after their own account: they read their profile, correct their full name, move to a new phone number after proving they own it, and archive the account, after proving they own its email, when they stop using the product.
 
-**Status: agreed for issue 607, not built yet.** Today nobody can read their own profile, once onboarding is finished nobody can change their name or phone number, and no account can be archived. Everything below describes the agreed behaviour, not something that works today.
+**Status: profile, name and phone change built for issue 607; archive not built yet.** Steps 1 to 4 work today: a person can read their profile, change their full name, and change their phone number with a texted passcode. Archiving the account is agreed but not built: no account can be archived today, so steps 5 and 6, the emailed archive passcode and notice, and the rules for archived accounts describe agreed behaviour, not something that works today.
 
 ### Related / Out of scope
 
@@ -17,6 +17,7 @@ Once someone has finished onboarding, they look after their own account: they re
 - **Related** — [Sign In]({{ site.baseurl }}{% link epics/03-sign-in.md %}) and [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}). An archived account is treated there as if it never existed.
 - **Out of scope** — Creating an account. Accounts come only from sign up and onboarding; this epic never creates one.
 - **Out of scope** — Changing a forgotten password. That is [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}).
+- **Not built yet** — Archiving an account, steps 5 and 6. The behaviour is agreed for issue 607, but no account can be archived today.
 - **Not built yet** — Changing the email address. The email is how the person signs in, and it cannot be changed anywhere.
 - **Not built yet** — A separate lookup of a waiting phone-change passcode after reloading the page, as onboarding has. Asking for the change again before the resend timer runs out returns the waiting passcode id and its timers instead.
 
@@ -282,6 +283,8 @@ Response is empty.
 
 **Who can reach this step: a signed-in person at `PhoneVerified` who does not own any active organization.**
 
+**Not built yet.** This step is agreed for issue 607 but does not work today.
+
 - The person asks to close their own account when they stop using the product. Nobody else can archive it.
 - We email a passcode to the account's email address. The reply carries the expiry timer and the resend timer.
 - They go on to [confirm archiving](#6-user-confirms-archiving-their-account). Until then nothing about the account changes.
@@ -339,6 +342,8 @@ Request is empty. The person is identified by their session.
 ### 6. User Confirms Archiving Their Account
 
 **Who can reach this step: a signed-in person at `PhoneVerified` who does not own any active organization.**
+
+**Not built yet.** This step is agreed for issue 607 but does not work today.
 
 - The person enters the passcode from the email.
 - On success the account is archived for good.

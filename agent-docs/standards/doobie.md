@@ -44,6 +44,7 @@ Every enum or sealed-trait ADT stored as a value of its own (the whole `jsonb` c
 - Dynamic `SET` = non-empty mandatory assignments + flattened optional assignments; no mutable/string builder.
 - Multiple values use `IN`, not `OR` equality chains.
 - Row locks (`FOR UPDATE` / `FOR NO KEY UPDATE`): one query per locked set, never an `OR` of different sets; a lock that checks a condition puts the identity being checked and the condition in its `WHERE` and returns `Option`, so the database answers the check under the lock instead of the caller comparing a fetched row; several locks in one transaction follow a fixed documented order so no two operations lock the same rows in opposite orders.
+- A yes/no existence question (a uniqueness check) returns `Boolean` from `SELECT NOT EXISTS (SELECT 1 FROM … WHERE …)` read as a single value, with optional exclusions added through an optional-`WHERE` combinator; never fetch rows and test them in the caller, which also exposes who holds the value (user decision, issue 607; [repository queries](../features/flow/04-repository.md#queries)).
 - Upsert declares its conflict target and uses `DO UPDATE` with explicit assignments (including attempted-insert values) or `DO NOTHING`; no racy pre-check.
 
 ## Effect integration

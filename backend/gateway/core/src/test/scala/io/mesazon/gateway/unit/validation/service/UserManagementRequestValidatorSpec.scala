@@ -53,21 +53,21 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
       }
     }
 
-    "validatedUserManagementUserPhoneNumberChangePutRequest" should {
+    "validatedUserManagementUserPhoneNumberPutRequest" should {
       "successfully validate a valid phone number change request" in withContext { context =>
         import context.*
 
         for {
-          userManagementUserPhoneNumberChangePutRequest = arbitrarySample[UserManagementUserPhoneNumberChangePutRequest]
+          userManagementUserPhoneNumberPutRequest = arbitrarySample[UserManagementUserPhoneNumberPutRequest]
 
-          userManagementUserPhoneNumberChangePutRequestValidated <- userManagementRequestValidator
-            .validatedUserManagementUserPhoneNumberChangePutRequest(
-              userManagementUserPhoneNumberChangePutRequest
-                .transformInto[smithy.UserManagementUserPhoneNumberChangePutRequest]
+          userManagementUserPhoneNumberPutRequestValidated <- userManagementRequestValidator
+            .validatedUserManagementUserPhoneNumberPutRequest(
+              userManagementUserPhoneNumberPutRequest
+                .transformInto[smithy.UserManagementUserPhoneNumberPutRequest]
             )
 
-          _ = userManagementUserPhoneNumberChangePutRequestValidated shouldBe
-            userManagementUserPhoneNumberChangePutRequest
+          _ = userManagementUserPhoneNumberPutRequestValidated shouldBe
+            userManagementUserPhoneNumberPutRequest
         } yield ()
       }
 
@@ -75,14 +75,14 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
         import context.*
 
         for {
-          userManagementUserPhoneNumberChangePutRequestSmithy = smithy.UserManagementUserPhoneNumberChangePutRequest(
+          userManagementUserPhoneNumberPutRequestSmithy = smithy.UserManagementUserPhoneNumberPutRequest(
             phoneNumber = smithy.PhoneNumberRequest(phoneCountryCode = "+123", phoneNationalNumber = "12345678")
           )
 
-          validatedUserManagementUserPhoneNumberChangePutRequestResult <- userManagementRequestValidator
-            .validatedUserManagementUserPhoneNumberChangePutRequest(userManagementUserPhoneNumberChangePutRequestSmithy)
+          validatedUserManagementUserPhoneNumberPutRequestResult <- userManagementRequestValidator
+            .validatedUserManagementUserPhoneNumberPutRequest(userManagementUserPhoneNumberPutRequestSmithy)
             .either
-          serviceError = validatedUserManagementUserPhoneNumberChangePutRequestResult.left.value
+          serviceError = validatedUserManagementUserPhoneNumberPutRequestResult.left.value
 
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
@@ -102,22 +102,22 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
       }
     }
 
-    "validatedUserManagementUserPhoneNumberChangeConfirmPutRequest" should {
+    "validatedUserManagementUserPhoneNumberConfirmPutRequest" should {
       "successfully validate a valid phone number change confirm request" in withContext { context =>
         import context.*
 
         for {
-          userManagementUserPhoneNumberChangeConfirmPutRequest =
-            arbitrarySample[UserManagementUserPhoneNumberChangeConfirmPutRequest]
+          userManagementUserPhoneNumberConfirmPutRequest =
+            arbitrarySample[UserManagementUserPhoneNumberConfirmPutRequest]
 
-          userManagementUserPhoneNumberChangeConfirmPutRequestValidated <- userManagementRequestValidator
-            .validatedUserManagementUserPhoneNumberChangeConfirmPutRequest(
-              userManagementUserPhoneNumberChangeConfirmPutRequest
-                .transformInto[smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest]
+          userManagementUserPhoneNumberConfirmPutRequestValidated <- userManagementRequestValidator
+            .validatedUserManagementUserPhoneNumberConfirmPutRequest(
+              userManagementUserPhoneNumberConfirmPutRequest
+                .transformInto[smithy.UserManagementUserPhoneNumberConfirmPutRequest]
             )
 
-          _ = userManagementUserPhoneNumberChangeConfirmPutRequestValidated shouldBe
-            userManagementUserPhoneNumberChangeConfirmPutRequest
+          _ = userManagementUserPhoneNumberConfirmPutRequestValidated shouldBe
+            userManagementUserPhoneNumberConfirmPutRequest
         } yield ()
       }
 
@@ -125,15 +125,15 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
         import context.*
 
         for {
-          userManagementUserPhoneNumberChangeConfirmPutRequestSmithy =
-            arbitrarySample[smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest].copy(otp = "invalid-otp")
+          userManagementUserPhoneNumberConfirmPutRequestSmithy =
+            arbitrarySample[smithy.UserManagementUserPhoneNumberConfirmPutRequest].copy(otp = "invalid-otp")
 
-          validatedUserManagementUserPhoneNumberChangeConfirmPutRequestResult <- userManagementRequestValidator
-            .validatedUserManagementUserPhoneNumberChangeConfirmPutRequest(
-              userManagementUserPhoneNumberChangeConfirmPutRequestSmithy
+          validatedUserManagementUserPhoneNumberConfirmPutRequestResult <- userManagementRequestValidator
+            .validatedUserManagementUserPhoneNumberConfirmPutRequest(
+              userManagementUserPhoneNumberConfirmPutRequestSmithy
             )
             .either
-          serviceError = validatedUserManagementUserPhoneNumberChangeConfirmPutRequestResult.left.value
+          serviceError = validatedUserManagementUserPhoneNumberConfirmPutRequestResult.left.value
 
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(

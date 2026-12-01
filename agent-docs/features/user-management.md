@@ -18,11 +18,11 @@ The design below reflects those answers. The revised skeleton (slice 1R) removed
 | Validation | The three request models, `UserManagementDomainArbitraries`/`UserManagementSmithyArbitraries`, `UserManagementRequestValidator` (bodies built, slice 2) and its layer, passing `UserManagementRequestValidatorSpec` | — |
 | Schema | `user_otp.data` (the `user_phone_number_change` table is removed) | — |
 | Repository | `user_otp.data` through `UserOtpRow`/`UserOtpQueries`/`upsertUserOtp` with `UserOtpRepositorySpec` cases; `UserDetailsQueries`/`UserDetailsRepository.isUniqueUserPhoneNumber` (built, slice 2) with passing `UserDetailsRepositorySpec` cases | — |
-| Service | `UserManagementConfig` and its `user-management` block, `ActionAttemptType.PhoneNumberChangeVerifyOTP`, `OtpType.PhoneNumberChange`, `UserManagementService` signatures with `.local`/`.observed`/`.live` depending on `UserOtpRepository`, `Main` wiring, `GatewayClient` methods and codecs, failing functional and acceptance specs | Service bodies; acceptance registry and gap entries in `acceptance-testing.md`/`acceptance-test-gaps.md` |
+| Service | `UserManagementConfig` and its `user-management` block, `ActionAttemptType.PhoneNumberChangeVerifyOTP`, `OtpType.PhoneNumberChange`, `UserManagementService` with `.local`/`.observed`/`.live` depending on `UserOtpRepository`, `Main` wiring, `GatewayClient` methods and codecs; the four bodies (profile read, name change, phone-change request and confirm, slice 3) with passing `UserManagementServiceSpec` and `UserManagementApiSpec`; `UserManagementApiSpec` listed in `acceptance-testing.md`, the unchecked text in `acceptance-test-gaps.md` | — |
 | Archive (slice 4) | — | Ask (`PUT /user-management/user/archive`, emails a passcode) and confirm (`PUT /user-management/user/archive/confirm`) end to end: schema, middleware archived gate, filtered `user_details` reads, sign-up look-alike, membership archive, token and passcode removal, passcode and notice emails, tests |
 | Rename (slice 5) | — | `UserDetailsRepository`/`UserDetailsQueries` → `UserManagementRepository`/`UserManagementQueries` everywhere (last slice); until then the new queries live in `UserDetailsQueries`/`UserDetailsRepository` |
 
-Until each body is implemented, its still-unused constructor dependencies carry `scala.annotation.unused`, because `-Wunused:all` with fatal warnings rejects an unused parameter; each annotation goes when its body uses the dependency.
+Until a body is implemented, its still-unused constructor dependencies carry `scala.annotation.unused`, because `-Wunused:all` with fatal warnings rejects an unused parameter; each annotation goes when its body uses the dependency. Since slice 3 every `UserManagementService` dependency is used and none carries it.
 
 ## Scope
 
@@ -39,8 +39,8 @@ Service `UserManagementService` (`@simpleRestJson`, `@completedOnboardStage`, `@
 |---|---|---|---|---|
 | GET | `/user-management/user` | `UserManagementUserGet` | 200 `{fullName, email, phoneNumber}` | Unauthorized, Forbidden, InternalServerError |
 | PUT | `/user-management/user` | `UserManagementUserPut` | 204 | ValidationError, Unauthorized, Forbidden, InternalServerError |
-| PUT | `/user-management/user/phone-number-change` | `UserManagementUserPhoneNumberChangePut` | 200 `{otpID, otpExpiresInSeconds, otpResendInSeconds}` | ValidationError, Unauthorized, Forbidden, Conflict, InternalServerError |
-| PUT | `/user-management/user/phone-number-change/confirm` | `UserManagementUserPhoneNumberChangeConfirmPut` | 204 | BadRequest, ValidationError, Unauthorized, UnauthorizedOtp, Forbidden, Conflict, InternalServerError |
+| PUT | `/user-management/user/phone-number` | `UserManagementUserPhoneNumberPut` | 200 `{otpID, otpExpiresInSeconds, otpResendInSeconds}` | ValidationError, Unauthorized, Forbidden, Conflict, InternalServerError |
+| PUT | `/user-management/user/phone-number/confirm` | `UserManagementUserPhoneNumberConfirmPut` | 204 | BadRequest, ValidationError, Unauthorized, UnauthorizedOtp, Forbidden, Conflict, InternalServerError |
 | PUT | `/user-management/user/archive` | `UserManagementUserArchivePut` | 200 `{otpID, otpExpiresInSeconds, otpResendInSeconds}` | Unauthorized, Forbidden, InternalServerError |
 | PUT | `/user-management/user/archive/confirm` | `UserManagementUserArchiveConfirmPut` | 204 | BadRequest, ValidationError, Unauthorized, UnauthorizedOtp, Forbidden, InternalServerError |
 
@@ -48,8 +48,8 @@ Shapes in `domain/UserManagement.smithy`:
 
 - `UserManagementUserGetResponse { @required fullName: String, @required email: String, @required phoneNumber: PhoneNumberRequest }`. The shared `PhoneNumberRequest` value shape is reused in a response, as Organization Management does.
 - `UserManagementUserPutRequest { @required fullName: String }`.
-- `UserManagementUserPhoneNumberChangePutRequest { @required phoneNumber: PhoneNumberRequest }`; `UserManagementUserPhoneNumberChangePutResponse { @required otpID: UUID, @required otpExpiresInSeconds: Long, @required otpResendInSeconds: Long }`. `otpResendInSeconds` is the epic's "OTP Resend In Seconds" (EM naming, issue 607).
-- `UserManagementUserPhoneNumberChangeConfirmPutRequest { @required otpID: UUID, @required otp: String }`.
+- `UserManagementUserPhoneNumberPutRequest { @required phoneNumber: PhoneNumberRequest }`; `UserManagementUserPhoneNumberPutResponse { @required otpID: UUID, @required otpExpiresInSeconds: Long, @required otpResendInSeconds: Long }`. `otpResendInSeconds` is the epic's "OTP Resend In Seconds" (EM naming, issue 607).
+- `UserManagementUserPhoneNumberConfirmPutRequest { @required otpID: UUID, @required otp: String }`.
 - Archive, ask step: no input (a bodiless `PUT` to the `archive` segment, so no validator); `UserManagementUserArchivePutResponse { @required otpID: UUID, @required otpExpiresInSeconds: Long, @required otpResendInSeconds: Long }`.
 - Archive, confirm step: `UserManagementUserArchiveConfirmPutRequest { @required otpID: UUID, @required otp: String }`, the `confirm` transition segment, as for the phone change; validator `validatedUserManagementUserArchiveConfirmPutRequest`.
 
@@ -95,7 +95,7 @@ A pending change is one `user_otp` row with the new `OtpType.PhoneNumberChange`.
 - **Mismatched data:** a `PhoneNumberChange` passcode always carries its number. A row of that type whose `data` is absent or of another kind is a state the flow rules out. It fails `500 UnexpectedError` with `Phone number change OTP has no phone number for otpID: [<otpID>]`.
 - **Other passcode types:** sign up, forgot password and onboarding always write `data = None`, and their behaviour is unchanged. Two simultaneous first requests from one account can collide on `unique (user_id, otp_type)` inside `upsertUserOtp`. The loser gets `500 RepositoryError`, as onboarding already does today.
 
-### PUT /user-management/user/phone-number-change
+### PUT /user-management/user/phone-number
 
 The steps run in this order; the number is always checked before the resend timer.
 
@@ -126,7 +126,7 @@ The steps run in this order; the number is always checked before the resend time
 
 Onboarding stores first; this flow does not. That way a failed text never leaves an unreceived passcode blocking the person for 30 seconds. If the store fails after a successful text, the request is `500` and the texted passcode does not work; asking again texts a new one.
 
-### PUT /user-management/user/phone-number-change/confirm
+### PUT /user-management/user/phone-number/confirm
 
 This mirrors `POST /onboard/verify/phone-number` ([User Onboarding](user-onboarding.md#post-onboardverifyphone-number)):
 
@@ -134,6 +134,8 @@ This mirrors `POST /onboard/verify/phone-number` ([User Onboarding](user-onboard
 2. `userOtpRepository.getUserOtp(otpID, userID, OtpType.PhoneNumberChange)`. If there is none → `401 UnauthorizedOtp` (`OtpVerificationFailedError`), with nothing deleted and nothing counted. This covers an unknown id, a replaced passcode, another account's id, another passcode type's id, and no change waiting.
 3. `userActionAttemptRepository.getAndIncreaseUserActionAttempt(userID, PhoneNumberChangeVerifyOTP)`. Attempts above `otpVerifyAttemptsMaxRetries` (5) → `deleteUserOtp` and `401 UnauthorizedOtp`, without checking the code. The log states the attempt count and the max.
 4. `expiresAt` before `instantNow` → `deleteUserOtp` and `401 UnauthorizedOtp`. At exactly `expiresAt` the passcode still works.
+
+   **Passcode deletes never fail the request (user decision, issue 607).** Every `deleteUserOtp` in this confirm runs after the outcome is decided: the `401` in steps 3 and 4, the `409` below, and the success in step 6. A failing delete is recovered with `.catchAllCause(cause => ZIO.logErrorCause("Failed to delete phone number change OTP for otpID: [<otpID>], userID: [<userID>]", cause))` ([Scala](../standards/scala.md), best-effort recovery) and the request still returns its decided result. The leftover passcode stays until it is replaced or expires.
 5. A wrong code → `400 BadRequest` (`OtpVerifyError`). The dev code `123QWE` counts as correct when `is-dev` is on (`verifyOtpInDev`). Nothing is deleted, and the passcode still works.
 6. A correct code:
    1. Take the number from `data` (`500` if it is missing; see storage above).
@@ -142,7 +144,7 @@ This mirrors `POST /onboard/verify/phone-number` ([User Onboarding](user-onboard
    4. `deleteUserActionAttempt(userID, PhoneNumberChangeVerifyOTP)`.
    5. Return `204`.
 
-**Number taken since the request.** The update hits `uq_user_details_phone_number`, and `updateUserDetails` returns `ConflictError.UniqueConstraintViolation` (`409`, the same message as at request time). The service then calls `deleteUserOtp(otpID, userID, PhoneNumberChange)` and fails with that same error. The old number stays.
+**Number taken since the request.** The update hits `uq_user_details_phone_number`, and `updateUserDetails` returns `ConflictError.UniqueConstraintViolation` (`409`, the same message as at request time). The service then calls `deleteUserOtp(otpID, userID, PhoneNumberChange)`, logging and ignoring a delete failure, and fails with that same error. The old number stays.
 
 The pending change is deleted because it can no longer succeed while the number is taken. Leaving it would make an early new request repeat a dead passcode id for up to 30 seconds. The wrong-try counter is left for the next new passcode to reset.
 
@@ -150,7 +152,7 @@ The pending change is deleted because it can no longer succeed while the number 
 
 **Not one transaction.** The phone update, the passcode delete and the counter delete are separate repository calls, as in onboarding.
 
-- If a delete fails after the number switched, the request is `500`. Confirming again with the same passcode writes the same number (no conflict with itself) and finishes the deletes.
+- If the passcode delete fails after the number switched, it is logged and the counter delete still runs; the request succeeds. If the counter delete fails, the request is `500`; confirming again with the same passcode writes the same number (no conflict with itself) and finishes the deletes.
 - A confirm that loses a race with a replacing request still switches to the number its passcode proved. The delete keyed by `otpID` never removes the newer passcode.
 
 **Dev mode**: `user-management.is-dev` (`IS_DEV`) skips the text and also accepts `123QWE` at confirm, as onboarding and forgot password do. It must stay off in production.
@@ -276,12 +278,12 @@ It is a pure rename with no behaviour change. `UserDetailsRow`, the `user_detail
 ## Key files and config
 
 - Smithy: `backend/gateway/core/src/main/smithy/UserManagementService.smithy`, `.../smithy/domain/UserManagement.smithy`
-- Domain requests: `backend/domain/src/main/scala/io/mesazon/domain/gateway/UserManagement.scala` (`UserManagementUserPutRequest(fullName)`, `UserManagementUserPhoneNumberChangePutRequest(phoneNumber)`, `UserManagementUserPhoneNumberChangeConfirmPutRequest(otpID, otp)`); no new newtypes
+- Domain requests: `backend/domain/src/main/scala/io/mesazon/domain/gateway/UserManagement.scala` (`UserManagementUserPutRequest(fullName)`, `UserManagementUserPhoneNumberPutRequest(phoneNumber)`, `UserManagementUserPhoneNumberConfirmPutRequest(otpID, otp)`); no new newtypes
 - Shared domain additions:
   - `OtpType.PhoneNumberChange`;
   - `ActionAttemptType.PhoneNumberChangeVerifyOTP`;
   - `UserOtpData` (`backend/domain/src/main/scala/io/mesazon/domain/gateway/UserOtpData.scala`: `enum UserOtpData { case PhoneNumberChange(phoneNumber: PhoneNumber) }`).
-- Validator: `validation/service/UserManagementRequestValidator.scala` (`validatedUserManagementUserPutRequest`, `validatedUserManagementUserPhoneNumberChangePutRequest`, `validatedUserManagementUserPhoneNumberChangeConfirmPutRequest`; depends on `PhoneNumberDomainValidator`). The GET has no input and no validator.
+- Validator: `validation/service/UserManagementRequestValidator.scala` (`validatedUserManagementUserPutRequest`, `validatedUserManagementUserPhoneNumberPutRequest`, `validatedUserManagementUserPhoneNumberConfirmPutRequest`; depends on `PhoneNumberDomainValidator`). The GET has no input and no validator.
 - Service: `service/UserManagementService.scala` (`.local`/`.observed`/`.live`), depending on `UserManagementConfig`, `AuthState`, `UserDetailsRepository`, `UserOtpRepository`, `UserActionAttemptRepository`, `TwilioClient`, `TimeProvider`, `OtpGenerator` and `UserManagementRequestValidator`, plus `OrganizationManagementRepository`, `UserTokenRepository` and `EmailClient` from slice 4. It is wired in `Main.scala`, `HttpApp.externalSmithyRoutes` and the Smithy docs list.
 - Config: `config/UserManagementConfig.scala`, block `user-management` in `gateway/core/src/main/resources/application.conf`:
 
@@ -298,7 +300,7 @@ Every override is optional, so Terraform needs no change. The onboarding keys ar
 
 ## Tests
 
-Planned; each layer proves the rules listed.
+Built for the profile, name and phone-change endpoints (slices 1–3); the archive tests are planned for slice 4. Each layer proves the rules listed.
 
 - **Unit** `unit/validation/service/UserManagementRequestValidatorSpec.scala`: round-trip and accumulation for each of the three validators. Phone edge cases stay in `PhoneNumberDomainValidatorSpec`.
 - **Integration**
@@ -308,12 +310,14 @@ Planned; each layer proves the rules listed.
   - the resend boundary (exactly `createdAt + 30s` texts a new passcode) and the expiry boundary (exactly `expiresAt` still works);
   - reuse of the waiting passcode for a different number;
   - the own-number `400` from the caller's row, and the request-time `409` from `isUniqueUserPhoneNumber` returning `false`;
-  - the caller's row missing, or missing its phone number, giving `500` (slice 3);
+  - the caller's row missing, or missing its phone number, giving `500` at the phone-change request;
+  - a `RepositoryError` from `getUserDetails` or from `isUniqueUserPhoneNumber` at the phone-change request, texting and storing nothing;
   - a text retried then sent (`maxRetries + 1` calls), and a final text failure (nothing stored, counter untouched);
   - dev mode skipping the text and accepting `123QWE`;
   - the last allowed attempt (counter at max) succeeding;
   - a `PhoneNumberChange` passcode without data giving `500`;
-  - the confirm-time `409` deleting the passcode.
+  - the confirm-time `409` deleting the passcode;
+  - each passcode delete failing (too many tries, expired, confirm-time `409`, after the switch), logged while the request keeps its `401`, `409` or success.
 
   `fun/UserSignUpServiceSpec`, `fun/UserForgotPasswordServiceSpec` and `fun/UserOnboardServiceSpec` gain only the `None` data argument in their `upsertUserOtp` expectations.
 - **Acceptance** `it/UserManagementApiSpec.scala`, registered in `GatewayAcceptanceSpec`. The pending change is seeded through `userOtpQueries.insertUserOtp` with `data` and read back through `getAllUserOtpsTesting`. The endpoint sections follow operation order, then a `"middleware"` section with four gates on all four endpoints: missing token, invalid token, a stage from `OnboardStage.values diff completedStages`, and missing user details.

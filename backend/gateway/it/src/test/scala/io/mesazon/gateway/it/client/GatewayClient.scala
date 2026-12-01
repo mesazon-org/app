@@ -98,10 +98,10 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
     JsonCodecMaker.make[smithy.OnboardVerifyPhoneNumberPostRequest]
   given JsonValueCodec[smithy.UserManagementUserPutRequest] =
     JsonCodecMaker.make[smithy.UserManagementUserPutRequest]
-  given JsonValueCodec[smithy.UserManagementUserPhoneNumberChangePutRequest] =
-    JsonCodecMaker.make[smithy.UserManagementUserPhoneNumberChangePutRequest]
-  given JsonValueCodec[smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest] =
-    JsonCodecMaker.make[smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest]
+  given JsonValueCodec[smithy.UserManagementUserPhoneNumberPutRequest] =
+    JsonCodecMaker.make[smithy.UserManagementUserPhoneNumberPutRequest]
+  given JsonValueCodec[smithy.UserManagementUserPhoneNumberConfirmPutRequest] =
+    JsonCodecMaker.make[smithy.UserManagementUserPhoneNumberConfirmPutRequest]
 
   given JsonValueCodec[smithy.CustomerType] = new JsonValueCodec[smithy.CustomerType] {
     override def decodeValue(in: JsonReader, default: smithy.CustomerType): smithy.CustomerType = {
@@ -328,8 +328,8 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
     JsonCodecMaker.make[smithy.OnboardVerifyPhoneNumberGetResponse]
   given JsonValueCodec[smithy.UserManagementUserGetResponse] =
     JsonCodecMaker.make[smithy.UserManagementUserGetResponse]
-  given JsonValueCodec[smithy.UserManagementUserPhoneNumberChangePutResponse] =
-    JsonCodecMaker.make[smithy.UserManagementUserPhoneNumberChangePutResponse]
+  given JsonValueCodec[smithy.UserManagementUserPhoneNumberPutResponse] =
+    JsonCodecMaker.make[smithy.UserManagementUserPhoneNumberPutResponse]
 
   private def asJsonErrorUnit[E: JsonValueCodec]: ResponseAs[Either[E, Unit]] =
     asEither(asJsonAlways[E].map(_.fold(e => throw e, identity)), ignore)
@@ -1218,28 +1218,28 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
       .response(asJsonErrorUnit[E])
       .send(sttpBackend)
 
-  def userManagementUserPhoneNumberChangePut[E: JsonValueCodec](
-      userManagementUserPhoneNumberChangePutRequest: smithy.UserManagementUserPhoneNumberChangePutRequest,
+  def userManagementUserPhoneNumberPut[E: JsonValueCodec](
+      userManagementUserPhoneNumberPutRequest: smithy.UserManagementUserPhoneNumberPutRequest,
       accessTokenOpt: Option[AccessToken],
-  ): Task[Response[Either[E, smithy.UserManagementUserPhoneNumberChangePutResponse]]] =
+  ): Task[Response[Either[E, smithy.UserManagementUserPhoneNumberPutResponse]]] =
     basicRequest
-      .put(externalUri.addPath("user-management", "user", "phone-number-change"))
-      .body(asJson(userManagementUserPhoneNumberChangePutRequest))
+      .put(externalUri.addPath("user-management", "user", "phone-number"))
+      .body(asJson(userManagementUserPhoneNumberPutRequest))
       .pipe(request =>
         accessTokenOpt.fold(request)(accessToken =>
           request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
         )
       )
-      .response(asJsonEitherOrFail[E, smithy.UserManagementUserPhoneNumberChangePutResponse])
+      .response(asJsonEitherOrFail[E, smithy.UserManagementUserPhoneNumberPutResponse])
       .send(sttpBackend)
 
-  def userManagementUserPhoneNumberChangeConfirmPut[E: JsonValueCodec](
-      userManagementUserPhoneNumberChangeConfirmPutRequest: smithy.UserManagementUserPhoneNumberChangeConfirmPutRequest,
+  def userManagementUserPhoneNumberConfirmPut[E: JsonValueCodec](
+      userManagementUserPhoneNumberConfirmPutRequest: smithy.UserManagementUserPhoneNumberConfirmPutRequest,
       accessTokenOpt: Option[AccessToken],
   ): Task[Response[Either[E, Unit]]] =
     basicRequest
-      .put(externalUri.addPath("user-management", "user", "phone-number-change", "confirm"))
-      .body(asJson(userManagementUserPhoneNumberChangeConfirmPutRequest))
+      .put(externalUri.addPath("user-management", "user", "phone-number", "confirm"))
+      .body(asJson(userManagementUserPhoneNumberConfirmPutRequest))
       .pipe(request =>
         accessTokenOpt.fold(request)(accessToken =>
           request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
