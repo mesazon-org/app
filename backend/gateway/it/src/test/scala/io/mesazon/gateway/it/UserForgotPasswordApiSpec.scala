@@ -483,6 +483,41 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
           } yield ()
       }
 
+      "successfully return a made-up OTP ID without storing or sending anything when the email belongs to an archived account" in withContext {
+        context =>
+          import context.*
+
+          for {
+            userDetailsRowArchived = arbitrarySample[UserDetailsRow]
+              .copy(onboardStage = OnboardStage.PhoneVerified, isArchived = true)
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived))
+
+            forgotPasswordPostResponse <- gatewayClient.forgotPasswordPost[smithy.InternalServerError](
+              userDetailsRowArchived.email
+            )
+
+            _ = forgotPasswordPostResponse.code shouldBe StatusCode.Ok
+            _ = forgotPasswordPostResponse.body.value.otpExpiresInSeconds shouldBe 45 // application.conf default value
+
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = mailHogResponse.total shouldBe 0
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRowArchived)
+            _ = userOtpRowsAll shouldBe empty
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = userTokenRowsAll shouldBe empty
+          } yield ()
+      }
+
       "fail with BadRequest ValidationError when the email is invalid" in withContext { context =>
         import context.*
 
