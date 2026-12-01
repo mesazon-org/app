@@ -273,8 +273,6 @@ class UserOtpRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Docker
         val otpUpdate       = arbitrarySample[Otp]
         val expiresAtUpdate = ExpiresAt(instantNowUpdated.plusSeconds(1))
 
-        otpID shouldNot equal(userOtpRow.otpID)
-
         postgresClient
           .executeQuery(
             userOtpQueries.insertUserOtp(userOtpRow)

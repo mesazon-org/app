@@ -208,6 +208,52 @@ class UserActionAttemptRepositorySpec extends ZWordSpecBase, RepositoryArbitrari
           .executeQuery(userActionAttemptQueries.getAllUserActionAttemptsTesting)
           .zioValue shouldBe List(userActionAttemptRowStoredExpected)
       }
+
+      "return attempts 1 to 10, each once, for ten parallel attempts from no previous attempt" in new TestContext {
+        val userID               = arbitrarySample[UserID]
+        val actionAttemptType    = arbitrarySample[ActionAttemptType]
+        val attemptsParallel     = 10
+        val actionAttemptIDs     = List.fill(attemptsParallel)(arbitrarySample[ActionAttemptID])
+        val actionAttemptIDQueue =
+          Queue.unbounded[ActionAttemptID].tap(_.offerAll(actionAttemptIDs)).zioValue
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).repeated(attemptsParallel)
+        (() => idGeneratorMock.generateID)
+          .expects()
+          .returns(actionAttemptIDQueue.take.map(_.value))
+          .repeated(attemptsParallel)
+
+        val userActionAttemptRepositoryParallel = userActionAttemptRepository
+
+        val userActionAttemptRowsGet = ZIO
+          .foreachPar(1 to attemptsParallel)(_ =>
+            userActionAttemptRepositoryParallel.getAndIncreaseUserActionAttempt(userID, actionAttemptType)
+          )
+          .zioValue
+
+        val userActionAttemptRowsAll =
+          postgresClient.executeQuery(userActionAttemptQueries.getAllUserActionAttemptsTesting).zioValue
+
+        userActionAttemptRowsAll should have size 1
+        actionAttemptIDs should contain(userActionAttemptRowsAll.head.actionAttemptID)
+
+        val userActionAttemptRowExpected = UserActionAttemptRow(
+          actionAttemptID = userActionAttemptRowsAll.head.actionAttemptID,
+          userID = userID,
+          actionAttemptType = actionAttemptType,
+          attempts = Attempts.assume(1),
+          createdAt = CreatedAt(instantNow),
+          updatedAt = UpdatedAt(instantNow),
+        )
+
+        userActionAttemptRowsGet should contain theSameElementsAs (1 to attemptsParallel).map(attempts =>
+          userActionAttemptRowExpected.copy(attempts = Attempts.assume(attempts))
+        )
+
+        userActionAttemptRowsAll shouldBe List(
+          userActionAttemptRowExpected.copy(attempts = Attempts.assume(attemptsParallel + 1))
+        )
+      }
     }
 
     "deleteUserActionAttempt" should {

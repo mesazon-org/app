@@ -1600,8 +1600,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
             otpIDReplaced = arbitrarySample[OtpID]
 
-            _ = otpIDReplaced shouldNot equal(userOtpRow.otpID)
-
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
               userOtpQueries.insertUserOtp(userOtpRow)
@@ -1729,8 +1727,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
               expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
             )
-
-            _ = userOtpRowOther.otpID shouldNot equal(userOtpRow.otpID)
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther))
