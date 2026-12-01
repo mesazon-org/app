@@ -199,7 +199,7 @@ Concurrency (default READ COMMITTED; `FOR UPDATE` re-evaluates each row after a 
 
 ### Account archive (issue 607, agreed, built in User Management slice 4)
 
-[User Management](user-management.md#archive-put-user-managementuserarchive) archives a person's account only if they own no active organization. Its ask step answers early from the existing `getUserOrganizations` read: any `Owner` role there → `403`, nothing sent. Its confirm step decides under lock and calls `OrganizationManagementRepository.archiveOrganizationUsersByUserID(userID)`, one transaction:
+[User Management](user-management.md#archive-put-user-managementuserarchive) archives a person's account only if they own no active organization. Its ask step answers early from the existing `getUserOrganizations` read: any `Owner` role there → `403`, nothing sent. Its verify step decides under lock and calls `OrganizationManagementRepository.archiveOrganizationUsersByUserID(userID)`, one transaction:
 
 1. Lock the user's current memberships in active organizations with `lockOrganizationUserRowsByUserID(userID)`: `organization_user` joined to `organization_details` where both `is_archived = false`, `ORDER BY organization_id`, `FOR UPDATE OF` the membership rows.
 2. If any locked row is `Owner` → `403 InvalidAction("archiveOrganizationUsersByUserID", "User [<userID>] owns organizations [<organizationIDs>]; hand over ownership or archive them first")`, and nothing changes.

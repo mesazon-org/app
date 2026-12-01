@@ -174,7 +174,7 @@ The change is made in `V2025.05.27__init.sql` under the pre-release policy (no s
 
 ## Archive (PUT /user-management/user/archive)
 
-Product rules: epic [step 5, ask](../../pages/epics/09-user-management.md#5-user-asks-to-archive-their-account) and [step 6, confirm](../../pages/epics/09-user-management.md#6-user-confirms-archiving-their-account). An archived account is treated everywhere as if it never existed; this is permanent. The user approved the middleware change and the refresh-token revocation explicitly (issue 607).
+Product rules: epic [step 5, ask](../../pages/epics/09-user-management.md#5-user-asks-to-archive-their-account) and [step 6, verify](../../pages/epics/09-user-management.md#6-user-verifies-archiving-their-account). An archived account is treated everywhere as if it never existed; this is permanent. The user approved the middleware change and the refresh-token revocation explicitly (issue 607).
 
 **Schema** (`V2025.05.27__init.sql`, pre-release in-place edit):
 
