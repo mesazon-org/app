@@ -30,41 +30,42 @@ final class UserActionAttemptQueries(
         |updated_at
          """.stripMargin
 
-  def getAndIncrease(userActionAttemptRow: UserActionAttemptRow): TranzactIO[Option[UserActionAttemptRow]] =
-    tzio {
-      val select =
-        fr"SELECT" ++ frUserActionAttemptFields ++
-          fr"FROM" ++ frTable ++
-          whereAnd(
-            fr"user_id = ${userActionAttemptRow.userID}",
-            fr"action_attempt_type = ${userActionAttemptRow.actionAttemptType}",
-          )
+  private def frWhereUserIDAndActionAttemptType(userID: UserID, actionAttemptType: ActionAttemptType): Fragment =
+    whereAnd(
+      fr"user_id = $userID",
+      fr"action_attempt_type = $actionAttemptType",
+    )
 
-      val upsert =
+  def getAndIncrease(userActionAttemptRow: UserActionAttemptRow): TranzactIO[UserActionAttemptRow] =
+    tzio {
+      val upsertLock =
         fr"INSERT INTO" ++ frTable ++ fr"AS t (" ++ frUserActionAttemptFields ++ fr")" ++
           fr"VALUES (" ++ fr"$userActionAttemptRow" ++ fr")" ++
           fr"ON CONFLICT (user_id, action_attempt_type) DO UPDATE" ++
+          set(fr"attempts = t.attempts") ++
+          fr"RETURNING" ++ frUserActionAttemptFields
+
+      val update =
+        fr"UPDATE" ++ frTable ++
           set(
             NonEmptyList.of(
-              fr"attempts = t.attempts + 1",
-              fr"updated_at = EXCLUDED.updated_at",
+              fr"attempts = attempts + 1",
+              fr"updated_at = ${userActionAttemptRow.updatedAt}",
             )
-          )
+          ) ++
+          frWhereUserIDAndActionAttemptType(userActionAttemptRow.userID, userActionAttemptRow.actionAttemptType)
 
       for {
-        userActionAttemptRowOldOpt <- select.query[UserActionAttemptRow].option
-        _                          <- upsert.update.run
-      } yield userActionAttemptRowOldOpt
+        userActionAttemptRowOld <- upsertLock.query[UserActionAttemptRow].unique
+        _                       <- update.update.run
+      } yield userActionAttemptRowOld
     }
 
   def delete(userID: UserID, actionAttemptType: ActionAttemptType): TranzactIO[Unit] =
     tzio {
       val q =
         fr"DELETE FROM" ++ frTable ++
-          whereAnd(
-            fr"user_id = $userID",
-            fr"action_attempt_type = $actionAttemptType",
-          )
+          frWhereUserIDAndActionAttemptType(userID, actionAttemptType)
 
       q.update.run.void
     }
