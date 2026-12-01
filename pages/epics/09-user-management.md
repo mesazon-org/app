@@ -8,12 +8,7 @@ title: User Management
 
 Once someone has finished onboarding, they look after their own account: they read their profile, correct their full name, move to a new phone number after proving they own it, and archive the account, after proving they own its email, when they stop using the product.
 
-**Status: profile, name and phone change built for issue 607; archive not built yet.** Steps 1 to 4 work today: a person can read their profile, change their full name, and change their phone number with a texted passcode. Three agreed changes to step 3 are not built yet:
-- Asking for a new number again before the resend timer has run out is to be refused as too many requests. Today it still returns the waiting passcode id and its remaining timers.
-- The request is to stop checking whether another account holds the number, so that it never reveals this. Today it refuses such a number as a conflict.
-- A daily limit of 4 passcode texts per account is to apply. Today there is none.
-
-Archiving the account is agreed but not built: no account can be archived today, so steps 5 and 6, the emailed archive passcode and notice, and the rules for archived accounts describe agreed behaviour, not something that works today.
+**Status: steps 1–4 built for issue 607; archive not built yet.** Steps 1 to 4 work today: a person can read their profile, change their full name, and change their phone number with a texted passcode. Archiving the account is agreed but not built: no account can be archived today, so steps 5 and 6, the emailed archive passcode and notice, and the rules for archived accounts describe agreed behaviour, not something that works today.
 
 ### Related / Out of scope
 
@@ -24,7 +19,7 @@ Archiving the account is agreed but not built: no account can be archived today,
 - **Out of scope** — Changing a forgotten password. That is [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}).
 - **Not built yet** — Archiving an account, steps 5 and 6. The behaviour is agreed for issue 607, but no account can be archived today.
 - **Not built yet** — Changing the email address. The email is how the person signs in, and it cannot be changed anywhere.
-- **Not built yet** — A separate lookup of a waiting phone-change passcode after reloading the page, as onboarding has. Asking for the change again before the resend timer runs out is refused, so after a reload the person waits for the resend timer and asks again, which texts a new passcode.
+- **Not built yet** — A separate lookup of a waiting phone-change passcode after reloading the page, as onboarding has. Asking for the change again before the resend timer runs out is refused, so after a reload the person waits for the resend timer and asks again, which texts a new passcode within the daily limit.
 
 ### Requirements across the epic
 
@@ -32,7 +27,7 @@ Archiving the account is agreed but not built: no account can be archived today,
 
 1. Every request is about the signed-in person's own account. No request names another person.
 2. The email address cannot be changed.
-3. A phone number is unique: it is on at most one account at any moment. That includes a number saved by an account still in onboarding, before it is verified, but not the number of an archived account. A number already on a different account is refused as a conflict when the change is verified in step 4. Asking for the change never reveals whether a number belongs to someone else (not built yet: today the request also refuses such a number as a conflict). A number only waiting for verification is not on any account, so it does not count as taken: several people may ask for the same number, and whoever verifies first keeps it.
+3. A phone number is unique: it is on at most one account at any moment. That includes a number saved by an account still in onboarding, before it is verified, but not the number of an archived account. A number already on a different account is refused as a conflict when the change is verified in step 4. Asking for the change never reveals whether a number belongs to someone else. A number only waiting for verification is not on any account, so it does not count as taken: several people may ask for the same number, and whoever verifies first keeps it.
 4. Changing the name or the phone number never changes the onboard stage. The person keeps full use of the product throughout, and their organizations and roles stay as they were.
 5. An **archived** account is treated everywhere as if it never existed: it cannot sign in, recover a password, or use any session, and it never appears in any list. Archiving is permanent and cannot be undone. Its data is kept as history.
 6. An archived account's email stays taken forever, so it can never be used to sign up again. Its phone number becomes free for another account.
@@ -172,7 +167,7 @@ Response is empty.
 - The reply carries the expiry timer and the resend timer, so the app can count both down.
 - They go on to [verify the new number](#4-user-verifies-the-new-phone-number). Until then their current number stays on the account.
 - Once the resend timer has run out, asking again, for the same number or a different one, texts a new passcode. Asking earlier is refused as too many requests.
-- At most 4 passcodes are texted per account in 24 hours.
+- A person can ask for at most 4 passcodes in 24 hours.
 - The request never says whether the number belongs to someone else. A number on another account is refused only when the change is verified in step 4.
 
 #### Business Scenarios
@@ -181,23 +176,23 @@ Response is empty.
 | --- | --- |
 | 1. Asks for a number no other account has | - A passcode is texted to the new number - The reply gives both timers - The current number stays until the change is verified |
 | 2. Asks again, for the same number or a different one, once the resend timer has run out, including after the passcode expired | - A new passcode is texted to the number now asked for, with fresh timers - The earlier passcode stops working - The wrong-try count starts over |
-| 3. Asks again, for the same number or a different one, before the resend timer has run out | - Rejected as too many requests (not built yet: today the reply still gives the existing passcode id with the time left on both timers) - Nothing sent and nothing changes: the pending number and its passcode stay as they were - The number is still checked first: a malformed number or the account's current number is refused exactly as in scenario 5 |
-| 4. Asks for a number that belongs to a different account | - Accepted as in scenario 1: a passcode is texted to it - The reply never reveals that the number belongs to someone else - The change is refused when verified (step 4, scenario 6) - Not built yet: today it is rejected as a conflict and nothing is sent |
+| 3. Asks again, for the same number or a different one, before the resend timer has run out | - Rejected as too many requests - Nothing sent and nothing changes: the pending number and its passcode stay as they were - The number is still checked first: a malformed number or the account's current number is refused exactly as in scenario 5 |
+| 4. Asks for a number that belongs to a different account | - Accepted as in scenario 1: a passcode is texted to it - The reply never reveals that the number belongs to someone else - The change is refused when verified (step 4, scenario 6) |
 | 5. Asks for the number already on their own account | - Rejected - Nothing sent and nothing changes |
-| 6. The passcode text cannot be sent | - The request fails and the person is told |
+| 6. The passcode text cannot be sent | - The request fails and the person is told - It still counts towards the daily limit (scenario 9) |
 | 7. Has not finished onboarding | - Rejected |
 | 8. Asks for a number that another account is only waiting to verify | - Accepted as in scenario 1; the number is not taken yet - Whoever verifies first keeps it; the other is refused at verification (step 4, scenario 6) |
-| 9. Asks for a fifth passcode text within 24 hours of the first one | - Rejected as too many requests - Nothing sent and nothing changes - Only requests that actually texted a passcode count towards the 4; refused requests do not - Verifying a change does not reset the count - Not built yet: today there is no daily limit |
+| 9. Asks for a passcode a fifth time within 24 hours of the first counted request | - Rejected as too many requests - Nothing sent and nothing changes - A request counts once it gets past the number and resend-timer checks, even if the text then fails to send - Requests refused for a malformed number, their own number, or asking before the resend timer ended do not count - Verifying a change does not reset the count |
 
 #### Requirements
 
 1. The new number is checked like an onboarding number. It must be real for its country and must not be the account's current number.
-2. The request does not check whether the number belongs to a different account, so it never reveals whether a number is someone else's. That check happens only at verification, in step 4. Not built yet: today the request refuses such a number as a conflict.
+2. The request does not check whether the number belongs to a different account, so it never reveals whether a number is someone else's. That check happens only at verification, in step 4.
 3. Asking for a change never changes the account's number. Only a correct passcode in step 4 does.
 4. Once the resend timer has run out, a request texts a brand-new passcode and replaces any pending change.
-5. Before the resend timer has run out, a request is refused as too many requests, for the same number or a different one. Nothing is sent and nothing changes. Not built yet: today it still answers with the existing passcode id and the time left on both timers.
-6. At most 4 passcodes are texted per account in 24 hours, counted from the first of them. A fifth request within that time is refused as too many requests, and nothing is sent or changed. Only requests that actually text a passcode count. A verified change does not reset the count. Not built yet: today there is no daily limit.
-7. The number is checked first: a malformed number, then the account's current number. Only then are the resend timer and the daily limit considered. So a number refused under requirement 1 gets that refusal even when asked for early or over the limit.
+5. Before the resend timer has run out, a request is refused as too many requests, for the same number or a different one. Nothing is sent and nothing changes.
+6. A person can ask for at most 4 passcodes in 24 hours. Every request that gets past the number and resend-timer checks counts, even if the text then fails to send. Requests refused earlier, for a malformed number, their own number, or asking before the resend timer ended, do not count. The 24 hours start with the first counted request; once they are over, the next counted request starts a new 24 hours. A fifth counted request within the 24 hours is refused as too many requests, and nothing is sent or changed. Verifying a change does not reset the count.
+7. The checks run in this order: a malformed number, then the account's current number, then the resend timer, then the daily limit. So a number refused under requirement 1 gets that refusal even when asked for early or over the limit.
 
 #### Request / Response / Outcome
 
@@ -231,8 +226,7 @@ Response is empty.
 | 400 | `VALIDATION_ERROR` | - Form validation error - The number is the account's current number |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Onboarding is not finished |
-| 409 | `CONFLICT_ERROR` | - Today only, to be removed (not built yet): the phone number given already belongs to a different account |
-| 429 | `TOO_MANY_REQUESTS_ERROR` | - Asked again before the resend timer ended (not built yet) - A fifth passcode text asked for within 24 hours of the first (not built yet) |
+| 429 | `TOO_MANY_REQUESTS_ERROR` | - Asked again before the resend timer ended - Asked for a passcode a fifth time within 24 hours of the first counted request |
 | 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
 
 ### 4. User Verifies the New Phone Number

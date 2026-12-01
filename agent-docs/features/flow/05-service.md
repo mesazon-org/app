@@ -17,6 +17,17 @@ Combine the endpoint, validation, schema, and repository layers into the working
 - Wire the service, validator, repository/queries, clients, and generated routes into the application graph. Preserve exact organization scoping and `OptUpdate` semantics.
 - Every declared contract error must map to the intended HTTP status. Missing referenced rows follow existing feature policy; record non-obvious behavior in the feature doc.
 
+## Passcode (OTP) flows
+
+Applies to new and reworked passcode flows (issue 607, User Management is the reference). Sign up, forgot password and onboarding keep their documented behaviour until a slice reworks them.
+
+- The steps are "request" and "verify", never "confirm", in paths, operation names, methods, docs and test titles ([Resource paths](../../standards/smithy.md#resource-paths); user decision, issue 607).
+- **Resend window:** a request while a passcode of the same type is pending and `instantNow.isBefore(createdAt + resendAtOffset)` fails `429 TOO_MANY_REQUESTS_ERROR` (a `ServiceError.TooManyRequestsError`). It is never answered with the existing passcode, and never `400` or `405`: `429` is the HTTP meaning of "too soon" (user decision, issue 607). Compare only the resend instant, never the expiry; at exactly `createdAt + resendAtOffset` the window is open. Nothing is counted, sent or written on this refusal. Input validation and request-owned `400` checks run before it.
+- **Daily cap:** count the request with one `userActionAttemptRepository.getAndIncreaseUserActionAttempt` before any side effect, and decide from the value it returns. Never read the counter and then increment it in a separate call (user decision, issue 607). The window is fixed from its first counted request (`createdAt` of the counter); once `instantNow` is not before `createdAt + window`, delete the counter and count again, so the request opens a new window. A refused request may stay counted when the fixed window makes that unobservable; the feature doc states which requests count.
+- **Order of effects:** reset the wrong-try counter, then generate the passcode, then send it, then store it (reset → generate → send → store; user decision, issue 607). A failed reset fails the request before anything is sent; a failed send stores nothing.
+- **Another account's data:** a request never checks whether a value it carries (a phone number, an email) belongs to another account, so it never reveals it. The unique constraint decides at the write that follows a verified passcode, and that write's `409` is the only answer ([Repository](04-repository.md#repository-boundary); user decision, issue 607).
+- **Cleanups after a decided outcome** (passcode and counter deletes at verify) are best-effort as the feature doc lists them: logged with `catchAllCause`, never failing the decided result ([Scala](../../standards/scala.md#code)).
+
 ## Functional tests: one service, dependencies mocked
 
 Follow [Functional testing](../../project/functional-testing.md), the single source of truth for functional-test boundary, harness/setup, structure/naming, expectation/sequencing rules, config/time pinning, coverage expectations (including which branches count as "service-owned" versus behavior that only lives inside a mocked dependency), review, and verification.
