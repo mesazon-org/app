@@ -32,7 +32,7 @@ structure UserManagementUserPhoneNumberPutResponse {
     otpResendInSeconds: Long
 }
 
-structure UserManagementUserPhoneNumberConfirmPutRequest {
+structure UserManagementUserPhoneNumberVerifyPutRequest {
     @required
     otpID: UUID
     @required

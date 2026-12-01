@@ -79,13 +79,20 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           import context.*
 
           for {
-            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            fullName       = FullName.assume("Full Name")
-            phoneNumber    = arbitrarySample[PhoneNumber]
-            phoneNumberNew = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
+            instantNow  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            fullName    = FullName.assume("Full Name")
+            phoneNumber = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(fullName),
               phoneNumber = Some(phoneNumber),
@@ -99,8 +106,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
               expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
             )
-
-            _ = phoneNumberNew shouldNot equal(phoneNumber)
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
@@ -140,12 +145,19 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           import context.*
 
           for {
-            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            phoneNumber    = arbitrarySample[PhoneNumber]
-            phoneNumberNew = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
+            instantNow  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            phoneNumber = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name")),
               phoneNumber = Some(phoneNumber),
@@ -159,8 +171,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
               expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
             )
-
-            _ = phoneNumberNew shouldNot equal(phoneNumber)
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
@@ -263,18 +273,23 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             instantNow                                 = Instant.now.truncatedTo(ChronoUnit.MILLIS)
             otpPhoneNumberChangeExpiresAtOffsetSeconds = 45L
             otpPhoneNumberChangeResendAtOffsetSeconds  = 30L
-            phoneNumber                                = arbitrarySample[PhoneNumber]
-            phoneNumberNew                             = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
+            phoneNumber                                = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name")),
               phoneNumber = Some(phoneNumber),
               onboardStage = OnboardStage.PhoneVerified,
             )
-
-            _ = phoneNumberNew shouldNot equal(phoneNumber)
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
 
@@ -325,7 +340,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpRowsAll.head.createdAt.value,
               userOtpRowsAll.head.expiresAt.value,
             ) shouldBe (otpPhoneNumberChangeExpiresAtOffsetSeconds +- 1L)
-            _ = userActionAttemptRowsAll shouldBe empty
+            _ = userActionAttemptRowsAll should have size 1
+            _ = userActionAttemptRowsAll.head shouldBe UserActionAttemptRow(
+              actionAttemptID = userActionAttemptRowsAll.head.actionAttemptID,
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.PhoneNumberChangeRequest,
+              attempts = Attempts.assume(2),
+              createdAt = userActionAttemptRowsAll.head.createdAt,
+              updatedAt = UpdatedAt(userActionAttemptRowsAll.head.createdAt.value),
+            )
+            _ = userActionAttemptRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
           } yield ()
       }
 
@@ -337,15 +361,24 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             instantNow                                 = Instant.now.truncatedTo(ChronoUnit.MILLIS)
             otpPhoneNumberChangeExpiresAtOffsetSeconds = 45L
             otpPhoneNumberChangeResendAtOffsetSeconds  = 30L
-            phoneNumber                                = arbitrarySample[PhoneNumber]
-            phoneNumberPending                         = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
-            phoneNumberNew = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(phoneNumberSampled => Set(phoneNumber, phoneNumberPending).contains(phoneNumberSampled))
-              .next()
+            phoneNumber                                = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberPending = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("96123456"),
+              PhoneNumberE164.assume("+35796123456"),
+            )
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name")),
               phoneNumber = Some(phoneNumber),
@@ -365,8 +398,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               actionAttemptType = ActionAttemptType.PhoneNumberChangeVerifyOTP,
               attempts = Attempts.assume(3),
             )
-
-            _ = List(phoneNumber, phoneNumberPending, phoneNumberNew).distinct should have size 3
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
@@ -424,7 +455,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpRowsAll.head.createdAt.value,
               userOtpRowsAll.head.expiresAt.value,
             ) shouldBe (otpPhoneNumberChangeExpiresAtOffsetSeconds +- 1L)
-            _ = userActionAttemptRowsAll shouldBe empty
+            _ = userActionAttemptRowsAll should have size 1
+            _ = userActionAttemptRowsAll.head shouldBe UserActionAttemptRow(
+              actionAttemptID = userActionAttemptRowsAll.head.actionAttemptID,
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.PhoneNumberChangeRequest,
+              attempts = Attempts.assume(2),
+              createdAt = userActionAttemptRowsAll.head.createdAt,
+              updatedAt = UpdatedAt(userActionAttemptRowsAll.head.createdAt.value),
+            )
+            _ = userActionAttemptRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
           } yield ()
       }
 
@@ -436,11 +476,18 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             instantNow                                 = Instant.now.truncatedTo(ChronoUnit.MILLIS)
             otpPhoneNumberChangeExpiresAtOffsetSeconds = 45L
             otpPhoneNumberChangeResendAtOffsetSeconds  = 30L
-            phoneNumber                                = arbitrarySample[PhoneNumber]
-            phoneNumberNew                             = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
+            phoneNumber                                = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name")),
               phoneNumber = Some(phoneNumber),
@@ -455,8 +502,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               updatedAt = UpdatedAt(createdAtPending),
               expiresAt = ExpiresAt(createdAtPending.plusSeconds(otpPhoneNumberChangeExpiresAtOffsetSeconds)),
             )
-
-            _ = phoneNumberNew shouldNot equal(phoneNumber)
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
@@ -507,102 +552,30 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "successfully return the waiting passcode's ID and remaining timers when asked again for a different number before the resend timer runs out, changing nothing" in withContext {
+      "successfully text a passcode for a number another account is only waiting to verify, leaving that account's pending change" in withContext {
         context =>
           import context.*
 
           for {
-            instantNow                                 = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            otpPhoneNumberChangeExpiresAtOffsetSeconds = 45L
-            phoneNumber                                = arbitrarySample[PhoneNumber]
-            phoneNumberPending                         = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
-            phoneNumberNew = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(phoneNumberSampled => Set(phoneNumber, phoneNumberPending).contains(phoneNumberSampled))
-              .next()
-            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
-              fullName = Some(FullName.assume("Full Name")),
-              phoneNumber = Some(phoneNumber),
-              onboardStage = OnboardStage.PhoneVerified,
+            instantNow  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            phoneNumber = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
             )
-            createdAtPending = instantNow.minusSeconds(10)
-            userOtpRow       = arbitrarySample[UserOtpRow].copy(
-              userID = userDetailsRow.userID,
-              otpType = OtpType.PhoneNumberChange,
-              data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
-              createdAt = CreatedAt(createdAtPending),
-              updatedAt = UpdatedAt(createdAtPending),
-              expiresAt = ExpiresAt(createdAtPending.plusSeconds(otpPhoneNumberChangeExpiresAtOffsetSeconds)),
+            phoneNumberOther = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
             )
-            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
-              userID = userDetailsRow.userID,
-              actionAttemptType = ActionAttemptType.PhoneNumberChangeVerifyOTP,
-              attempts = Attempts.assume(3),
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("96123456"),
+              PhoneNumberE164.assume("+35796123456"),
             )
-
-            _ = List(phoneNumber, phoneNumberPending, phoneNumberNew).distinct should have size 3
-
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(
-              userOtpQueries.insertUserOtp(userOtpRow)
-            )
-            _ <- postgresClient.executeQuery(
-              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
-            )
-
-            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
-              phoneNumber = smithy.PhoneNumberRequest(
-                phoneNationalNumber = phoneNumberNew.phoneNationalNumber.value,
-                phoneCountryCode = phoneNumberNew.phoneCountryCode.value,
-              )
-            )
-
-            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
-
-            userManagementUserPhoneNumberPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberPut[smithy.InternalServerError](
-                userManagementUserPhoneNumberPutRequest,
-                Some(accessJwt.accessToken),
-              )
-
-            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Ok
-            _ = userManagementUserPhoneNumberPutResponse.body.value.otpID shouldBe
-              userOtpRow.otpID.value
-            _ = userManagementUserPhoneNumberPutResponse.body.value.otpExpiresInSeconds shouldBe (35L +- 1L)
-            _ = userManagementUserPhoneNumberPutResponse.body.value.otpResendInSeconds shouldBe (20L +- 1L)
-
-            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userOtpRowsAll     <- postgresClient.executeQuery(
-              userOtpQueries.getAllUserOtpsTesting
-            )
-            userActionAttemptRowsAll <- postgresClient.executeQuery(
-              userActionAttemptQueries.getAllUserActionAttemptsTesting
-            )
-
-            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
-            _ = userOtpRowsAll shouldBe List(userOtpRow)
-            _ = userActionAttemptRowsAll shouldBe List(userActionAttemptRow)
-          } yield ()
-      }
-
-      "successfully text a passcode for a number another account is only waiting to confirm, leaving that account's pending change" in withContext {
-        context =>
-          import context.*
-
-          for {
-            instantNow       = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            phoneNumber      = arbitrarySample[PhoneNumber]
-            phoneNumberOther = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
-            phoneNumberNew = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(phoneNumberSampled => Set(phoneNumber, phoneNumberOther).contains(phoneNumberSampled))
-              .next()
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name")),
               phoneNumber = Some(phoneNumber),
@@ -621,8 +594,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
               expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
             )
-
-            _ = List(phoneNumber, phoneNumberOther, phoneNumberNew).distinct should have size 3
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther))
@@ -754,16 +725,23 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "fail with a Conflict when the number belongs to a different account that has not finished onboarding, storing nothing" in withContext {
+      "successfully text a passcode even for a number a different account holds, then fail with a Conflict at verify, keeping both numbers and deleting the pending change" in withContext {
         context =>
           import context.*
 
           for {
-            phoneNumber      = arbitrarySample[PhoneNumber]
-            phoneNumberOther = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
+            phoneNumber = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberOther = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name")),
               phoneNumber = Some(phoneNumber),
@@ -774,8 +752,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               phoneNumber = Some(phoneNumberOther),
               onboardStage = OnboardStage.PhoneVerification,
             )
-
-            _ = phoneNumberOther shouldNot equal(phoneNumber)
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther))
@@ -790,13 +766,32 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
             userManagementUserPhoneNumberPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberPut[smithy.Conflict](
+              .userManagementUserPhoneNumberPut[smithy.InternalServerError](
                 userManagementUserPhoneNumberPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Conflict
-            _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.Conflict(message =
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Ok
+
+            userOtpRowsPending <- postgresClient.executeQuery(
+              userOtpQueries.getAllUserOtpsTesting
+            )
+
+            _ = userOtpRowsPending should have size 1
+
+            userManagementUserPhoneNumberVerifyPutRequest = smithy.UserManagementUserPhoneNumberVerifyPutRequest(
+              otpID = userOtpRowsPending.head.otpID.value,
+              otp = userOtpRowsPending.head.otp.value,
+            )
+
+            userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberVerifyPut[smithy.Conflict](
+                userManagementUserPhoneNumberVerifyPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.Conflict
+            _ = userManagementUserPhoneNumberVerifyPutResponse.body.left.value shouldBe smithy.Conflict(message =
               "The phone number given already belongs to a different account"
             )
 
@@ -810,71 +805,63 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = userDetailsRowsAll should contain theSameElementsAs List(userDetailsRow, userDetailsRowOther)
             _ = userOtpRowsAll shouldBe empty
-            _ = userActionAttemptRowsAll shouldBe empty
+            _ = userActionAttemptRowsAll.map(_.actionAttemptType) should contain theSameElementsAs List(
+              ActionAttemptType.PhoneNumberChangeRequest,
+              ActionAttemptType.PhoneNumberChangeVerifyOTP,
+            )
           } yield ()
       }
 
-      "fail with a Conflict when the number belongs to a different account even before the resend timer runs out, leaving the pending change" in withContext {
+      "successfully start a new count and text a passcode once 24 hours have passed since the first counted request" in withContext {
         context =>
           import context.*
 
           for {
-            instantNow       = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            phoneNumber      = arbitrarySample[PhoneNumber]
-            phoneNumberOther = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
-            phoneNumberPending = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(phoneNumberSampled => Set(phoneNumber, phoneNumberOther).contains(phoneNumberSampled))
-              .next()
+            instantNow  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            phoneNumber = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name")),
               phoneNumber = Some(phoneNumber),
               onboardStage = OnboardStage.PhoneVerified,
             )
-            userDetailsRowOther = arbitrarySample[UserDetailsRow].copy(
-              fullName = Some(FullName.assume("Full Name Other")),
-              phoneNumber = Some(phoneNumberOther),
-              onboardStage = OnboardStage.PhoneVerified,
-            )
-            userOtpRow = arbitrarySample[UserOtpRow].copy(
+            userActionAttemptRowRequest = arbitrarySample[UserActionAttemptRow].copy(
               userID = userDetailsRow.userID,
-              otpType = OtpType.PhoneNumberChange,
-              data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
-              createdAt = CreatedAt(instantNow.minusSeconds(10)),
-              updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
-              expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
+              actionAttemptType = ActionAttemptType.PhoneNumberChangeRequest,
+              attempts = Attempts.assume(5),
+              createdAt = CreatedAt(instantNow.minusSeconds(25 * 3600)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(25 * 3600)),
             )
-
-            _ = List(phoneNumber, phoneNumberOther, phoneNumberPending).distinct should have size 3
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther))
             _ <- postgresClient.executeQuery(
-              userOtpQueries.insertUserOtp(userOtpRow)
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowRequest)
             )
 
             userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
               phoneNumber = smithy.PhoneNumberRequest(
-                phoneNationalNumber = phoneNumberOther.phoneNationalNumber.value,
-                phoneCountryCode = phoneNumberOther.phoneCountryCode.value,
+                phoneNationalNumber = phoneNumberNew.phoneNationalNumber.value,
+                phoneCountryCode = phoneNumberNew.phoneCountryCode.value,
               )
             )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
             userManagementUserPhoneNumberPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberPut[smithy.Conflict](
+              .userManagementUserPhoneNumberPut[smithy.InternalServerError](
                 userManagementUserPhoneNumberPutRequest,
                 Some(accessJwt.accessToken),
               )
-
-            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Conflict
-            _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.Conflict(message =
-              "The phone number given already belongs to a different account"
-            )
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -884,25 +871,259 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userActionAttemptQueries.getAllUserActionAttemptsTesting
             )
 
-            _ = userDetailsRowsAll should contain theSameElementsAs List(userDetailsRow, userDetailsRowOther)
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Ok
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll should have size 1
+            _ = userOtpRowsAll.head.data shouldBe Some(UserOtpData.PhoneNumberChange(phoneNumberNew))
+            _ = userActionAttemptRowsAll should have size 1
+            _ = userActionAttemptRowsAll.head.actionAttemptType shouldBe ActionAttemptType.PhoneNumberChangeRequest
+            _ = userActionAttemptRowsAll.head.attempts shouldBe Attempts.assume(2)
+            _ = userActionAttemptRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
+          } yield ()
+      }
+
+      "successfully text the fourth passcode within 24 hours of the first counted request" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          phoneNumber = PhoneNumber(
+            PhoneRegion.assume("CY"),
+            PhoneCountryCode.assume("+357"),
+            PhoneNationalNumber.assume("99135215"),
+            PhoneNumberE164.assume("+35799135215"),
+          )
+          phoneNumberNew = PhoneNumber(
+            PhoneRegion.assume("GB"),
+            PhoneCountryCode.assume("+44"),
+            PhoneNationalNumber.assume("7734737752"),
+            PhoneNumberE164.assume("+447734737752"),
+          )
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+            fullName = Some(FullName.assume("Full Name")),
+            phoneNumber = Some(phoneNumber),
+            onboardStage = OnboardStage.PhoneVerified,
+          )
+          userActionAttemptRowRequest = arbitrarySample[UserActionAttemptRow].copy(
+            userID = userDetailsRow.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberChangeRequest,
+            attempts = Attempts.assume(4),
+            createdAt = CreatedAt(instantNow.minusSeconds(3600)),
+            updatedAt = UpdatedAt(instantNow.minusSeconds(3600)),
+          )
+
+          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(
+            userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowRequest)
+          )
+
+          userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
+            phoneNumber = smithy.PhoneNumberRequest(
+              phoneNationalNumber = phoneNumberNew.phoneNationalNumber.value,
+              phoneCountryCode = phoneNumberNew.phoneCountryCode.value,
+            )
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          userManagementUserPhoneNumberPutResponse <- gatewayClient
+            .userManagementUserPhoneNumberPut[smithy.InternalServerError](
+              userManagementUserPhoneNumberPutRequest,
+              Some(accessJwt.accessToken),
+            )
+
+          userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userOtpRowsAll     <- postgresClient.executeQuery(
+            userOtpQueries.getAllUserOtpsTesting
+          )
+          userActionAttemptRowsAll <- postgresClient.executeQuery(
+            userActionAttemptQueries.getAllUserActionAttemptsTesting
+          )
+
+          _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Ok
+          _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+          _ = userOtpRowsAll should have size 1
+          _ = userOtpRowsAll.head.data shouldBe Some(UserOtpData.PhoneNumberChange(phoneNumberNew))
+          _ = userActionAttemptRowsAll should have size 1
+          _ = userActionAttemptRowsAll.head.attempts shouldBe Attempts.assume(5)
+          _ = userActionAttemptRowsAll.head.createdAt shouldBe userActionAttemptRowRequest.createdAt
+        } yield ()
+      }
+
+      "fail with a TooManyRequests for the fifth request within 24 hours of the first counted request, texting and storing nothing and keeping the window" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            phoneNumber = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              fullName = Some(FullName.assume("Full Name")),
+              phoneNumber = Some(phoneNumber),
+              onboardStage = OnboardStage.PhoneVerified,
+            )
+            userActionAttemptRowRequest = arbitrarySample[UserActionAttemptRow].copy(
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.PhoneNumberChangeRequest,
+              attempts = Attempts.assume(5),
+              createdAt = CreatedAt(instantNow.minusSeconds(3600)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(3600)),
+            )
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowRequest)
+            )
+
+            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
+              phoneNumber = smithy.PhoneNumberRequest(
+                phoneNationalNumber = phoneNumberNew.phoneNationalNumber.value,
+                phoneCountryCode = phoneNumberNew.phoneCountryCode.value,
+              )
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserPhoneNumberPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberPut[smithy.TooManyRequests](
+                userManagementUserPhoneNumberPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
+              userOtpQueries.getAllUserOtpsTesting
+            )
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.TooManyRequests
+            _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.TooManyRequests()
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe empty
+            _ = userActionAttemptRowsAll should have size 1
+            _ = userActionAttemptRowsAll.head.attempts shouldBe Attempts.assume(6)
+            _ = userActionAttemptRowsAll.head.createdAt shouldBe userActionAttemptRowRequest.createdAt
+          } yield ()
+      }
+
+      "fail with a TooManyRequests when asked again for a different number before the resend timer runs out, changing nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow                                 = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            otpPhoneNumberChangeExpiresAtOffsetSeconds = 45L
+            phoneNumber                                = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberPending = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("96123456"),
+              PhoneNumberE164.assume("+35796123456"),
+            )
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              fullName = Some(FullName.assume("Full Name")),
+              phoneNumber = Some(phoneNumber),
+              onboardStage = OnboardStage.PhoneVerified,
+            )
+            createdAtPending = instantNow.minusSeconds(10)
+            userOtpRow       = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRow.userID,
+              otpType = OtpType.PhoneNumberChange,
+              data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
+              createdAt = CreatedAt(createdAtPending),
+              updatedAt = UpdatedAt(createdAtPending),
+              expiresAt = ExpiresAt(createdAtPending.plusSeconds(otpPhoneNumberChangeExpiresAtOffsetSeconds)),
+            )
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.PhoneNumberChangeVerifyOTP,
+              attempts = Attempts.assume(3),
+            )
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(
+              userOtpQueries.insertUserOtp(userOtpRow)
+            )
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+            )
+
+            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
+              phoneNumber = smithy.PhoneNumberRequest(
+                phoneNationalNumber = phoneNumberNew.phoneNationalNumber.value,
+                phoneCountryCode = phoneNumberNew.phoneCountryCode.value,
+              )
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserPhoneNumberPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberPut[smithy.TooManyRequests](
+                userManagementUserPhoneNumberPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.TooManyRequests
+            _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.TooManyRequests()
+
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
+              userOtpQueries.getAllUserOtpsTesting
+            )
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
             _ = userOtpRowsAll shouldBe List(userOtpRow)
-            _ = userActionAttemptRowsAll shouldBe empty
+            _ = userActionAttemptRowsAll shouldBe List(userActionAttemptRow)
           } yield ()
       }
     }
 
-    "PUT /user-management/user/phone-number/confirm" should {
+    "PUT /user-management/user/phone-number/verify" should {
       "successfully switch the account to the new number, deleting the pending change and the wrong-try counter" in withContext {
         context =>
           import context.*
 
           for {
-            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            phoneNumber    = arbitrarySample[PhoneNumber]
-            phoneNumberNew = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
+            instantNow  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            phoneNumber = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name")),
               phoneNumber = Some(phoneNumber),
@@ -922,8 +1143,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               attempts = Attempts.assume(2),
             )
 
-            _ = phoneNumberNew shouldNot equal(phoneNumber)
-
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
               userOtpQueries.insertUserOtp(userOtpRow)
@@ -932,21 +1151,21 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
             )
 
-            userManagementUserPhoneNumberConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
+            userManagementUserPhoneNumberVerifyPutRequest =
+              smithy.UserManagementUserPhoneNumberVerifyPutRequest(
                 otpID = userOtpRow.otpID.value,
                 otp = userOtpRow.otp.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberConfirmPut[smithy.InternalServerError](
-                userManagementUserPhoneNumberConfirmPutRequest,
+            userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberVerifyPut[smithy.InternalServerError](
+                userManagementUserPhoneNumberVerifyPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.NoContent
+            _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.NoContent
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -972,11 +1191,18 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
         for {
           instantNow                  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
           otpVerifyAttemptsMaxRetries = 5
-          phoneNumber                 = arbitrarySample[PhoneNumber]
-          phoneNumberNew              = Iterator
-            .continually(arbitrarySample[PhoneNumber])
-            .dropWhile(_ == phoneNumber)
-            .next()
+          phoneNumber                 = PhoneNumber(
+            PhoneRegion.assume("CY"),
+            PhoneCountryCode.assume("+357"),
+            PhoneNationalNumber.assume("99135215"),
+            PhoneNumberE164.assume("+35799135215"),
+          )
+          phoneNumberNew = PhoneNumber(
+            PhoneRegion.assume("GB"),
+            PhoneCountryCode.assume("+44"),
+            PhoneNationalNumber.assume("7734737752"),
+            PhoneNumberE164.assume("+447734737752"),
+          )
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(
             fullName = Some(FullName.assume("Full Name")),
             phoneNumber = Some(phoneNumber),
@@ -996,8 +1222,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             attempts = Attempts.assume(otpVerifyAttemptsMaxRetries),
           )
 
-          _ = phoneNumberNew shouldNot equal(phoneNumber)
-
           _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(
             userOtpQueries.insertUserOtp(userOtpRow)
@@ -1006,21 +1230,21 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
           )
 
-          userManagementUserPhoneNumberConfirmPutRequest =
-            smithy.UserManagementUserPhoneNumberConfirmPutRequest(
+          userManagementUserPhoneNumberVerifyPutRequest =
+            smithy.UserManagementUserPhoneNumberVerifyPutRequest(
               otpID = userOtpRow.otpID.value,
               otp = userOtpRow.otp.value,
             )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-          userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
-            .userManagementUserPhoneNumberConfirmPut[smithy.InternalServerError](
-              userManagementUserPhoneNumberConfirmPutRequest,
+          userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
+            .userManagementUserPhoneNumberVerifyPut[smithy.InternalServerError](
+              userManagementUserPhoneNumberVerifyPutRequest,
               Some(accessJwt.accessToken),
             )
 
-          _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.NoContent
+          _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.NoContent
 
           userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
           userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1045,18 +1269,26 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           import context.*
 
           for {
-            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            phoneNumber    = arbitrarySample[PhoneNumber]
-            phoneNumberNew = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
+            instantNow  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            phoneNumber = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name")),
               phoneNumber = Some(phoneNumber),
               onboardStage = OnboardStage.PhoneVerified,
             )
             userOtpRow = arbitrarySample[UserOtpRow].copy(
+              otp = Otp.assume("ABC123"),
               userID = userDetailsRow.userID,
               otpType = OtpType.PhoneNumberChange,
               data = Some(UserOtpData.PhoneNumberChange(phoneNumberNew)),
@@ -1064,32 +1296,29 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
               expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
             )
-            otpWrong = Iterator.continually(arbitrarySample[Otp]).dropWhile(_ == userOtpRow.otp).next()
-
-            _ = phoneNumberNew shouldNot equal(phoneNumber)
-            _ = otpWrong shouldNot equal(userOtpRow.otp)
+            otpWrong = Otp.assume("XYZ789")
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
               userOtpQueries.insertUserOtp(userOtpRow)
             )
 
-            userManagementUserPhoneNumberConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
+            userManagementUserPhoneNumberVerifyPutRequest =
+              smithy.UserManagementUserPhoneNumberVerifyPutRequest(
                 otpID = userOtpRow.otpID.value,
                 otp = otpWrong.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberConfirmPut[smithy.BadRequest](
-                userManagementUserPhoneNumberConfirmPutRequest,
+            userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberVerifyPut[smithy.BadRequest](
+                userManagementUserPhoneNumberVerifyPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.BadRequest
-            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.BadRequest()
+            _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.BadRequest
+            _ = userManagementUserPhoneNumberVerifyPutResponse.body.left.value shouldBe smithy.BadRequest()
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1117,12 +1346,19 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
         import context.*
 
         for {
-          instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-          phoneNumber    = arbitrarySample[PhoneNumber]
-          phoneNumberNew = Iterator
-            .continually(arbitrarySample[PhoneNumber])
-            .dropWhile(_ == phoneNumber)
-            .next()
+          instantNow  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          phoneNumber = PhoneNumber(
+            PhoneRegion.assume("CY"),
+            PhoneCountryCode.assume("+357"),
+            PhoneNationalNumber.assume("99135215"),
+            PhoneNumberE164.assume("+35799135215"),
+          )
+          phoneNumberNew = PhoneNumber(
+            PhoneRegion.assume("GB"),
+            PhoneCountryCode.assume("+44"),
+            PhoneNationalNumber.assume("7734737752"),
+            PhoneNumberE164.assume("+447734737752"),
+          )
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(
             fullName = Some(FullName.assume("Full Name")),
             phoneNumber = Some(phoneNumber),
@@ -1137,29 +1373,27 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
           )
 
-          _ = phoneNumberNew shouldNot equal(phoneNumber)
-
           _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(
             userOtpQueries.insertUserOtp(userOtpRow)
           )
 
-          userManagementUserPhoneNumberConfirmPutRequest =
-            smithy.UserManagementUserPhoneNumberConfirmPutRequest(
+          userManagementUserPhoneNumberVerifyPutRequest =
+            smithy.UserManagementUserPhoneNumberVerifyPutRequest(
               otpID = userOtpRow.otpID.value,
               otp = "invalidotp",
             )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-          userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
-            .userManagementUserPhoneNumberConfirmPut[smithy.ValidationError](
-              userManagementUserPhoneNumberConfirmPutRequest,
+          userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
+            .userManagementUserPhoneNumberVerifyPut[smithy.ValidationError](
+              userManagementUserPhoneNumberVerifyPutRequest,
               Some(accessJwt.accessToken),
             )
 
-          _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.BadRequest
-          _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe
+          _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.BadRequest
+          _ = userManagementUserPhoneNumberVerifyPutResponse.body.left.value shouldBe
             smithy.ValidationError(fields = List("otp"))
 
           userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
@@ -1181,12 +1415,19 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           import context.*
 
           for {
-            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            phoneNumber    = arbitrarySample[PhoneNumber]
-            phoneNumberNew = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
+            instantNow  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            phoneNumber = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name")),
               phoneNumber = Some(phoneNumber),
@@ -1201,29 +1442,27 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               expiresAt = ExpiresAt(instantNow.minusSeconds(10)),
             )
 
-            _ = phoneNumberNew shouldNot equal(phoneNumber)
-
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
               userOtpQueries.insertUserOtp(userOtpRow)
             )
 
-            userManagementUserPhoneNumberConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
+            userManagementUserPhoneNumberVerifyPutRequest =
+              smithy.UserManagementUserPhoneNumberVerifyPutRequest(
                 otpID = userOtpRow.otpID.value,
                 otp = userOtpRow.otp.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberConfirmPut[smithy.UnauthorizedOtp](
-                userManagementUserPhoneNumberConfirmPutRequest,
+            userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberVerifyPut[smithy.UnauthorizedOtp](
+                userManagementUserPhoneNumberVerifyPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.Unauthorized
-            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+            _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserPhoneNumberVerifyPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1254,11 +1493,18 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           for {
             instantNow                  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
             otpVerifyAttemptsMaxRetries = 5
-            phoneNumber                 = arbitrarySample[PhoneNumber]
-            phoneNumberNew              = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
+            phoneNumber                 = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name")),
               phoneNumber = Some(phoneNumber),
@@ -1278,8 +1524,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               attempts = Attempts.assume(otpVerifyAttemptsMaxRetries + 1),
             )
 
-            _ = phoneNumberNew shouldNot equal(phoneNumber)
-
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
               userOtpQueries.insertUserOtp(userOtpRow)
@@ -1288,22 +1532,22 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
             )
 
-            userManagementUserPhoneNumberConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
+            userManagementUserPhoneNumberVerifyPutRequest =
+              smithy.UserManagementUserPhoneNumberVerifyPutRequest(
                 otpID = userOtpRow.otpID.value,
                 otp = userOtpRow.otp.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberConfirmPut[smithy.UnauthorizedOtp](
-                userManagementUserPhoneNumberConfirmPutRequest,
+            userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberVerifyPut[smithy.UnauthorizedOtp](
+                userManagementUserPhoneNumberVerifyPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.Unauthorized
-            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+            _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserPhoneNumberVerifyPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1328,12 +1572,19 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           import context.*
 
           for {
-            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            phoneNumber    = arbitrarySample[PhoneNumber]
-            phoneNumberNew = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
+            instantNow  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            phoneNumber = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name")),
               phoneNumber = Some(phoneNumber),
@@ -1349,7 +1600,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
             otpIDReplaced = arbitrarySample[OtpID]
 
-            _ = phoneNumberNew shouldNot equal(phoneNumber)
             _ = otpIDReplaced shouldNot equal(userOtpRow.otpID)
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
@@ -1357,22 +1607,22 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpQueries.insertUserOtp(userOtpRow)
             )
 
-            userManagementUserPhoneNumberConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
+            userManagementUserPhoneNumberVerifyPutRequest =
+              smithy.UserManagementUserPhoneNumberVerifyPutRequest(
                 otpID = otpIDReplaced.value,
                 otp = userOtpRow.otp.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberConfirmPut[smithy.UnauthorizedOtp](
-                userManagementUserPhoneNumberConfirmPutRequest,
+            userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberVerifyPut[smithy.UnauthorizedOtp](
+                userManagementUserPhoneNumberVerifyPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.Unauthorized
-            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+            _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserPhoneNumberVerifyPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1401,19 +1651,19 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
 
-            userManagementUserPhoneNumberConfirmPutRequest =
-              arbitrarySample[smithy.UserManagementUserPhoneNumberConfirmPutRequest]
+            userManagementUserPhoneNumberVerifyPutRequest =
+              arbitrarySample[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberConfirmPut[smithy.UnauthorizedOtp](
-                userManagementUserPhoneNumberConfirmPutRequest,
+            userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberVerifyPut[smithy.UnauthorizedOtp](
+                userManagementUserPhoneNumberVerifyPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.Unauthorized
-            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+            _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserPhoneNumberVerifyPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1434,16 +1684,25 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           import context.*
 
           for {
-            instantNow       = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            phoneNumber      = arbitrarySample[PhoneNumber]
-            phoneNumberOther = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
-            phoneNumberNew = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(phoneNumberSampled => Set(phoneNumber, phoneNumberOther).contains(phoneNumberSampled))
-              .next()
+            instantNow  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            phoneNumber = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberOther = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("96123456"),
+              PhoneNumberE164.assume("+35796123456"),
+            )
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name")),
               phoneNumber = Some(phoneNumber),
@@ -1471,7 +1730,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
             )
 
-            _ = List(phoneNumber, phoneNumberOther, phoneNumberNew).distinct should have size 3
             _ = userOtpRowOther.otpID shouldNot equal(userOtpRow.otpID)
 
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
@@ -1483,22 +1741,22 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpQueries.insertUserOtp(userOtpRowOther)
             )
 
-            userManagementUserPhoneNumberConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
+            userManagementUserPhoneNumberVerifyPutRequest =
+              smithy.UserManagementUserPhoneNumberVerifyPutRequest(
                 otpID = userOtpRowOther.otpID.value,
                 otp = userOtpRowOther.otp.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberConfirmPut[smithy.UnauthorizedOtp](
-                userManagementUserPhoneNumberConfirmPutRequest,
+            userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberVerifyPut[smithy.UnauthorizedOtp](
+                userManagementUserPhoneNumberVerifyPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.Unauthorized
-            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+            _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserPhoneNumberVerifyPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -1542,22 +1800,22 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowOtherType))
 
-            userManagementUserPhoneNumberConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
+            userManagementUserPhoneNumberVerifyPutRequest =
+              smithy.UserManagementUserPhoneNumberVerifyPutRequest(
                 otpID = userOtpRowOtherType.otpID.value,
                 otp = userOtpRowOtherType.otp.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberConfirmPut[smithy.UnauthorizedOtp](
-                userManagementUserPhoneNumberConfirmPutRequest,
+            userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberVerifyPut[smithy.UnauthorizedOtp](
+                userManagementUserPhoneNumberVerifyPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.Unauthorized
-            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+            _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserPhoneNumberVerifyPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
 
             userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
@@ -1576,12 +1834,19 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           import context.*
 
           for {
-            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            phoneNumber    = arbitrarySample[PhoneNumber]
-            phoneNumberNew = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber)
-              .next()
+            instantNow  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            phoneNumber = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name")),
               phoneNumber = Some(phoneNumber),
@@ -1601,30 +1866,28 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
             )
 
-            _ = phoneNumberNew shouldNot equal(phoneNumber)
-
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther))
             _ <- postgresClient.executeQuery(
               userOtpQueries.insertUserOtp(userOtpRow)
             )
 
-            userManagementUserPhoneNumberConfirmPutRequest =
-              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
+            userManagementUserPhoneNumberVerifyPutRequest =
+              smithy.UserManagementUserPhoneNumberVerifyPutRequest(
                 otpID = userOtpRow.otpID.value,
                 otp = userOtpRow.otp.value,
               )
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
-            userManagementUserPhoneNumberConfirmPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberConfirmPut[smithy.Conflict](
-                userManagementUserPhoneNumberConfirmPutRequest,
+            userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberVerifyPut[smithy.Conflict](
+                userManagementUserPhoneNumberVerifyPutRequest,
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberConfirmPutResponse.code shouldBe StatusCode.Conflict
-            _ = userManagementUserPhoneNumberConfirmPutResponse.body.left.value shouldBe smithy.Conflict(message =
+            _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.Conflict
+            _ = userManagementUserPhoneNumberVerifyPutResponse.body.left.value shouldBe smithy.Conflict(message =
               "The phone number given already belongs to a different account"
             )
 
@@ -1650,21 +1913,30 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "fail with a Conflict for one of two accounts confirming the same number at the same time, switching only the other" in withContext {
+      "fail with a Conflict for one of two accounts verifying the same number at the same time, switching only the other" in withContext {
         context =>
           import context.*
 
           for {
             instantNow   = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            phoneNumber1 = arbitrarySample[PhoneNumber]
-            phoneNumber2 = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(_ == phoneNumber1)
-              .next()
-            phoneNumberNew = Iterator
-              .continually(arbitrarySample[PhoneNumber])
-              .dropWhile(phoneNumberSampled => Set(phoneNumber1, phoneNumber2).contains(phoneNumberSampled))
-              .next()
+            phoneNumber1 = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumber2 = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("96123456"),
+              PhoneNumberE164.assume("+35796123456"),
+            )
             userDetailsRow1 = arbitrarySample[UserDetailsRow].copy(
               fullName = Some(FullName.assume("Full Name One")),
               phoneNumber = Some(phoneNumber1),
@@ -1692,8 +1964,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
             )
 
-            _ = List(phoneNumber1, phoneNumber2, phoneNumberNew).distinct should have size 3
-
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow1))
             _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow2))
             _ <- postgresClient.executeQuery(
@@ -1703,13 +1973,13 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userOtpQueries.insertUserOtp(userOtpRow2)
             )
 
-            userManagementUserPhoneNumberConfirmPutRequest1 =
-              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
+            userManagementUserPhoneNumberVerifyPutRequest1 =
+              smithy.UserManagementUserPhoneNumberVerifyPutRequest(
                 otpID = userOtpRow1.otpID.value,
                 otp = userOtpRow1.otp.value,
               )
-            userManagementUserPhoneNumberConfirmPutRequest2 =
-              smithy.UserManagementUserPhoneNumberConfirmPutRequest(
+            userManagementUserPhoneNumberVerifyPutRequest2 =
+              smithy.UserManagementUserPhoneNumberVerifyPutRequest(
                 otpID = userOtpRow2.otpID.value,
                 otp = userOtpRow2.otp.value,
               )
@@ -1719,12 +1989,12 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             responses <- ZIO.collectAllPar(
               List(
-                gatewayClient.userManagementUserPhoneNumberConfirmPut[smithy.Conflict](
-                  userManagementUserPhoneNumberConfirmPutRequest1,
+                gatewayClient.userManagementUserPhoneNumberVerifyPut[smithy.Conflict](
+                  userManagementUserPhoneNumberVerifyPutRequest1,
                   Some(accessJwt1.accessToken),
                 ),
-                gatewayClient.userManagementUserPhoneNumberConfirmPut[smithy.Conflict](
-                  userManagementUserPhoneNumberConfirmPutRequest2,
+                gatewayClient.userManagementUserPhoneNumberVerifyPut[smithy.Conflict](
+                  userManagementUserPhoneNumberVerifyPutRequest2,
                   Some(accessJwt2.accessToken),
                 ),
               )
@@ -1777,8 +2047,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userManagementUserPutRequest            = smithy.UserManagementUserPutRequest(fullName = "Full Name")
           userManagementUserPhoneNumberPutRequest =
             arbitrarySample[smithy.UserManagementUserPhoneNumberPutRequest]
-          userManagementUserPhoneNumberConfirmPutRequest =
-            arbitrarySample[smithy.UserManagementUserPhoneNumberConfirmPutRequest]
+          userManagementUserPhoneNumberVerifyPutRequest =
+            arbitrarySample[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
 
           responses <- ZIO.collectAllPar(
             List(
@@ -1788,8 +2058,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 userManagementUserPhoneNumberPutRequest,
                 None,
               ),
-              gatewayClient.userManagementUserPhoneNumberConfirmPut[smithy.Unauthorized](
-                userManagementUserPhoneNumberConfirmPutRequest,
+              gatewayClient.userManagementUserPhoneNumberVerifyPut[smithy.Unauthorized](
+                userManagementUserPhoneNumberVerifyPutRequest,
                 None,
               ),
             )
@@ -1819,8 +2089,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userManagementUserPutRequest            = smithy.UserManagementUserPutRequest(fullName = "Full Name")
           userManagementUserPhoneNumberPutRequest =
             arbitrarySample[smithy.UserManagementUserPhoneNumberPutRequest]
-          userManagementUserPhoneNumberConfirmPutRequest =
-            arbitrarySample[smithy.UserManagementUserPhoneNumberConfirmPutRequest]
+          userManagementUserPhoneNumberVerifyPutRequest =
+            arbitrarySample[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
           accessTokenInvalid = AccessToken("invalidtoken")
 
           responses <- ZIO.collectAllPar(
@@ -1834,8 +2104,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 userManagementUserPhoneNumberPutRequest,
                 Some(accessTokenInvalid),
               ),
-              gatewayClient.userManagementUserPhoneNumberConfirmPut[smithy.Unauthorized](
-                userManagementUserPhoneNumberConfirmPutRequest,
+              gatewayClient.userManagementUserPhoneNumberVerifyPut[smithy.Unauthorized](
+                userManagementUserPhoneNumberVerifyPutRequest,
                 Some(accessTokenInvalid),
               ),
             )
@@ -1866,11 +2136,18 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           onboardStageInvalid <- Random
             .shuffle(OnboardStage.values.toList diff OnboardStage.completedStages)
             .map(_.head)
-          phoneNumber    = arbitrarySample[PhoneNumber]
-          phoneNumberNew = Iterator
-            .continually(arbitrarySample[PhoneNumber])
-            .dropWhile(_ == phoneNumber)
-            .next()
+          phoneNumber = PhoneNumber(
+            PhoneRegion.assume("CY"),
+            PhoneCountryCode.assume("+357"),
+            PhoneNationalNumber.assume("99135215"),
+            PhoneNumberE164.assume("+35799135215"),
+          )
+          phoneNumberNew = PhoneNumber(
+            PhoneRegion.assume("GB"),
+            PhoneCountryCode.assume("+44"),
+            PhoneNationalNumber.assume("7734737752"),
+            PhoneNumberE164.assume("+447734737752"),
+          )
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(
             fullName = Some(FullName.assume("Full Name")),
             phoneNumber = Some(phoneNumber),
@@ -1885,8 +2162,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
           )
 
-          _ = phoneNumberNew shouldNot equal(phoneNumber)
-
           _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(
             userOtpQueries.insertUserOtp(userOtpRow)
@@ -1899,8 +2174,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               phoneCountryCode = phoneNumberNew.phoneCountryCode.value,
             )
           )
-          userManagementUserPhoneNumberConfirmPutRequest =
-            smithy.UserManagementUserPhoneNumberConfirmPutRequest(
+          userManagementUserPhoneNumberVerifyPutRequest =
+            smithy.UserManagementUserPhoneNumberVerifyPutRequest(
               otpID = userOtpRow.otpID.value,
               otp = userOtpRow.otp.value,
             )
@@ -1918,8 +2193,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 userManagementUserPhoneNumberPutRequest,
                 Some(accessJwt.accessToken),
               ),
-              gatewayClient.userManagementUserPhoneNumberConfirmPut[smithy.Forbidden](
-                userManagementUserPhoneNumberConfirmPutRequest,
+              gatewayClient.userManagementUserPhoneNumberVerifyPut[smithy.Forbidden](
+                userManagementUserPhoneNumberVerifyPutRequest,
                 Some(accessJwt.accessToken),
               ),
             )
@@ -1952,8 +2227,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userManagementUserPutRequest            = smithy.UserManagementUserPutRequest(fullName = "Full Name")
             userManagementUserPhoneNumberPutRequest =
               arbitrarySample[smithy.UserManagementUserPhoneNumberPutRequest]
-            userManagementUserPhoneNumberConfirmPutRequest =
-              arbitrarySample[smithy.UserManagementUserPhoneNumberConfirmPutRequest]
+            userManagementUserPhoneNumberVerifyPutRequest =
+              arbitrarySample[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
 
             accessJwt <- jwtService.generateAccessToken(userID)
 
@@ -1968,8 +2243,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                   userManagementUserPhoneNumberPutRequest,
                   Some(accessJwt.accessToken),
                 ),
-                gatewayClient.userManagementUserPhoneNumberConfirmPut[smithy.InternalServerError](
-                  userManagementUserPhoneNumberConfirmPutRequest,
+                gatewayClient.userManagementUserPhoneNumberVerifyPut[smithy.InternalServerError](
+                  userManagementUserPhoneNumberVerifyPutRequest,
                   Some(accessJwt.accessToken),
                 ),
               )

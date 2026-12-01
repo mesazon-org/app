@@ -264,6 +264,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
       "update the full name, leaving the onboard stage and phone number unchanged" in new TestContext {
         val userDetailsRow = arbitrarySample[UserDetailsRow]
           .copy(
+            fullName = Some(FullName.assume("Full Name")),
             createdAt = CreatedAt(instantNow),
             updatedAt = UpdatedAt(instantNow),
           )
@@ -278,7 +279,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
 
         postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
 
-        val fullNameUpdate = arbitrarySample[FullName]
+        val fullNameUpdate = FullName.assume("Full Name Updated")
 
         userDetailsRepository
           .updateUserDetailsOptional(
@@ -295,11 +296,20 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           fullName = Some(fullNameUpdate),
           updatedAt = UpdatedAt(instantNowUpdated),
         )
+        userDetailsRowsAll.head.fullName shouldNot equal(userDetailsRow.fullName)
       }
 
       "update the phone number, leaving the onboard stage and full name unchanged" in new TestContext {
         val userDetailsRow = arbitrarySample[UserDetailsRow]
           .copy(
+            phoneNumber = Some(
+              PhoneNumber(
+                PhoneRegion.assume("CY"),
+                PhoneCountryCode.assume("+357"),
+                PhoneNationalNumber.assume("99135215"),
+                PhoneNumberE164.assume("+35799135215"),
+              )
+            ),
             createdAt = CreatedAt(instantNow),
             updatedAt = UpdatedAt(instantNow),
           )
@@ -314,7 +324,12 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
 
         postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
 
-        val phoneNumberUpdate = arbitrarySample[PhoneNumber]
+        val phoneNumberUpdate = PhoneNumber(
+          PhoneRegion.assume("GB"),
+          PhoneCountryCode.assume("+44"),
+          PhoneNationalNumber.assume("7734737752"),
+          PhoneNumberE164.assume("+447734737752"),
+        )
 
         userDetailsRepository
           .updateUserDetailsOptional(
@@ -331,6 +346,45 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           phoneNumber = Some(phoneNumberUpdate),
           updatedAt = UpdatedAt(instantNowUpdated),
         )
+        userDetailsRowsAll.head.phoneNumber shouldNot equal(userDetailsRow.phoneNumber)
+      }
+
+      "update the onboard stage when one is given, leaving the full name and phone number unchanged" in new TestContext {
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(
+            onboardStage = OnboardStage.PhoneVerification,
+            createdAt = CreatedAt(instantNow),
+            updatedAt = UpdatedAt(instantNow),
+          )
+
+        val instantNowUpdated = instantNow.plusSeconds(10)
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNowUpdated)
+            .once()
+        )
+
+        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+
+        val onboardStageUpdate = OnboardStage.PhoneVerified
+
+        userDetailsRepository
+          .updateUserDetailsOptional(
+            userID = userDetailsRow.userID,
+            onboardStageOptUpdate = Some(onboardStageUpdate),
+          )
+          .zioValue
+
+        val userDetailsRowsAll =
+          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+
+        userDetailsRowsAll should have size 1
+        userDetailsRowsAll.head shouldBe userDetailsRow.copy(
+          onboardStage = onboardStageUpdate,
+          updatedAt = UpdatedAt(instantNowUpdated),
+        )
+        userDetailsRowsAll.head.onboardStage shouldNot equal(userDetailsRow.onboardStage)
       }
 
       "leave the onboard stage unchanged when no onboard stage is given, moving only the update time" in new TestContext {
@@ -363,6 +417,32 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
         userDetailsRowsAll.head shouldBe userDetailsRow.copy(
           updatedAt = UpdatedAt(instantNowUpdated)
         )
+      }
+
+      "fail to update details for a not existing user" in new TestContext {
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNow)
+            .once()
+        )
+
+        val userID                = arbitrarySample[UserID]
+        val onboardStageOptUpdate = arbitrarySample[Option[OnboardStage]]
+        val fullNameOptUpdate     = arbitrarySample[Option[FullName]]
+        val phoneNumberOptUpdate  = arbitrarySample[Option[PhoneNumber]]
+
+        val serviceError = userDetailsRepository
+          .updateUserDetailsOptional(
+            userID = userID,
+            onboardStageOptUpdate = onboardStageOptUpdate,
+            fullNameOptUpdate = fullNameOptUpdate,
+            phoneNumberOptUpdate = phoneNumberOptUpdate,
+          )
+          .zioError
+
+        serviceError.underlying.value shouldBe a[DbException]
+        serviceError.message shouldBe s"Failed to updateUserDetailsOptional: [$userID], [$onboardStageOptUpdate], [$fullNameOptUpdate], [$phoneNumberOptUpdate]"
       }
 
       "fail with a UniqueConstraintViolation when the phone number given already belongs to a different account, leaving both rows unchanged" in new TestContext {
@@ -520,81 +600,6 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         userDetailsRows shouldBe userDetailsRowsExpected
-      }
-    }
-
-    "isUniqueUserPhoneNumber" should {
-      "return true when no user uses the phone number" in new TestContext {
-        val phoneNumber      = arbitrarySample[PhoneNumber]
-        val phoneNumberOther = Iterator
-          .continually(arbitrarySample[PhoneNumber])
-          .dropWhile(_ == phoneNumber)
-          .next()
-        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(phoneNumber = Some(phoneNumberOther))
-
-        phoneNumberOther shouldNot equal(phoneNumber)
-
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
-
-        val isPhoneNumberUnique = userDetailsRepository
-          .isUniqueUserPhoneNumber(phoneNumber.phoneNumberE164, None)
-          .zioValue
-
-        isPhoneNumberUnique shouldBe true
-      }
-
-      "return false when a user uses the phone number" in new TestContext {
-        val phoneNumber    = arbitrarySample[PhoneNumber]
-        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(phoneNumber = Some(phoneNumber))
-
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
-
-        val isPhoneNumberUnique = userDetailsRepository
-          .isUniqueUserPhoneNumber(phoneNumber.phoneNumberE164, None)
-          .zioValue
-
-        isPhoneNumberUnique shouldBe false
-      }
-
-      "return true when only the excluded user uses the phone number" in new TestContext {
-        val phoneNumber    = arbitrarySample[PhoneNumber]
-        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(phoneNumber = Some(phoneNumber))
-
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
-
-        val isPhoneNumberUnique = userDetailsRepository
-          .isUniqueUserPhoneNumber(phoneNumber.phoneNumberE164, Some(userDetailsRow.userID))
-          .zioValue
-
-        isPhoneNumberUnique shouldBe true
-      }
-
-      "return false when another user uses the phone number and a user is excluded" in new TestContext {
-        val phoneNumber      = arbitrarySample[PhoneNumber]
-        val phoneNumberOther = Iterator
-          .continually(arbitrarySample[PhoneNumber])
-          .dropWhile(_ == phoneNumber)
-          .next()
-        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(
-          email = Email.assume("user1@example.com"),
-          phoneNumber = Some(phoneNumber),
-        )
-        val userDetailsRowOther = arbitrarySample[UserDetailsRow].copy(
-          email = Email.assume("user2@example.com"),
-          phoneNumber = Some(phoneNumberOther),
-        )
-
-        phoneNumberOther shouldNot equal(phoneNumber)
-        userDetailsRowOther.userID shouldNot equal(userDetailsRow.userID)
-
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther)).zioValue
-
-        val isPhoneNumberUnique = userDetailsRepository
-          .isUniqueUserPhoneNumber(phoneNumberOther.phoneNumberE164, Some(userDetailsRow.userID))
-          .zioValue
-
-        isPhoneNumberUnique shouldBe false
       }
     }
   }

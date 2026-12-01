@@ -8,7 +8,7 @@ case class UserManagementUserPhoneNumberPutRequest(
     phoneNumber: PhoneNumber
 )
 
-case class UserManagementUserPhoneNumberConfirmPutRequest(
+case class UserManagementUserPhoneNumberVerifyPutRequest(
     otpID: OtpID,
     otp: Otp,
 )

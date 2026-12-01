@@ -102,19 +102,6 @@ final class UserDetailsQueries(config: RepositoryConfig) {
       q.query[UserDetailsRow].option
     }
 
-  def isUniqueUserPhoneNumber(phoneNumberE164: PhoneNumberE164, userIDOpt: Option[UserID]): TranzactIO[Boolean] =
-    tzio {
-      val q =
-        fr"SELECT NOT EXISTS (SELECT 1 FROM" ++ frTable ++
-          whereAndOpt(
-            Some(fr"phone_number_e164 = $phoneNumberE164"),
-            userIDOpt.map(userID => fr"user_id <> $userID"),
-          ) ++
-          fr")"
-
-      q.query[Boolean].unique
-    }
-
   // Testing
   def getAllUserDetailsTesting: TranzactIO[List[UserDetailsRow]] =
     tzio {
