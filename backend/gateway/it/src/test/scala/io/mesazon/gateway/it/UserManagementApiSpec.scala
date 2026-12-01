@@ -2262,6 +2262,62 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userActionAttemptRowsAll shouldBe empty
           } yield ()
       }
+
+      "fail with an InternalServerError when the user's account is archived on every endpoint" in withContext {
+        context =>
+          import context.*
+
+          for {
+            userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
+              onboardStage = OnboardStage.PhoneVerified,
+              isArchived = true,
+            )
+            userID = userDetailsRowArchived.userID
+
+            userManagementUserPutRequest            = smithy.UserManagementUserPutRequest(fullName = "Full Name")
+            userManagementUserPhoneNumberPutRequest =
+              arbitrarySample[smithy.UserManagementUserPhoneNumberPutRequest]
+            userManagementUserPhoneNumberVerifyPutRequest =
+              arbitrarySample[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived))
+
+            accessJwt <- jwtService.generateAccessToken(userID)
+
+            responses <- ZIO.collectAllPar(
+              List(
+                gatewayClient.userManagementUserGet[smithy.InternalServerError](Some(accessJwt.accessToken)),
+                gatewayClient.userManagementUserPut[smithy.InternalServerError](
+                  userManagementUserPutRequest,
+                  Some(accessJwt.accessToken),
+                ),
+                gatewayClient.userManagementUserPhoneNumberPut[smithy.InternalServerError](
+                  userManagementUserPhoneNumberPutRequest,
+                  Some(accessJwt.accessToken),
+                ),
+                gatewayClient.userManagementUserPhoneNumberVerifyPut[smithy.InternalServerError](
+                  userManagementUserPhoneNumberVerifyPutRequest,
+                  Some(accessJwt.accessToken),
+                ),
+              )
+            )
+
+            _ = responses.map(_.code) shouldBe List.fill(4)(StatusCode.InternalServerError)
+            _ = responses.map(_.body.left.toOption) shouldBe List.fill(4)(Some(smithy.InternalServerError()))
+
+            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
+              userOtpQueries.getAllUserOtpsTesting
+            )
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRowArchived)
+            _ = userOtpRowsAll shouldBe empty
+            _ = userActionAttemptRowsAll shouldBe empty
+          } yield ()
+      }
     }
   }
 }
