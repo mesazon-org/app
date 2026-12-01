@@ -102,6 +102,7 @@ object UserSignUpService {
                 OtpType.EmailVerification,
                 otpNew,
                 expiresAtNew,
+                None,
               )
               _ <- ZIO.whenDiscard(treatAsGenuinelyNewOtp)(
                 emailClient
@@ -125,6 +126,7 @@ object UserSignUpService {
                 OtpType.EmailVerification,
                 otpNew,
                 expiresAtNew,
+                None,
               )
               _ <- emailClient
                 .sendEmailVerificationEmail(userDetailsRowNew.email, otpNew)
