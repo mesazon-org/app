@@ -180,6 +180,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               otp = userOtpRowsAll.head.otp,
               otpType = OtpType.PhoneVerification,
+              data = None,
               createdAt = userOtpRowsAll.head.createdAt,
               updatedAt = userOtpRowsAll.head.updatedAt,
               expiresAt = userOtpRowsAll.head.expiresAt,
@@ -251,6 +252,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               otp = userOtpRowsAll.head.otp,
               otpType = OtpType.PhoneVerification,
+              data = None,
               createdAt = userOtpRowsAll.head.createdAt,
               updatedAt = userOtpRowsAll.head.updatedAt,
               expiresAt = userOtpRowsAll.head.expiresAt,
@@ -304,6 +306,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.PhoneVerification,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(otpExpiresInSeconds)),
               )
             // Kept because the OTP is reused, not newly issued
@@ -383,6 +386,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.PhoneVerification,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
               )
             // Reset because a genuinely new OTP is issued
@@ -423,6 +427,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userID = userDetailsRow.userID,
               otp = userOtpRowsAll.head.otp,
               otpType = OtpType.PhoneVerification,
+              data = None,
               createdAt = userOtpRowsAll.head.createdAt,
               updatedAt = userOtpRowsAll.head.updatedAt,
               expiresAt = userOtpRowsAll.head.expiresAt,
@@ -475,6 +480,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.PhoneVerification,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(otpExpiresInSeconds)),
               )
 
@@ -633,6 +639,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.PhoneVerification,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
               )
 
@@ -698,6 +705,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.PhoneVerification,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
               )
 
@@ -758,6 +766,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.PhoneVerification,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
               )
             otpVerifyAttemptsMaxRetries                    = 5 // application.conf otp-verify-attempts-max-retries
@@ -824,6 +833,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.PhoneVerification,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
               )
 
@@ -916,6 +926,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.PhoneVerification,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.minusSeconds(10)),
               )
 
@@ -1020,6 +1031,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
             .copy(
               userID = userIDOther,
               otpType = OtpType.PhoneVerification,
+              data = None,
               expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
             )
 
@@ -1076,6 +1088,9 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = otpTypeOther,
+                data = Option.when(otpTypeOther == OtpType.PhoneNumberChange)(
+                  UserOtpData.PhoneNumberChange(arbitrarySample[PhoneNumber])
+                ),
                 expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
               )
 
@@ -1130,6 +1145,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.PhoneVerification,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
               )
             otpVerifyAttemptsMaxRetries                    = 5 // application.conf otp-verify-attempts-max-retries
@@ -1202,6 +1218,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
             .copy(
               userID = userDetailsRow.userID,
               otpType = OtpType.PhoneVerification,
+              data = None,
               expiresAt = ExpiresAt(instantNow.plusSeconds(otpExpiresInSeconds)),
             )
 
@@ -1247,6 +1264,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
             .copy(
               userID = userDetailsRow.userID,
               otpType = OtpType.PhoneVerification,
+              data = None,
               expiresAt = ExpiresAt(instantNow),
             )
 
@@ -1293,6 +1311,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.PhoneVerification,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
               )
 
@@ -1486,6 +1505,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(
                 userID = userDetailsRowOnboardVerifyPhoneNumberPost.userID,
                 otpType = OtpType.PhoneVerification,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
               )
 

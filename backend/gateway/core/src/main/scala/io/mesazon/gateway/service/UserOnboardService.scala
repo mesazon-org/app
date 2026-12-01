@@ -113,6 +113,7 @@ object UserOnboardService {
                 OtpType.PhoneVerification,
                 otp,
                 ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
+                None,
               )
               _ <- userActionAttemptRepository.deleteUserActionAttempt(
                 authedUser.userID,
