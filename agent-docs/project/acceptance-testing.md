@@ -51,7 +51,7 @@ Use one explicit section per endpoint, then one `"middleware"` section for the s
 
 - Order endpoint sections exactly as the operations appear in the owning Smithy service’s `operations` list. For Catalogue, single insert comes first, batch insert second, then update, archive operations, reads, and uniqueness. Insert new endpoint sections at their contract position.
 - Never parameterize endpoint cases. Every result must name the endpoint and failing condition in test output; a middleware gate test does this through its list position.
-- Put happy `200`/`204` and successful no-op/business-edge cases first. Order failures by HTTP status: `400`, `401`, `403`, `409`, `500`, `503`.
+- Put happy `200`/`204` and successful no-op/business-edge cases first. Order failures by HTTP status: `400`, `401`, `403`, `409`, `429`, `500`, `503`.
 - Success descriptions state the observable outcome. Failure descriptions start `fail with a[n] <ConcreteError>` and state the cause; include the rejected-side-effect proof when it is the scenario's important outcome.
 - Each endpoint case invokes one endpoint; the gate tests in the middleware section are the only exception. Arrange state directly through production Queries; never call another public endpoint as setup.
 - `CustomerBookApiSpec` is the canonical in-repository example for endpoint sections, and `CatalogueApiSpec` for the middleware section. Match their explicit arrangement and assertion style; do not invent a feature-local abstraction for authentication, organization setup, endpoint iteration, or rejected-state checks.

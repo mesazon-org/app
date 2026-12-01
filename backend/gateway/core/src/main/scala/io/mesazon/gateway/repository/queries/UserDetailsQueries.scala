@@ -48,7 +48,7 @@ final class UserDetailsQueries(config: RepositoryConfig) {
       updatedAtUpdate: UpdatedAt,
       fullNameOptUpdate: Option[FullName] = None,
       phoneNumberOptUpdate: Option[PhoneNumber] = None,
-  ): TranzactIO[UserDetailsRow] = {
+  ): TranzactIO[Int] = {
     val updates = NonEmptyList.of(
       fr"updated_at = $updatedAtUpdate"
     ) ++ List(
@@ -64,10 +64,9 @@ final class UserDetailsQueries(config: RepositoryConfig) {
       val q =
         fr"UPDATE" ++ frTable ++
           set(updates) ++
-          whereAnd(fr"user_id = $userID") ++
-          fr"RETURNING" ++ frUserDetailsFields
+          whereAnd(fr"user_id = $userID")
 
-      q.query[UserDetailsRow].unique
+      q.update.run
     }
   }
 

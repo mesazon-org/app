@@ -18,7 +18,7 @@ Issue 607 is complete on branch `607-org-managment-crud` (plan approved 2026-11-
 **Follow-ups outside issue 607 (parked, not built; each needs the user's decision before work starts):**
 
 - Plural-lookup scope: `UserDetailsRepository` keeps the single-ID `getUserDetails(userID)` next to the batch `getUserDetailsByUserIDs`; whether the "plural lookup with `NonEmptyChunk`, no single-ID twin" rule also covers single-record reads is undecided.
-- Shipped updates that still use `RETURNING` against [Doobie](../standards/doobie.md) ("Update statements use no `RETURNING`"): `CustomerBookQueries` (`updateCustomerIndividual`/`updateCustomerBusiness` rows, archive `RETURNING customer_id`), `UserDetailsQueries.updateUserDetails`, `UserOtpQueries`, `WahaQueries`, `UserTokenQueries` (`RETURNING 1`). Align them, or limit the rule to new and reworked repositories.
+- Shipped updates that still use `RETURNING` against [Doobie](../standards/doobie.md) ("Update statements use no `RETURNING`"): `CustomerBookQueries` (`updateCustomerIndividual`/`updateCustomerBusiness` rows, archive `RETURNING customer_id`), `UserOtpQueries`, `WahaQueries`, `UserTokenQueries` (`RETURNING 1`). Align them, or limit the rule to new and reworked repositories.
 - Catalogue bindings `catalogueItemIDWithInput` and `catalogueItemVariantIDWithInput` (repository and service) do not follow the exact-model naming rule (`catalogueItemIDWithCatalogueItemInsertInput`).
 - Older test titles that start with "successfully" in `UserDetailsRepositorySpec` (repository rule: never "successfully"); `UserOnboardApiSpec` follows the acceptance convention and needs no change.
 
