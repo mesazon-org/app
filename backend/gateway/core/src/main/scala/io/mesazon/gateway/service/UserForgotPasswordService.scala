@@ -87,6 +87,7 @@ object UserForgotPasswordService {
                     otpType = OtpType.ForgotPassword,
                     otp = otpNew,
                     expiresAt = expiresAt,
+                    data = None,
                   )
                   _ <- userActionAttemptRepository.deleteUserActionAttempt(
                     userID = userDetailsRow.userID,

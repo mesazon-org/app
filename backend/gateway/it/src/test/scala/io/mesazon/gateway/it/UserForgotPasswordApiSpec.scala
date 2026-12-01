@@ -90,6 +90,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
                 userID = userDetailsRow.userID,
                 otp = userOtpRowsAll.head.otp,
                 otpType = OtpType.ForgotPassword,
+                data = None,
                 createdAt = userOtpRowsAll.head.createdAt,
                 updatedAt = userOtpRowsAll.head.updatedAt,
                 expiresAt = userOtpRowsAll.head.expiresAt,
@@ -142,6 +143,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.ForgotPassword,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
               )
 
@@ -170,6 +172,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
                 userID = userDetailsRow.userID,
                 otp = userOtpRowsAll.head.otp,
                 otpType = OtpType.ForgotPassword,
+                data = None,
                 createdAt = userOtpRowsAll.head.createdAt,
                 updatedAt = userOtpRowsAll.head.updatedAt,
                 expiresAt = userOtpRowsAll.head.expiresAt,
@@ -215,6 +218,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.ForgotPassword,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
               )
 
@@ -301,6 +305,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.ForgotPassword,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
               )
             otpResetAttemptsMaxRetries = 3 // application.conf otp-reset-attempts-max-retries
@@ -376,6 +381,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.ForgotPassword,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
               )
             otpResetAttemptsMaxRetries = 3 // application.conf otp-reset-attempts-max-retries
@@ -538,6 +544,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.ForgotPassword,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
               )
             // Should be deleted once the OTP is verified successfully
@@ -623,6 +630,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
             .copy(
               userID = userDetailsRow.userID,
               otpType = OtpType.ForgotPassword,
+              data = None,
               expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
             )
 
@@ -705,6 +713,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
             .copy(
               userID = userDetailsRow.userID,
               otpType = OtpType.ForgotPassword,
+              data = None,
               expiresAt = ExpiresAt(instantNow.minusSeconds(100)),
             )
 
@@ -786,6 +795,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
               .copy(
                 userID = userDetailsRow.userID,
                 otpType = OtpType.ForgotPassword,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
               )
             otpVerifyAttemptsMaxRetries                 = 5 // application.conf otp-verify-attempts-max-retries
@@ -1213,6 +1223,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
               .copy(
                 userID = userDetailsRowForgotPasswordVerifyOTP.userID,
                 otpType = OtpType.ForgotPassword,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
               )
             userCredentialsRowForgotPasswordReset = arbitrarySample[UserCredentialsRow]
@@ -1287,6 +1298,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
               .copy(
                 userID = userID,
                 otpType = OtpType.ForgotPassword,
+                data = None,
                 expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
               )
 
