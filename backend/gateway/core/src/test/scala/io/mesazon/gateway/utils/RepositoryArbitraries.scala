@@ -23,10 +23,30 @@ trait RepositoryArbitraries
 
   given arbWahaUserMessageRow: Arbitrary[WahaUserMessageRow] = Arbitrary(Gen.resultOf(WahaUserMessageRow.apply))
 
-  given arbUserOtpRow: Arbitrary[UserOtpRow] = Arbitrary(Gen.resultOf(UserOtpRow.apply))
-
-  given arbUserPhoneNumberChangeRow: Arbitrary[UserPhoneNumberChangeRow] =
-    Arbitrary(Gen.resultOf(UserPhoneNumberChangeRow.apply))
+  given arbUserOtpRow: Arbitrary[UserOtpRow] = Arbitrary(
+    for {
+      otpID       <- Arbitrary.arbitrary[OtpID]
+      userID      <- Arbitrary.arbitrary[UserID]
+      otp         <- Arbitrary.arbitrary[Otp]
+      otpType     <- Arbitrary.arbitrary[OtpType]
+      phoneNumber <- Arbitrary.arbitrary[PhoneNumber]
+      createdAt   <- Arbitrary.arbitrary[CreatedAt]
+      updatedAt   <- Arbitrary.arbitrary[UpdatedAt]
+      expiresAt   <- Arbitrary.arbitrary[ExpiresAt]
+    } yield UserOtpRow(
+      otpID = otpID,
+      userID = userID,
+      otp = otp,
+      otpType = otpType,
+      data = otpType match {
+        case OtpType.PhoneNumberChange => Some(UserOtpData.PhoneNumberChange(phoneNumber))
+        case _                         => None
+      },
+      createdAt = createdAt,
+      updatedAt = updatedAt,
+      expiresAt = expiresAt,
+    )
+  )
 
   given arbUserTokenRow: Arbitrary[UserTokenRow] = Arbitrary(Gen.resultOf(UserTokenRow.apply))
 
