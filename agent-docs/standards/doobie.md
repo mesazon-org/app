@@ -23,7 +23,7 @@ Reusable functional JDBC rules. Related: [schema](postgres.md), [repository](../
 - Document/semi-structured columns need explicitly named codecs beside the owning queries; anonymous same-shape codecs may collide/shadow.
 - Keep the refinement library's codec-integration import in derivation scope; missing it may appear as a low-level macro failure/stack overflow.
 - A refined newtype used as a jsonb `Map` key needs a hand-written `JsonKeyCodec`, not macro derivation; see [refined newtypes as jsoniter map keys](iron.md#refined-newtypes-as-jsoniter-map-keys).
-- A field-less enum used as a field inside a stored JSON record is stored as the plain case-name string, `"addressType": "Shipping"`, like an enum column (user decision, issue 607). jsoniter `JsonCodecMaker.make` would encode it as `{"type": "<Case>"}`. So scope a named `JsonCodecMaker.makeWithoutDiscriminator` codec to the enum beside the owning queries (`addressTypeCodec` in `queries/queries.scala`); the record's codec picks it up. Pin the plain string in the repository spec, as in the ADT proof below.
+- A field-less enum used as a field inside a stored JSON record is stored as the plain case-name string, `"addressType": "Shipping"`, like an enum column (user decision, issue 607). jsoniter `JsonCodecMaker.make` would encode it as `{"type": "<Case>"}`. So scope a named `JsonCodecMaker.makeWithoutDiscriminator` codec to the enum beside the owning queries (`addressTypeCodec` in `queries/queries.scala`); the record's codec picks it up.
 
 ### Sum types stored as JSON (user decision, issue 607)
 
