@@ -1257,6 +1257,7 @@ object GatewayClient {
   given JsonValueCodec[smithy.UnauthorizedOtp]     = JsonCodecMaker.make[smithy.UnauthorizedOtp]
   given JsonValueCodec[smithy.Forbidden]           = JsonCodecMaker.make[smithy.Forbidden]
   given JsonValueCodec[smithy.Conflict]            = JsonCodecMaker.make[smithy.Conflict]
+  given JsonValueCodec[smithy.TooManyRequests]     = JsonCodecMaker.make[smithy.TooManyRequests]
   given JsonValueCodec[smithy.InternalServerError] = JsonCodecMaker.make[smithy.InternalServerError]
 
   // Remove stupid warning that can't execute bin/sh in distroless images

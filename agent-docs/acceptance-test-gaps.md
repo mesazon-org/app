@@ -54,9 +54,9 @@ Acceptance compares the stored original's bytes exactly, but checks only that th
 
 ### 19. The phone-change passcode text is never checked over HTTP
 
-**Behaviour:** asking to change the phone number texts a passcode to the new number, and asking again before the resend timer runs out sends nothing — [User Management](../pages/epics/09-user-management.md) (issue 607).
+**Behaviour:** asking to change the phone number texts a passcode to the new number — [User Management](../pages/epics/09-user-management.md) (issue 607).
 
-Open part: only that the text is sent, to which number, with which code, and that none is sent on an early request. `UserManagementApiSpec`, `"PUT /user-management/user/phone-number"`, proves over HTTP the pending change, its passcode row, the response timers and the reused waiting passcode, against a WireMock Twilio stub. The send itself is covered by `it/TwilioClientSpec` (the Twilio request) and `fun/UserManagementServiceSpec` (sent only for a new passcode, retried, skipped in dev mode, a final failure stores nothing and fails the request).
+Open part: only that the text is sent, to which number, and with which code. `UserManagementApiSpec`, `"PUT /user-management/user/phone-number"`, proves over HTTP the pending change, its passcode row, the response timers, and the `429 TOO_MANY_REQUESTS_ERROR` for a request inside the resend window that stores nothing, against a WireMock Twilio stub. The send itself is covered by `it/TwilioClientSpec` (the Twilio request) and `fun/UserManagementServiceSpec` (sent only for a new passcode, never inside the resend window, retried, skipped in dev mode, a final failure stores nothing and fails the request).
 
 ## Ready to write
 

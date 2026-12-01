@@ -67,7 +67,7 @@ URIs: resource-oriented kebab-case per [Resource paths](#resource-paths) for new
   - required onboarding: per-operation bracketed enum list in backticks; `` `N/A` `` before onboarding. Fully gated service uses one service marker instead.
   - required tenant roles: bracketed enum list on every role-gated operation.
   - Alternate transport uses shared marker helpers with the enforced values.
-- Errors: base validation/unauthorized/internal; add bad-request for rejected well-formed input, forbidden for role/stage gates, conflict for state collision.
+- Errors: base validation/unauthorized/internal; add bad-request for rejected well-formed input, forbidden for role/stage gates, conflict for state collision, too-many-requests (`TooManyRequests`, `429`) for a request refused because it came too soon, such as a passcode resend inside its resend window (user decision, issue 607).
 - Order errors by status ascending; ties alphabetically. Apply to new errors.
 - Any domain error addition/status move/new failure mode updates every affected operation's error list in the same change.
 
@@ -84,7 +84,7 @@ This rule applies to resource creation, not every POST operation: authentication
 
 ## Resource paths
 
-Applies to new and reworked contracts; see [Reference implementation](#reference-implementation). Paths name resources; the HTTP method carries the CRUD meaning, so `insert`/`update`/`get`/`create`/`delete` never appear in a URI.
+Applies to new and reworked contracts; see [Reference implementation](#reference-implementation). Paths name resources; the HTTP method carries the CRUD meaning, so `insert`/`update`/`get`/`create`/`delete` never appear in a URI, nor a verb or verbal noun such as `change`: `/user-management/user/phone-number`, not `phone-number-change`; the operation name follows from the path (`UserManagementUserPhoneNumberPut`) (user decision, issue 607).
 
 - Shape: `/{service}/{resource}[/{id}[/{subresource}[/{subId}]]][/{qualifier}]`, kebab-case segments.
 - Resource segments are always singular, nested ones included (`/catalogue/item/{catalogueItemID}/variant/{catalogueItemVariantID}`).
