@@ -8,6 +8,7 @@ case class UserDetailsRow(
     fullName: Option[FullName],
     phoneNumber: Option[PhoneNumber],
     onboardStage: OnboardStage,
+    isArchived: Boolean,
     createdAt: CreatedAt,
     updatedAt: UpdatedAt,
 )
