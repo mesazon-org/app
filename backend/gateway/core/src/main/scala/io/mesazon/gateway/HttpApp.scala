@@ -56,6 +56,7 @@ object HttpApp {
     organizationManagementService       <- ZIO.service[smithy.OrganizationManagementService[Task]]
     customerBookService                 <- ZIO.service[smithy.CustomerBookService[Task]]
     catalogueService                    <- ZIO.service[smithy.CatalogueService[Task]]
+    userManagementService               <- ZIO.service[smithy.UserManagementService[Task]]
     userSignUpRoutes                    <- buildSmithyRoute(userSignUpService)
     userSignInRoutes                    <- buildSmithyRoute(userSignInService)
     userOnboardRoutes                   <- buildSmithyRoute(userOnboardService)
@@ -64,6 +65,7 @@ object HttpApp {
     organizationManagementServiceRoutes <- buildSmithyRoute(organizationManagementService)
     customerBookServiceRoutes           <- buildSmithyRoute(customerBookService)
     catalogueServiceRoutes              <- buildSmithyRoute(catalogueService)
+    userManagementServiceRoutes         <- buildSmithyRoute(userManagementService)
   } yield userSignUpRoutes <+>
     userOnboardRoutes <+>
     userSignInRoutes <+>
@@ -71,7 +73,8 @@ object HttpApp {
     userTokenServiceRoutes <+>
     organizationManagementServiceRoutes <+>
     customerBookServiceRoutes <+>
-    catalogueServiceRoutes
+    catalogueServiceRoutes <+>
+    userManagementServiceRoutes
 
   private def externalTapirAndDocsRoutes(
       enableDocs: Boolean
@@ -115,12 +118,13 @@ object HttpApp {
     smithy.UserOnboardService,
     smithy.UserForgotPasswordService,
     smithy.UserTokenService,
+    smithy.UserManagementService,
     smithy.OrganizationManagementService,
-    smithy.CustomerBookService,
-    smithy.CatalogueService,
     OrganizationManagementFileServiceEndpoints.smithy4sDocsID,
-    CatalogueFileServiceEndpoints.smithy4sDocsID,
+    smithy.CustomerBookService,
     CustomerBookFileServiceEndpoints.smithy4sDocsID,
+    smithy.CatalogueService,
+    CatalogueFileServiceEndpoints.smithy4sDocsID,
   )
 
   private def server(
