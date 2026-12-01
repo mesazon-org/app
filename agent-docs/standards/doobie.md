@@ -23,7 +23,21 @@ Reusable functional JDBC rules. Related: [schema](postgres.md), [repository](../
 - Document/semi-structured columns need explicitly named codecs beside the owning queries; anonymous same-shape codecs may collide/shadow.
 - Keep the refinement library's codec-integration import in derivation scope; missing it may appear as a low-level macro failure/stack overflow.
 - A refined newtype used as a jsonb `Map` key needs a hand-written `JsonKeyCodec`, not macro derivation; see [refined newtypes as jsoniter map keys](iron.md#refined-newtypes-as-jsoniter-map-keys).
-- jsoniter `JsonCodecMaker.make` encodes a Scala 3 enum case inside a jsonb document as `{"type": "<Case>"}` by default (discriminator field). To store the plain case-name string, scope a named `JsonCodecMaker.makeWithoutDiscriminator` codec to the enum beside the owning queries (e.g. `addressTypeCodec` in `queries/queries.scala`); the list codec picks it up.
+- A field-less enum used as a field inside a stored JSON record is stored as the plain case-name string, `"addressType": "Shipping"`, like an enum column (user decision, issue 607). jsoniter `JsonCodecMaker.make` would encode it as `{"type": "<Case>"}`. So scope a named `JsonCodecMaker.makeWithoutDiscriminator` codec to the enum beside the owning queries (`addressTypeCodec` in `queries/queries.scala`); the record's codec picks it up. Pin the plain string in the repository spec, as in the ADT proof below.
+
+### Sum types stored as JSON (user decision, issue 607)
+
+Every enum or sealed-trait ADT stored as a value of its own (the whole `jsonb` column, or a list element, such as `UserOtpData`) has a discriminator field `type` holding the case name, its fields beside it: `{"type": "PhoneNumberChange", "phoneNumber": {...}}`. Never use the wrapper-object encoding (`{"PhoneNumberChange": {...}}`), and never leave the case implicit. The only plain-string case is a field-less enum used as a field inside a record (previous bullet).
+
+- **Codec.** Give it a named codec beside the owning queries, with the discriminator stated explicitly rather than relying on the macro default: `private given userOtpDataCodec: JsonValueCodec[UserOtpData] = JsonCodecMaker.make(CodecMakerConfig.withDiscriminatorFieldName(Some("type")))`, then `private given userOtpDataMeta: Meta[UserOtpData] = jsonbMeta` (`UserOtpQueries`).
+  - Never set `withDiscriminatorFieldName(None)`; that produces the wrapper-object encoding.
+  - Keep the Iron jsoniter import in scope.
+- **Names.** The stored case name is the Scala case name. Renaming a case changes stored data, so it needs the same care as renaming a column.
+- **Proof.** The repository spec pins the stored shape, not only the round-trip.
+  - Read the raw column through a `…Testing` query (`SELECT data::text …`, e.g. `UserOtpQueries.getAllUserOtpDataJsonTesting`).
+  - Assert the exact JSON for each case, including its `type`.
+  - Then assert that reading the row back gives the same value.
+- **Why.** The row says what it holds. A person can read it in `psql`. A query can filter on it (`data->>'type' = 'PhoneNumberChange'`). Adding a new case never changes how existing rows are read.
 
 ## Building dynamic queries
 

@@ -27,7 +27,7 @@ Migration rules:
 - String: `text`, never `varchar(n)`; domain/refined types enforce format/length.
 - Time: `timestamptz`, never unzoned `timestamp`.
 - Enum: `text` holding code enum case name; native PG enum only as a documented exception.
-- Multi-part value: separate columns mirroring its domain fields. Small multi-valued records read/written atomically and never queried independently may use one `jsonb` column.
+- Multi-part value: separate columns mirroring its domain fields. Small multi-valued records read/written atomically and never queried independently may use one `jsonb` column. A sum type (enum/ADT) stored there as a value of its own carries a `type` discriminator field, and a field-less enum used as a field inside a record is stored as its plain case name; see [Sum types stored as JSON](doobie.md#sum-types-stored-as-json-user-decision-issue-607).
 - `not null` by default; nullable iff the row field is optional. Mismatch is a runtime decode failure.
 - Nearly every table ends with `created_at`, `updated_at` as `timestamptz not null`; application clock sets both and refreshes `updated_at`. No trigger/`default now()`. Add expiry/activity timestamps as needed.
 

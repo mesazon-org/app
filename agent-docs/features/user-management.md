@@ -10,15 +10,15 @@ Issue 607. A first skeleton (commits `b0d3e57`, `f8bd03c`) was built on the orig
 2. New queries go into `UserDetailsQueries`/`UserDetailsRepository`, and a final slice renames them to `UserManagementQueries`/`UserManagementRepository`.
 3. The pending change lives in `user_otp`, in a nullable serialized `data` column.
 
-The design below reflects those answers. The revised skeleton, which removes the separate table, is the next slice. The user then added a fourth requirement, archiving one's own account, agreed with PO and the user and planned as slice 4; see [Archive](#archive-put-user-managementuserarchive).
+The design below reflects those answers. The revised skeleton (slice 1R) removed the separate table, `UserManagementRepository`, `UserManagementQueries` and `PhoneNumberTaken`, and added `user_otp.data`. The user then added a fourth requirement, archiving one's own account, agreed with PO and the user and planned as slice 4; see [Archive](#archive-put-user-managementuserarchive).
 
 | Slice | Done | Remaining |
 |---|---|---|
 | Endpoints | `UserManagementService.smithy`, `domain/UserManagement.smithy`; routes and Smithy docs registered in `HttpApp` | — |
 | Validation | The three request models, `UserManagementDomainArbitraries`/`UserManagementSmithyArbitraries`, `UserManagementRequestValidator` signatures and layer, failing `UserManagementRequestValidatorSpec` | Validator bodies |
-| Schema | — (the committed `user_phone_number_change` table is removed by the revised skeleton) | `user_otp.data` |
-| Repository | `getUserDetailsByPhoneNumber` signatures and failing `UserDetailsRepositorySpec` cases | `user_otp.data` through `UserOtpRow`/`UserOtpQueries`/`upsertUserOtp`; `getUserDetailsByPhoneNumber` bodies |
-| Service | `UserManagementConfig` and its `user-management` block, `ActionAttemptType.PhoneNumberChangeVerifyOTP`, `UserManagementService` signatures with `.local`/`.observed`/`.live`, `Main` wiring, `GatewayClient` methods and codecs, failing specs | Retarget the skeleton to `UserOtpRepository`; service bodies; acceptance registry and gap entries in `acceptance-testing.md`/`acceptance-test-gaps.md` |
+| Schema | `user_otp.data` (the `user_phone_number_change` table is removed) | — |
+| Repository | `user_otp.data` through `UserOtpRow`/`UserOtpQueries`/`upsertUserOtp` with `UserOtpRepositorySpec` cases; `getUserDetailsByPhoneNumber` signatures and failing `UserDetailsRepositorySpec` cases | `getUserDetailsByPhoneNumber` bodies |
+| Service | `UserManagementConfig` and its `user-management` block, `ActionAttemptType.PhoneNumberChangeVerifyOTP`, `OtpType.PhoneNumberChange`, `UserManagementService` signatures with `.local`/`.observed`/`.live` depending on `UserOtpRepository`, `Main` wiring, `GatewayClient` methods and codecs, failing functional and acceptance specs | Service bodies; acceptance registry and gap entries in `acceptance-testing.md`/`acceptance-test-gaps.md` |
 | Archive (slice 4) | — | Ask (`PUT /user-management/user/archive`, emails a passcode) and confirm (`PUT /user-management/user/archive/confirm`) end to end: schema, middleware archived gate, filtered `user_details` reads, sign-up look-alike, membership archive, token and passcode removal, passcode and notice emails, tests |
 | Rename | — | `UserDetailsRepository`/`UserDetailsQueries` → `UserManagementRepository`/`UserManagementQueries` everywhere (last slice) |
 
@@ -158,12 +158,12 @@ The pending change is deleted because it can no longer succeed while the number 
 
 The change is made in `V2025.05.27__init.sql` under the pre-release policy (no stored data to keep; databases are rebuilt):
 
-- `user_otp` gains `data jsonb` (nullable), placed after `otp_type`: `otp_id, user_id, otp, otp_type, data, created_at, updated_at, expires_at`. It holds `UserOtpData` as jsoniter JSON with its case discriminator (`{"type": "PhoneNumberChange", "phoneNumber": {...}}`). It is a small value read and written with its row and never queried on its own ([PostgreSQL](../standards/postgres.md#names-and-types)).
+- `user_otp` gains `data jsonb` (nullable), placed after `otp_type`: `otp_id, user_id, otp, otp_type, data, created_at, updated_at, expires_at`. It holds `UserOtpData` as jsoniter JSON with its case discriminator field (`{"type": "PhoneNumberChange", "phoneNumber": {...}}`), set explicitly in the codec (user decision, issue 607: every enum/ADT stored as JSON carries a `type` discriminator field). It is a small value read and written with its row and never queried on its own ([PostgreSQL](../standards/postgres.md#names-and-types)).
 - No new table and no new constraint. The `user_phone_number_change` table, `RepositoryConfig.userPhoneNumberChangeTable` and both `user-phone-number-change-table` config keys from the first skeleton are removed.
 
 ## Repository
 
-- **`UserOtpRow`** gains `data: Option[UserOtpData]` at its column position. `UserOtpQueries.frUserOtpFields` lists `data` in the same place. A named `JsonValueCodec[UserOtpData]` and `Meta` (through `jsonbMeta`) live in `UserOtpQueries`, with the Iron jsoniter import ([Codecs](flow/04-repository.md#codecs)).
+- **`UserOtpRow`** gains `data: Option[UserOtpData]` at its column position. `UserOtpQueries.frUserOtpFields` lists `data` in the same place. A named `userOtpDataCodec` (`JsonCodecMaker.make(CodecMakerConfig.withDiscriminatorFieldName(Some("type")))`) and `userOtpDataMeta` (through `jsonbMeta`) live in `UserOtpQueries`, with the Iron jsoniter import ([Codecs](flow/04-repository.md#codecs)). The test-only `getAllUserOtpDataJsonTesting` reads the stored `data` as text so the spec can pin the stored shape.
 - **`UserOtpRepository.upsertUserOtp(userID, otpType, otp, expiresAt, data: Option[UserOtpData])`** gains an explicit `data` parameter with no default.
   - Sign up, forgot password and onboarding pass `None`.
   - Their strict mock expectations gain the same argument ([New column](../standards/postgres.md#checklists)).
@@ -301,7 +301,7 @@ Planned; each layer proves the rules listed.
 
 - **Unit** `unit/validation/service/UserManagementRequestValidatorSpec.scala`: round-trip and accumulation for each of the three validators. Phone edge cases stay in `PhoneNumberDomainValidatorSpec`.
 - **Integration**
-  - `it/UserOtpRepositorySpec.scala`: insert and read back a row with `data = Some(PhoneNumberChange(...))` and one with `None`; `upsertUserOtp` replacing a `PhoneNumberChange` row with a new `otpID`, `createdAt`, `expiresAt` and `data` (still one row); the existing cases updated for the new column.
+  - `it/UserOtpRepositorySpec.scala`: insert and read back a row with `data = Some(PhoneNumberChange(...))`, asserting the stored JSON text carries `"type": "PhoneNumberChange"`, and one with `None`; `upsertUserOtp` replacing a `PhoneNumberChange` row with a new `otpID`, `createdAt`, `expiresAt` and `data` (still one row); the existing cases updated for the new column.
   - `it/UserDetailsRepositorySpec.scala`: `getUserDetailsByPhoneNumber` found and absent.
 - **Functional** `fun/UserManagementServiceSpec.scala` (`withContext` style): every branch above, in call order. That includes:
   - the resend boundary (exactly `createdAt + 30s` texts a new passcode) and the expiry boundary (exactly `expiresAt` still works);
