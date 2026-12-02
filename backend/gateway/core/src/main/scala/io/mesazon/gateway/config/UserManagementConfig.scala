@@ -11,6 +11,12 @@ case class UserManagementConfig(
     otpVerifyAttemptsMaxRetries: Int,
     phoneNumberChangeRequestMaxAttempts: Int,
     phoneNumberChangeRequestAttemptsWindow: Duration,
+    otpUserArchiveExpiresAtOffset: Duration,
+    otpUserArchiveResendAtOffset: Duration,
+    sendUserArchiveOtpEmailMaxRetries: Int,
+    sendUserArchiveOtpEmailRetryDelay: Duration,
+    sendUserArchivedEmailMaxRetries: Int,
+    sendUserArchivedEmailRetryDelay: Duration,
 )
 
 object UserManagementConfig {
