@@ -17,13 +17,13 @@ The design below reflects those answers. The revised skeleton (slice 1R) removed
 | Endpoints | `UserManagementService.smithy`, `domain/UserManagement.smithy`; routes and Smithy docs registered in `HttpApp` | — |
 | Validation | The three request models, `UserManagementDomainArbitraries`/`UserManagementSmithyArbitraries`, `UserManagementRequestValidator` (bodies built, slice 2) and its layer, passing `UserManagementRequestValidatorSpec` | — |
 | Schema | `user_otp.data` (the `user_phone_number_change` table is removed) | — |
-| Repository | `user_otp.data` through `UserOtpRow`/`UserOtpQueries`/`upsertUserOtp` with `UserOtpRepositorySpec` cases; `UserDetailsRepository.updateUserDetailsOptional` with passing `UserDetailsRepositorySpec` cases (the slice-2 `isUniqueUserPhoneNumber` was removed with the request-time `409`; user decision, issue 607) | — |
-| Service | `UserManagementConfig` and its `user-management` block, `ActionAttemptType.PhoneNumberChangeVerifyOTP`, `OtpType.PhoneNumberChange`, `UserManagementService` with `.local`/`.observed`/`.live` depending on `UserOtpRepository`, `Main` wiring, `GatewayClient` methods and codecs; the four bodies (profile read, name change, phone-change request and verify, slice 3), writing through `UserDetailsRepository.updateUserDetailsOptional` so the onboard stage is never written, with the `429 TOO_MANY_REQUESTS_ERROR` resend freeze (`TooManyRequests`, `ServiceError.TooManyRequestsError.OtpResendNotAllowedError`, Tapir `TooManyRequestsError`), and passing `UserManagementServiceSpec` and `UserManagementApiSpec`; `UserManagementApiSpec` listed in `acceptance-testing.md`, the unchecked text in `acceptance-test-gaps.md` | — |
-| `updateUserDetails` returns `Unit` | `UserDetailsQueries.updateUserDetails` has no `RETURNING` (`.update.run.void`); `updateUserDetails` and `updateUserDetailsOptional` return `Unit`, and a missing user is a silent no-op (user decision, issue 607); `UserSignUpService` and `UserOnboardService` use the row they read before the update; `UserDetailsRepositorySpec`, `UserSignUpServiceSpec` and `UserOnboardServiceSpec` adapted | — |
+| Repository | `user_otp.data` through `UserOtpRow`/`UserOtpQueries`/`upsertUserOtp` with `UserOtpRepositorySpec` cases; `UserManagementRepository.updateUserDetailsOptional` with passing `UserManagementRepositorySpec` cases (the slice-2 `isUniqueUserPhoneNumber` was removed with the request-time `409`; user decision, issue 607) | — |
+| Service | `UserManagementConfig` and its `user-management` block, `ActionAttemptType.PhoneNumberChangeVerifyOTP`, `OtpType.PhoneNumberChange`, `UserManagementService` with `.local`/`.observed`/`.live` depending on `UserOtpRepository`, `Main` wiring, `GatewayClient` methods and codecs; the four bodies (profile read, name change, phone-change request and verify, slice 3), writing through `UserManagementRepository.updateUserDetailsOptional` so the onboard stage is never written, with the `429 TOO_MANY_REQUESTS_ERROR` resend freeze (`TooManyRequests`, `ServiceError.TooManyRequestsError.OtpResendNotAllowedError`, Tapir `TooManyRequestsError`), and passing `UserManagementServiceSpec` and `UserManagementApiSpec`; `UserManagementApiSpec` listed in `acceptance-testing.md`, the unchecked text in `acceptance-test-gaps.md` | — |
+| `updateUserDetails` returns `Unit` | `UserManagementQueries.updateUserDetails` has no `RETURNING` (`.update.run.void`); `updateUserDetails` and `updateUserDetailsOptional` return `Unit`, and a missing user is a silent no-op (user decision, issue 607); `UserSignUpService` and `UserOnboardService` use the row they read before the update; `UserManagementRepositorySpec`, `UserSignUpServiceSpec` and `UserOnboardServiceSpec` adapted | — |
 | Atomic request counter | `UserActionAttemptQueries.getAndIncrease` is one repository call, made atomic by a row lock (one upsert that locks and returns the current row, then the increment; user decision, issue 607), so simultaneous callers get distinct numbers and a deleted counter is recreated; the window reset stays delete-then-recount; `UserActionAttemptRepositorySpec` pins the first and later returned values, a counter deleted between attempts starting again at 1, and ten parallel attempts | — |
-| Archived accounts (slice 4, round A) | `user_details.is_archived`, `uq_user_details_email`, the partial index `uq_user_details_phone_number`; `UserDetailsRow.isArchived`; every `UserDetailsQueries` read and update and both `AuthorizationQueries` reads skip archived rows; `UserDetailsRepository.archiveUserDetails`; the sign-up look-alike on `uq_user_details_email`; Organization Management leaves archived members out and treats them as outside the organization; tests listed under [Tests](#tests) | — |
+| Archived accounts (slice 4, round A) | `user_details.is_archived`, `uq_user_details_email`, the partial index `uq_user_details_phone_number`; `UserDetailsRow.isArchived`; every `UserManagementQueries` read and update and both `AuthorizationQueries` reads skip archived rows; `UserManagementRepository.archiveUserDetails`; the sign-up look-alike on `uq_user_details_email`; Organization Management leaves archived members out and treats them as outside the organization; tests listed under [Tests](#tests) | — |
 | Archive endpoints (slice 4, round B) | Ask (`PUT /user-management/user/archive`, emails a passcode, `429` inside the resend window; no daily cap, which applies to the phone change only) and verify (`PUT /user-management/user/archive/verify`, sets `is_archived` only): `UserManagementUserArchivePut`/`UserManagementUserArchiveVerifyPut` and their shapes, `UserManagementUserArchiveVerifyPutRequest` with its validator and arbitraries, `OtpType.UserArchive`, `ActionAttemptType.UserArchiveVerifyOTP`, the six `user-archive` config keys, `EmailClient.sendUserArchiveOtpEmail`/`sendUserArchivedEmail` with `UserArchiveOtpHTML`/`UserArchivedHTML`, the two handlers, `GatewayClient` methods and the tests under [Tests](#tests). Code names say "user", never "account" (user decision, issue 607); the email text keeps the agreed customer wording | — |
-| Rename (slice 5) | — | `UserDetailsRepository`/`UserDetailsQueries` → `UserManagementRepository`/`UserManagementQueries` everywhere (last slice); until then the new queries live in `UserDetailsQueries`/`UserDetailsRepository` |
+| Rename (slice 5) | `UserDetailsRepository`/`UserDetailsQueries` renamed to `UserManagementRepository`/`UserManagementQueries` everywhere, with `it/UserManagementRepositorySpec`; see [Rename](#rename-last-slice-user-decision-issue-607) | — |
 
 Until a body is implemented, its still-unused constructor dependencies carry `scala.annotation.unused`, because `-Wunused:all` with fatal warnings rejects an unused parameter; each annotation goes when its body uses the dependency. Since slice 3 every `UserManagementService` dependency is used and none carries it.
 
@@ -70,7 +70,7 @@ All of them run before the request body is validated, so a person who has not fi
 
 ### GET /user-management/user
 
-`authState.get` → `userDetailsRepository.getUserDetails(userID)` → response from `user_details` only, so a pending phone change is never shown. The types allow three cases that onboarding rules out (`PhoneVerified` always has a row, a name and a number). Each fails `500 UnexpectedError` with its own message:
+`authState.get` → `userManagementRepository.getUserDetails(userID)` → response from `user_details` only, so a pending phone change is never shown. The types allow three cases that onboarding rules out (`PhoneVerified` always has a row, a name and a number). Each fails `500 UnexpectedError` with its own message:
 
 - `User details not found for userID: [<userID>] or the user is archived`
 - `Full name not found for userID: [<userID>]`
@@ -78,7 +78,7 @@ All of them run before the request body is validated, so a person who has not fi
 
 ### PUT /user-management/user
 
-Validate (`fullName` with `FullName.either`: 1–255 characters, trimmed, unchanged from onboarding) → `userDetailsRepository.updateUserDetailsOptional(userID, fullNameOptUpdate = Some(fullName))`. No onboard stage is passed, so `onboard_stage` is not in the `UPDATE` at all.
+Validate (`fullName` with `FullName.either`: 1–255 characters, trimmed, unchanged from onboarding) → `userManagementRepository.updateUserDetailsOptional(userID, fullNameOptUpdate = Some(fullName))`. No onboard stage is passed, so `onboard_stage` is not in the `UPDATE` at all.
 
 The update runs even when the name equals the stored one. Every business field stays the same and only `updated_at` moves, which no client sees. That is the epic's "accepted; nothing changes".
 
@@ -101,7 +101,7 @@ A pending change is one `user_otp` row with the new `OtpType.PhoneNumberChange`.
 The steps run in this order (user decision, issue 607). The request never checks whether another account holds the number; that conflict surfaces only at verify, after the passcode is proved (`409`, pending change deleted).
 
 1. Validate `phoneNumber` with `PhoneNumberDomainValidator`. A failure is `400 ValidationError` (`phoneCountryCode`/`phoneNationalNumber`), before any read.
-2. Read the person's own row with `userDetailsRepository.getUserDetails(userID)` (`AuthedUser` carries only the `userID`). The types allow two cases that onboarding rules out (`PhoneVerified` always has a row and a number); each fails `500 UnexpectedError` with the same message as the profile read:
+2. Read the person's own row with `userManagementRepository.getUserDetails(userID)` (`AuthedUser` carries only the `userID`). The types allow two cases that onboarding rules out (`PhoneVerified` always has a row and a number); each fails `500 UnexpectedError` with the same message as the profile read:
    - `None` → `User details not found for userID: [<userID>] or the user is archived`;
    - no phone number → `Phone number not found for userID: [<userID>]`.
 3. **Own number:** the requested `phoneNumberE164` equals the row's current one → `400 ValidationError` with one `InvalidFieldError("phoneNumber", "The phone number is already on this account", Seq(<e164>))`, like Organization Management's handover-to-self rule. Nothing else is read.
@@ -142,7 +142,7 @@ This mirrors `POST /onboard/verify/phone-number` ([User Onboarding](user-onboard
 5. A wrong code → `400 BadRequest` (`OtpVerifyError`). The dev code `123QWE` counts as correct when `is-dev` is on (`verifyOtpInDev`). Nothing is deleted, and the passcode still works.
 6. A correct code:
    1. Take the number from `data` (`500` if it is missing; see storage above).
-   2. `userDetailsRepository.updateUserDetailsOptional(userID, phoneNumberOptUpdate = Some(phoneNumber))` (no onboard stage).
+   2. `userManagementRepository.updateUserDetailsOptional(userID, phoneNumberOptUpdate = Some(phoneNumber))` (no onboard stage).
    3. `deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType)`.
    4. `deleteUserActionAttempt(userID, PhoneNumberChangeVerifyOTP)`.
    5. Return `204`.
@@ -174,7 +174,7 @@ The change is made in `V2025.05.27__init.sql` under the pre-release policy (no s
   - Sign up, forgot password and onboarding pass `None`.
   - Their strict mock expectations gain the same argument ([New column](../standards/postgres.md#checklists)).
 - **Reads and deletes** (`getUserOtp`, `getUserOtpByUserID`, `getUserOtpByOtpID`, `updateUserOtp`, `deleteUserOtp`) keep their signatures; their rows now carry `data`.
-- **`UserDetailsRepository.updateUserDetailsOptional(userID, onboardStageOptUpdate: Option[OnboardStage] = None, fullNameOptUpdate = None, phoneNumberOptUpdate = None): IO[ServiceError, Unit]`** (committed separately before the service switch) serves the name change and the phone switch. It shares `UserDetailsQueries.updateUserDetails` (now taking `onboardStageOptUpdate`; `onboard_stage` is set only when given) with onboarding's `updateUserDetails` through one private repository method, and keeps the `uq_user_details_phone_number` → `409` mapping. The query has no `RETURNING` (`.update.run.void`); for both methods a missing user is a silent no-op, like every other `Unit` update (user decision, issue 607).
+- **`UserManagementRepository.updateUserDetailsOptional(userID, onboardStageOptUpdate: Option[OnboardStage] = None, fullNameOptUpdate = None, phoneNumberOptUpdate = None): IO[ServiceError, Unit]`** (committed separately before the service switch) serves the name change and the phone switch. It shares `UserManagementQueries.updateUserDetails` (now taking `onboardStageOptUpdate`; `onboard_stage` is set only when given) with onboarding's `updateUserDetails` through one private repository method, and keeps the `uq_user_details_phone_number` → `409` mapping. The query has no `RETURNING` (`.update.run.void`); for both methods a missing user is a silent no-op, like every other `Unit` update (user decision, issue 607).
 
 ## Archive (PUT /user-management/user/archive)
 
@@ -186,11 +186,11 @@ Product rules: epic [step 5, ask](../../pages/epics/09-user-management.md#5-user
 - `unique (email)` becomes `constraint uq_user_details_email unique (email)`. It stays global, so the email is reserved forever.
 - `constraint uq_user_details_phone_number unique (phone_number_e164)` becomes `create unique index uq_user_details_phone_number on user_details (phone_number_e164) where is_archived = false`. The number is freed, and the name-based `409` mapping is unchanged, because Postgres reports the index name as the constraint.
 
-**Reads (user decision: no `UserDetailsRepository` select returns an archived user; built in round A):**
+**Reads (user decision: no `UserManagementRepository` select returns an archived user; built in round A):**
 
 - `UserDetailsRow` gains `isArchived: Boolean` at its column position; `insertUserDetails` writes `false`, and `RepositoryArbitraries` always generates `false`.
 - `getUserDetails`, `getUserDetailsByEmail`, `getUserDetailsByUserIDs` and the `updateUserDetails` `UPDATE` all add `is_archived = false`; an update of an archived user changes nothing, like one of a missing user. The partial unique index lets another account take an archived account's number.
-- `UserDetailsRepository.archiveUserDetails(userID): IO[ServiceError, Unit]` runs `UPDATE … SET is_archived = true, updated_at = … WHERE user_id = … AND is_archived = false` (a missing or already archived user: nothing changes).
+- `UserManagementRepository.archiveUserDetails(userID): IO[ServiceError, Unit]` runs `UPDATE … SET is_archived = true, updated_at = … WHERE user_id = … AND is_archived = false` (a missing or already archived user: nothing changes).
 - `insertUserDetails` maps `uq_user_details_email` to `ConflictError.UniqueConstraintViolation` ("The email given already belongs to a different account") through `catchUniqueConstraintViolation`.
 - `getAllUserDetailsTesting` stays unfiltered.
 - `AuthorizationQueries.getUserAccessRow` and `getOrganizationAccessRow` add `is_archived = false` on `user_details` and return no flag (user decision), so an archived user has no access row, exactly like a missing user. Its `user_details` column list for `insertUserOrganizationRowsTesting` gains `is_archived`.
@@ -215,7 +215,7 @@ Product rules: epic [step 5, ask](../../pages/epics/09-user-management.md#5-user
 1. `organizationManagementRepository.getUserOrganizations(userID)` (existing: current memberships in active organizations). Any `Owner` role → `403 FORBIDDEN_ERROR` (`ForbiddenError.InvalidAction("archiveUserDetails", "User [<userID>] owns organizations [<organizationIDs>]; hand over ownership or archive them first")`); nothing is sent and nothing changes. This runs before the resend timer is considered. Verify checks it again the same way.
 2. `userOtpRepository.getUserOtpByUserID(userID, OtpType.UserArchive)`. If one exists and `instantNow.isBefore(createdAt + otpUserArchiveResendAtOffset)`, fail `429 TOO_MANY_REQUESTS_ERROR` with `OtpResendNotAllowedError(userID, OtpType.UserArchive, <resend instant>)`, exactly as for the phone change (user decision, issue 607); nothing is sent or written. The phone change's daily cap does not apply to the archive request (user decision, issue 607: the cap was asked for the phone change only).
 3. Otherwise:
-   1. `userDetailsRepository.getUserDetails(userID)` for the email. `None` → the type-forced `500` (`User details not found for userID: [<userID>] or the user is archived`).
+   1. `userManagementRepository.getUserDetails(userID)` for the email. `None` → the type-forced `500` (`User details not found for userID: [<userID>] or the user is archived`).
    2. `userActionAttemptRepository.deleteUserActionAttempt(userID, UserArchiveVerifyOTP)`: the wrong-try counter is reset only right before a new code goes out, as in the phone change (user decision, issue 607). If the reset fails, the request is `500` and nothing is emailed or stored.
    3. `otpGenerator.generateOtp`.
    4. `emailClient.sendUserArchiveOtpEmail(email, otp)`, retried with `Schedule.recurs(sendUserArchiveOtpEmailMaxRetries) && Schedule.exponential(sendUserArchiveOtpEmailRetryDelay)`. A final failure fails the request (`500`) and nothing is stored (the counter has already been reset), the same "send first, then store" rule as the phone change.
@@ -232,9 +232,9 @@ Product rules: epic [step 5, ask](../../pages/epics/09-user-management.md#5-user
 4. `expiresAt` before `instantNow` → `deleteUserOtp` and `401 UnauthorizedOtp`. At exactly `expiresAt` the passcode still works.
 5. A wrong code → `400 BadRequest`; nothing is deleted. The dev code `123QWE` is accepted when `is-dev` is on.
 6. A correct code:
-   1. `userDetailsRepository.getUserDetails(userID)` for the email (`None` → type-forced `500`).
+   1. `userManagementRepository.getUserDetails(userID)` for the email (`None` → type-forced `500`).
    2. `organizationManagementRepository.getUserOrganizations(userID)` again, unlocked (user decision, issue 607). Any `Owner` role → `403 FORBIDDEN_ERROR` (`ForbiddenError.InvalidAction("archiveUserDetails", …)`, as at the ask) and nothing changes. **On this `403` the passcode is kept** (EM decision, issue 607): the person may hand the organization over and verify again while the passcode still lives. The wrong-try count keeps this attempt, as every verify attempt is counted.
-   3. `userDetailsRepository.archiveUserDetails(userID)`: sets only `is_archived = true` and `updated_at`.
+   3. `userManagementRepository.archiveUserDetails(userID)`: sets only `is_archived = true` and `updated_at`.
    4. `emailClient.sendUserArchivedEmail(email)`, retried with `Schedule.recurs(sendUserArchivedEmailMaxRetries) && Schedule.exponential(sendUserArchivedEmailRetryDelay)`. It is **best-effort**: a final failure is logged (`catchAllCause`) and never fails the archive, like the welcome and password-change confirmation emails. A refused verify sends nothing.
    5. Return `204`.
 
@@ -265,7 +265,7 @@ The verify reuses `otp-verify-attempts-max-retries` (5) and `is-dev`. The notice
 
 ## Rename (last slice, user decision, issue 607)
 
-After the feature is complete, `UserDetailsRepository` → `UserManagementRepository` and `UserDetailsQueries` → `UserManagementQueries`, with every usage replaced. That covers:
+Done in slice 5: `UserDetailsRepository` → `UserManagementRepository` and `UserDetailsQueries` → `UserManagementQueries`, with every usage replaced. That covered:
 
 - file names and layers;
 - every injected parameter, context field and binding named after them (`userDetailsRepository` → `userManagementRepository`, `userDetailsQueries` → `userManagementQueries`);
@@ -284,7 +284,7 @@ It is a pure rename with no behaviour change. `UserDetailsRow`, the `user_detail
   - `ServiceError.TooManyRequestsError` (`OtpResendNotAllowedError`, `OtpRequestLimitReachedError`) for the `429`;
   - `UserOtpData` (`backend/domain/src/main/scala/io/mesazon/domain/gateway/UserOtpData.scala`: `enum UserOtpData { case PhoneNumberChange(phoneNumber: PhoneNumber) }`).
 - Validator: `validation/service/UserManagementRequestValidator.scala` (`validatedUserManagementUserPutRequest`, `validatedUserManagementUserPhoneNumberPutRequest`, `validatedUserManagementUserPhoneNumberVerifyPutRequest`, `validatedUserManagementUserArchiveVerifyPutRequest`; depends on `PhoneNumberDomainValidator`). The GET and the archive ask have no input and no validator.
-- Service: `service/UserManagementService.scala` (`.local`/`.observed`/`.live`), depending on `UserManagementConfig`, `AuthState`, `UserDetailsRepository`, `UserOtpRepository`, `UserActionAttemptRepository`, `TwilioClient`, `TimeProvider`, `OtpGenerator` and `UserManagementRequestValidator`, plus `OrganizationManagementRepository` (the ownership check) and `EmailClient` (the archive passcode and notice) from slice 4. Emails: `clients/EmailClient.scala` with `twirl/UserArchiveOtpHTML.scala.html` and `twirl/UserArchivedHTML.scala.html`. It is wired in `Main.scala`, `HttpApp.externalSmithyRoutes` and the Smithy docs list.
+- Service: `service/UserManagementService.scala` (`.local`/`.observed`/`.live`), depending on `UserManagementConfig`, `AuthState`, `UserManagementRepository`, `UserOtpRepository`, `UserActionAttemptRepository`, `TwilioClient`, `TimeProvider`, `OtpGenerator` and `UserManagementRequestValidator`, plus `OrganizationManagementRepository` (the ownership check) and `EmailClient` (the archive passcode and notice) from slice 4. Emails: `clients/EmailClient.scala` with `twirl/UserArchiveOtpHTML.scala.html` and `twirl/UserArchivedHTML.scala.html`. It is wired in `Main.scala`, `HttpApp.externalSmithyRoutes` and the Smithy docs list.
 - Config: `config/UserManagementConfig.scala`, block `user-management` in `gateway/core/src/main/resources/application.conf`:
 
 | Key | Default | Env override |
@@ -307,7 +307,7 @@ Built for the profile, name and phone-change endpoints (slices 1–3), for archi
 - **Unit** `unit/validation/service/UserManagementRequestValidatorSpec.scala`: round-trip and accumulation for each of the three validators. Phone edge cases stay in `PhoneNumberDomainValidatorSpec`.
 - **Integration**
   - `it/UserOtpRepositorySpec.scala`: insert and read back a row with `data = Some(PhoneNumberChange(...))`, asserting the stored JSON text carries `"type": "PhoneNumberChange"`, and one with `None`; `upsertUserOtp` replacing a `PhoneNumberChange` row with a new `otpID`, `createdAt`, `expiresAt` and `data` (still one row); the existing cases updated for the new column.
-  - `it/UserDetailsRepositorySpec.scala`: `updateUserDetailsOptional` updates the full name, the phone number, and the onboard stage when one is given, each leaving the other fields unchanged and proving the value changed; leaves the onboard stage unchanged when none is given; changes nothing for a user that does not exist, as `updateUserDetails` also does (its own case); and maps a duplicate phone number to `UniqueConstraintViolation`, leaving both rows unchanged.
+  - `it/UserManagementRepositorySpec.scala`: `updateUserDetailsOptional` updates the full name, the phone number, and the onboard stage when one is given, each leaving the other fields unchanged and proving the value changed; leaves the onboard stage unchanged when none is given; changes nothing for a user that does not exist, as `updateUserDetails` also does (its own case); and maps a duplicate phone number to `UniqueConstraintViolation`, leaving both rows unchanged.
   - `it/UserActionAttemptRepositorySpec.scala`: the phone-change daily cap's counter; see [User Sign in](user-signin.md#tests) for what it proves (first and later returned values, a deleted counter starting again at 1, ten parallel attempts each getting a distinct number).
 - **Functional** `fun/UserManagementServiceSpec.scala` (`withContext` style): every branch above, in call order. That includes:
   - the resend boundary (exactly `createdAt + 30s` texts a new passcode) and the expiry boundary (exactly `expiresAt` still works);
@@ -346,7 +346,7 @@ Built for the profile, name and phone-change endpoints (slices 1–3), for archi
   `UserSignUpApiSpec`, `UserForgotPasswordApiSpec` and `UserOnboardApiSpec` gain `data = None` wherever they build a `UserOtpRow`.
 - **Archived accounts (slice 4, round A, built):**
   - **Integration:**
-    - `it/UserDetailsRepositorySpec`: an insert with an archived account's email → `UniqueConstraintViolation` with nothing stored; `updateUserDetails` and `updateUserDetailsOptional` change nothing for an archived user; another account takes an archived account's phone number; `archiveUserDetails` moves only the flag and the update time, and changes nothing for an already archived user; `getUserDetails`, `getUserDetailsByEmail` and `getUserDetailsByUserIDs` skip archived users.
+    - `it/UserManagementRepositorySpec`: an insert with an archived account's email → `UniqueConstraintViolation` with nothing stored; `updateUserDetails` and `updateUserDetailsOptional` change nothing for an archived user; another account takes an archived account's phone number; `archiveUserDetails` moves only the flag and the update time, and changes nothing for an already archived user; `getUserDetails`, `getUserDetailsByEmail` and `getUserDetailsByUserIDs` skip archived users.
     - `it/AuthorizationRepositorySpec`: `getUserAccess` and `getOrganizationAccess` return `None` for an archived user, even with a current membership.
   - **Functional:**
     - `fun/UserSignUpServiceSpec`: the archived-email look-alike, where the insert conflict gives a fake id and nothing else is called.

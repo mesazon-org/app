@@ -54,7 +54,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
               onboardStage = onboardStage
             )
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           password = arbitrarySample[Password]
 
@@ -96,7 +96,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 onboardStage = onboardStage
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             password = arbitrarySample[Password]
 
@@ -148,7 +148,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 onboardStage = onboardStage
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             password = arbitrarySample[Password]
 
@@ -200,7 +200,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 onboardStage = onboardStage
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             password = arbitrarySample[Password]
 
@@ -257,7 +257,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userDetailsRow = arbitrarySample[UserDetailsRow]
               .copy(onboardStage = onboardStage)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             password = arbitrarySample[Password]
 
@@ -318,7 +318,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userDetailsRow = arbitrarySample[UserDetailsRow]
               .copy(onboardStage = onboardStage)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             password = arbitrarySample[Password]
 
@@ -415,7 +415,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userDetailsRow = arbitrarySample[UserDetailsRow]
             .copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           password = arbitrarySample[Password]
 
@@ -473,7 +473,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userDetailsRow = arbitrarySample[UserDetailsRow]
               .copy(onboardStage = onboardStage)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             password = arbitrarySample[Password]
 
@@ -588,7 +588,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
               onboardStage = onboardStage
             )
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           password = arbitrarySample[Password]
 
@@ -638,7 +638,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 onboardStage = onboardStage
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             password = arbitrarySample[Password]
 
@@ -713,7 +713,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "fail with an Unauthorized when the account is archived, the same as an email with no account, without counting an attempt" in withContext {
+      "fail with an Unauthorized when the user is archived, the same as an email with no user, without counting an attempt" in withContext {
         context =>
           import context.*
 
@@ -721,7 +721,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userDetailsRowArchived = arbitrarySample[UserDetailsRow]
               .copy(onboardStage = OnboardStage.PhoneVerified, isArchived = true)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived))
 
             password = arbitrarySample[Password]
 
@@ -758,7 +758,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userDetailsRow = arbitrarySample[UserDetailsRow]
             .copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           password = arbitrarySample[Password]
 
@@ -799,7 +799,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userDetailsRow = arbitrarySample[UserDetailsRow]
             .copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           password = arbitrarySample[Password]
 
@@ -838,7 +838,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .copy(onboardStage = onboardStage)
             password = arbitrarySample[Password]
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             signInPostResponse <- gatewayClient.signInPost[smithy.InternalServerError](userDetailsRow.email, password)
 

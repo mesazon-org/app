@@ -49,7 +49,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
           userDetailsRow = arbitrarySample[UserDetailsRow]
             .copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           organizationManagementOrganizationPostRequest = arbitrarySample[OrganizationManagementOrganizationPostRequest]
 
@@ -120,7 +120,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
           userDetailsRow = arbitrarySample[UserDetailsRow]
             .copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           organizationManagementOrganizationPostRequest = OrganizationManagementOrganizationPostRequest(
             name = arbitrarySample[OrganizationName],
@@ -201,7 +201,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
           userDetailsRow = arbitrarySample[UserDetailsRow]
             .copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           organizationManagementOrganizationPostRequest = arbitrarySample[OrganizationManagementOrganizationPostRequest]
             .copy(name = OrganizationName.assume(""))
@@ -245,7 +245,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
             userDetailsRow = arbitrarySample[UserDetailsRow]
               .copy(onboardStage = onboardStage)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             organizationManagementOrganizationPostRequest = arbitrarySample[
               OrganizationManagementOrganizationPostRequest
@@ -401,7 +401,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
         } yield ()
       }
 
-      "successfully leave out a current member whose account is archived" in withContext { context =>
+      "successfully leave out a current member who is archived" in withContext { context =>
         import context.*
 
         for {
@@ -730,7 +730,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
           } yield ()
       }
 
-      "fail with a Forbidden and change no membership when the role list names a current member whose account is archived" in withContext {
+      "fail with a Forbidden and change no membership when the role list names a current member who is archived" in withContext {
         context =>
           import context.*
 
@@ -794,7 +794,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
           } yield ()
       }
 
-      "fail with a Forbidden and change no membership when the removal list names a current member whose account is archived" in withContext {
+      "fail with a Forbidden and change no membership when the removal list names a current member who is archived" in withContext {
         context =>
           import context.*
 
@@ -944,8 +944,8 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
               userRole = OrganizationUserRole.User,
             )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOwner))
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowUser))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowOwner))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowUser))
             _ <- postgresClient.executeQuery(
               organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
             )
@@ -1064,7 +1064,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
               userRole = OrganizationUserRole.User,
             )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowUser))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowUser))
             _ <- postgresClient.executeQuery(
               organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
             )
@@ -1146,7 +1146,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
             arbitrarySample[OrganizationDetailsRow].copy(slug = OrganizationSlug.assume("slug-1"), isArchived = false)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(
             organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
           )
@@ -1180,7 +1180,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
         for {
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1339,7 +1339,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
           } yield ()
       }
 
-      "fail with a Forbidden and change nothing when the named user is a current member whose account is archived" in withContext {
+      "fail with a Forbidden and change nothing when the named user is a current member who is archived" in withContext {
         context =>
           import context.*
 
@@ -1830,7 +1830,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
             )
 
             _ <- ZIO.foreachDiscard(userDetailsRowsByOrganizationUserRole.values)(userDetailsRow =>
-              postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+              postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             )
             _ <- postgresClient.executeQuery(
               organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
@@ -1987,98 +1987,97 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
           } yield ()
       }
 
-      "fail with an InternalServerError when the user's account is archived on every endpoint" in withContext {
-        context =>
-          import context.*
+      "fail with an InternalServerError when the user is archived on every endpoint" in withContext { context =>
+        import context.*
 
-          for {
-            userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
-              onboardStage = OnboardStage.PhoneVerified,
-              isArchived = true,
+        for {
+          userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
+            onboardStage = OnboardStage.PhoneVerified,
+            isArchived = true,
+          )
+          userID                                        = userDetailsRowArchived.userID
+          organizationID                                = arbitrarySample[OrganizationID]
+          organizationManagementOrganizationPostRequest = arbitrarySample[
+            OrganizationManagementOrganizationPostRequest
+          ]
+            .transformInto[smithy.OrganizationManagementOrganizationPostRequest]
+          organizationManagementOrganizationPutRequest      = smithy.OrganizationManagementOrganizationPutRequest()
+          organizationManagementOrganizationOwnerPutRequest =
+            smithy.OrganizationManagementOrganizationOwnerPutRequest(arbitrarySample[UserID].value)
+          organizationSlug = arbitrarySample[OrganizationSlug]
+
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationID, isArchived = false)
+          organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
+            .copy(organizationID = organizationID, userID = userID, userRole = OrganizationUserRole.Owner)
+
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived))
+          _ <- postgresClient.executeQuery(
+            for {
+              _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+              _ <- organizationManagementQueries.insertOrganizationUserRow(organizationUserRowOwner)
+            } yield ()
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userID)
+
+          responses <- ZIO.collectAllPar(
+            List(
+              gatewayClient.organizationManagementOrganizationPost[smithy.InternalServerError](
+                organizationManagementOrganizationPostRequest,
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.organizationManagementOrganizationGet[smithy.InternalServerError](
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.organizationManagementOrganizationPut[smithy.InternalServerError](
+                organizationManagementOrganizationPutRequest,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.organizationManagementOrganizationUniquenessGet[smithy.InternalServerError](
+                Some(organizationSlug.value),
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.organizationManagementPublicOrganizationUniquenessGet[smithy.InternalServerError](
+                Some(organizationSlug.value),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.organizationManagementOrganizationOwnerPut[smithy.InternalServerError](
+                organizationManagementOrganizationOwnerPutRequest,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.organizationManagementOrganizationUserLeavePut[smithy.InternalServerError](
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.organizationManagementOrganizationArchivePut[smithy.InternalServerError](
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
             )
-            userID                                        = userDetailsRowArchived.userID
-            organizationID                                = arbitrarySample[OrganizationID]
-            organizationManagementOrganizationPostRequest = arbitrarySample[
-              OrganizationManagementOrganizationPostRequest
-            ]
-              .transformInto[smithy.OrganizationManagementOrganizationPostRequest]
-            organizationManagementOrganizationPutRequest      = smithy.OrganizationManagementOrganizationPutRequest()
-            organizationManagementOrganizationOwnerPutRequest =
-              smithy.OrganizationManagementOrganizationOwnerPutRequest(arbitrarySample[UserID].value)
-            organizationSlug = arbitrarySample[OrganizationSlug]
+          )
 
-            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
-              .copy(organizationID = organizationID, isArchived = false)
-            organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userID = userID, userRole = OrganizationUserRole.Owner)
+          _ = responses.map(_.code) shouldBe List.fill(8)(StatusCode.InternalServerError)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(8)(Some(smithy.InternalServerError()))
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived))
-            _ <- postgresClient.executeQuery(
-              for {
-                _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
-                _ <- organizationManagementQueries.insertOrganizationUserRow(organizationUserRowOwner)
-              } yield ()
-            )
+          organizationDetailsRowsAll <- postgresClient.executeQuery(
+            organizationManagementQueries.getAllOrganizationDetailsRowsTesting
+          )
+          organizationUserRowsAll <- postgresClient.executeQuery(
+            organizationManagementQueries.getAllOrganizationUserRowsTesting
+          )
 
-            accessJwt <- jwtService.generateAccessToken(userID)
+          _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
+          _ = organizationUserRowsAll shouldBe List(organizationUserRowOwner)
 
-            responses <- ZIO.collectAllPar(
-              List(
-                gatewayClient.organizationManagementOrganizationPost[smithy.InternalServerError](
-                  organizationManagementOrganizationPostRequest,
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.organizationManagementOrganizationGet[smithy.InternalServerError](
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.organizationManagementOrganizationPut[smithy.InternalServerError](
-                  organizationManagementOrganizationPutRequest,
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.organizationManagementOrganizationUniquenessGet[smithy.InternalServerError](
-                  Some(organizationSlug.value),
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.organizationManagementPublicOrganizationUniquenessGet[smithy.InternalServerError](
-                  Some(organizationSlug.value),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.organizationManagementOrganizationOwnerPut[smithy.InternalServerError](
-                  organizationManagementOrganizationOwnerPutRequest,
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.organizationManagementOrganizationUserLeavePut[smithy.InternalServerError](
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.organizationManagementOrganizationArchivePut[smithy.InternalServerError](
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-              )
-            )
+          mailHogResponse <- mailHogClient.readInbox()
 
-            _ = responses.map(_.code) shouldBe List.fill(8)(StatusCode.InternalServerError)
-            _ = responses.map(_.body.left.toOption) shouldBe List.fill(8)(Some(smithy.InternalServerError()))
-
-            organizationDetailsRowsAll <- postgresClient.executeQuery(
-              organizationManagementQueries.getAllOrganizationDetailsRowsTesting
-            )
-            organizationUserRowsAll <- postgresClient.executeQuery(
-              organizationManagementQueries.getAllOrganizationUserRowsTesting
-            )
-
-            _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
-            _ = organizationUserRowsAll shouldBe List(organizationUserRowOwner)
-
-            mailHogResponse <- mailHogClient.readInbox()
-
-            _ = mailHogResponse.total shouldBe 0
-          } yield ()
+          _ = mailHogResponse.total shouldBe 0
+        } yield ()
       }
 
       "fail with an InternalServerError when the user does not belong to the organization on every organization-scoped endpoint" in withContext {

@@ -7,7 +7,7 @@ import io.mesazon.gateway.clients.{EmailClient, S3ClientOrganizationMedia}
 import io.mesazon.gateway.config.*
 import io.mesazon.gateway.repository.OrganizationManagementRepository.*
 import io.mesazon.gateway.repository.domain.*
-import io.mesazon.gateway.repository.{OrganizationManagementRepository, UserDetailsRepository}
+import io.mesazon.gateway.repository.{OrganizationManagementRepository, UserManagementRepository}
 import io.mesazon.gateway.service.*
 import io.mesazon.gateway.smithy
 import io.mesazon.gateway.state.AuthState
@@ -96,7 +96,7 @@ class OrganizationManagementServiceSpec
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(userDetailsRow.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -151,7 +151,7 @@ class OrganizationManagementServiceSpec
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -208,7 +208,7 @@ class OrganizationManagementServiceSpec
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(None)
               .once(),
@@ -271,7 +271,7 @@ class OrganizationManagementServiceSpec
                   )
                 )
                 .once(),
-              userDetailsRepositoryMock.getUserDetailsByUserIDs
+              userManagementRepositoryMock.getUserDetailsByUserIDs
                 .expects(
                   NonEmptyChunk(
                     organizationUserRowOwner.userID,
@@ -323,7 +323,7 @@ class OrganizationManagementServiceSpec
               .expects(organizationDetailsRow.organizationID)
               .returningZIO(Some(OrganizationWithUsersRow(organizationDetailsRow, List(organizationUserRowOwner))))
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(NonEmptyChunk(organizationUserRowOwner.userID))
               .returningZIO(List(userDetailsRowOwner))
               .once(),
@@ -392,7 +392,7 @@ class OrganizationManagementServiceSpec
         } yield ()
       }
 
-      "successfully leave out a user whose details do not come back, such as an archived account" in withContext {
+      "successfully leave out a user whose details do not come back, such as an archived user" in withContext {
         context =>
           import context.*
 
@@ -422,7 +422,7 @@ class OrganizationManagementServiceSpec
                   )
                 )
                 .once(),
-              userDetailsRepositoryMock.getUserDetailsByUserIDs
+              userManagementRepositoryMock.getUserDetailsByUserIDs
                 .expects(NonEmptyChunk(organizationUserRowOwner.userID, organizationUserRowArchived.userID))
                 .returningZIO(List(userDetailsRowOwner))
                 .once(),
@@ -460,7 +460,7 @@ class OrganizationManagementServiceSpec
               .expects(organizationDetailsRow.organizationID)
               .returningZIO(Some(OrganizationWithUsersRow(organizationDetailsRow, List(organizationUserRowOwner))))
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(NonEmptyChunk(organizationUserRowOwner.userID))
               .returningZIO(List(userDetailsRowOwner))
               .once(),
@@ -497,7 +497,7 @@ class OrganizationManagementServiceSpec
               .expects(organizationDetailsRow.organizationID)
               .returningZIO(Some(OrganizationWithUsersRow(organizationDetailsRow, List(organizationUserRowOwner))))
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(NonEmptyChunk(organizationUserRowOwner.userID))
               .returningZIO(List(userDetailsRowOwner))
               .once(),
@@ -615,7 +615,7 @@ class OrganizationManagementServiceSpec
                   )
                 )
                 .once(),
-              userDetailsRepositoryMock.getUserDetailsByUserIDs
+              userManagementRepositoryMock.getUserDetailsByUserIDs
                 .expects(
                   NonEmptyChunk(
                     authedUser.userID,
@@ -717,7 +717,7 @@ class OrganizationManagementServiceSpec
                 List(organizationUserRowAdmin, organizationUserRowUserPromoted, organizationUserRowUserRemoved)
               )
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(
                 NonEmptyChunk(
                   authedUser.userID,
@@ -796,7 +796,7 @@ class OrganizationManagementServiceSpec
               .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowUserRemoved.userID))
               .returningZIO(List(organizationUserRowOwner, organizationUserRowUserRemoved))
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(NonEmptyChunk(authedUser.userID, organizationUserRowUserRemoved.userID))
               .returningZIO(
                 List(userDetailsRowOwner, userDetailsRowUserRemoved)
@@ -885,7 +885,7 @@ class OrganizationManagementServiceSpec
               .expects(organizationID, NonEmptyChunk(authedUser.userID))
               .returningZIO(List(organizationUserRowAdmin))
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(NonEmptyChunk(authedUser.userID))
               .returningZIO(
                 List(userDetailsRowAdmin)
@@ -934,7 +934,7 @@ class OrganizationManagementServiceSpec
               .expects(organizationID, NonEmptyChunk(authedUser.userID, userIDOutsideOrganization))
               .returningZIO(List(organizationUserRowOwner))
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(NonEmptyChunk(authedUser.userID, userIDOutsideOrganization))
               .returningZIO(
                 List(userDetailsRowOwner)
@@ -961,55 +961,54 @@ class OrganizationManagementServiceSpec
         } yield ()
       }
 
-      "fail with a ForbiddenError when the role list names a member whose account is archived" in withContext {
-        context =>
-          import context.*
+      "fail with a ForbiddenError when the role list names a member who is archived" in withContext { context =>
+        import context.*
 
-          for {
-            authedUser               = arbitrarySample[AuthedUser]
-            organizationID           = arbitrarySample[OrganizationID]
-            userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
-            organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
-              .copy(
-                organizationID = organizationID,
-                userID = userDetailsRowOwner.userID,
-                userRole = OrganizationUserRole.Owner,
-              )
-            organizationUserRowArchived = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userRole = OrganizationUserRole.User)
-
-            _ = inSequence(
-              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              organizationManagementRepositoryMock.getOrganizationUsers
-                .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowArchived.userID))
-                .returningZIO(List(organizationUserRowOwner, organizationUserRowArchived))
-                .once(),
-              userDetailsRepositoryMock.getUserDetailsByUserIDs
-                .expects(NonEmptyChunk(authedUser.userID, organizationUserRowArchived.userID))
-                .returningZIO(List(userDetailsRowOwner))
-                .once(),
+        for {
+          authedUser               = arbitrarySample[AuthedUser]
+          organizationID           = arbitrarySample[OrganizationID]
+          userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+          organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowOwner.userID,
+              userRole = OrganizationUserRole.Owner,
             )
+          organizationUserRowArchived = arbitrarySample[OrganizationUserRow]
+            .copy(organizationID = organizationID, userRole = OrganizationUserRole.User)
 
-            organizationManagementOrganizationPutResult <- organizationManagementService
-              .organizationManagementOrganizationPut(
-                organizationID.value,
-                smithy.OrganizationManagementOrganizationPutRequest(
-                  usersUpdate = List(
-                    smithy.OrganizationUserUpdate(
-                      organizationUserRowArchived.userID.value,
-                      smithy.OrganizationUserRole.Admin,
-                    )
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            organizationManagementRepositoryMock.getOrganizationUsers
+              .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowArchived.userID))
+              .returningZIO(List(organizationUserRowOwner, organizationUserRowArchived))
+              .once(),
+            userManagementRepositoryMock.getUserDetailsByUserIDs
+              .expects(NonEmptyChunk(authedUser.userID, organizationUserRowArchived.userID))
+              .returningZIO(List(userDetailsRowOwner))
+              .once(),
+          )
+
+          organizationManagementOrganizationPutResult <- organizationManagementService
+            .organizationManagementOrganizationPut(
+              organizationID.value,
+              smithy.OrganizationManagementOrganizationPutRequest(
+                usersUpdate = List(
+                  smithy.OrganizationUserUpdate(
+                    organizationUserRowArchived.userID.value,
+                    smithy.OrganizationUserRole.Admin,
                   )
-                ),
-              )
-              .either
-            serviceError = organizationManagementOrganizationPutResult.left.value
-
-            _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
-              "updateOrganization",
-              s"User [${organizationUserRowArchived.userID}] is not a current user of organization [$organizationID] or the user is archived",
+                )
+              ),
             )
-          } yield ()
+            .either
+          serviceError = organizationManagementOrganizationPutResult.left.value
+
+          _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
+            "updateOrganization",
+            s"User [${organizationUserRowArchived.userID}] is not a current user of organization [$organizationID] or the user is archived",
+          )
+        } yield ()
       }
 
       "fail with a ForbiddenError when the role list names the owner" in withContext { context =>
@@ -1039,7 +1038,7 @@ class OrganizationManagementServiceSpec
               .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowOwner.userID))
               .returningZIO(List(organizationUserRowAdmin, organizationUserRowOwner))
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(NonEmptyChunk(authedUser.userID, organizationUserRowOwner.userID))
               .returningZIO(
                 List(userDetailsRowAdmin, userDetailsRowOwner)
@@ -1097,7 +1096,7 @@ class OrganizationManagementServiceSpec
               .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowAdminOther.userID))
               .returningZIO(List(organizationUserRowAdmin, organizationUserRowAdminOther))
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(NonEmptyChunk(authedUser.userID, organizationUserRowAdminOther.userID))
               .returningZIO(
                 List(userDetailsRowAdmin, userDetailsRowAdminOther)
@@ -1155,7 +1154,7 @@ class OrganizationManagementServiceSpec
                 .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowAdminOther.userID))
                 .returningZIO(List(organizationUserRowAdmin, organizationUserRowAdminOther))
                 .once(),
-              userDetailsRepositoryMock.getUserDetailsByUserIDs
+              userManagementRepositoryMock.getUserDetailsByUserIDs
                 .expects(NonEmptyChunk(authedUser.userID, organizationUserRowAdminOther.userID))
                 .returningZIO(
                   List(userDetailsRowAdmin, userDetailsRowAdminOther)
@@ -1209,7 +1208,7 @@ class OrganizationManagementServiceSpec
                 .expects(organizationID, NonEmptyChunk(authedUser.userID, userIDOutsideOrganization))
                 .returningZIO(List(organizationUserRowOwner))
                 .once(),
-              userDetailsRepositoryMock.getUserDetailsByUserIDs
+              userManagementRepositoryMock.getUserDetailsByUserIDs
                 .expects(NonEmptyChunk(authedUser.userID, userIDOutsideOrganization))
                 .returningZIO(
                   List(userDetailsRowOwner)
@@ -1233,7 +1232,7 @@ class OrganizationManagementServiceSpec
           } yield ()
       }
 
-      "fail with a ForbiddenError and call no repository write when the removal list names a member whose account is archived" in withContext {
+      "fail with a ForbiddenError and call no repository write when the removal list names a member who is archived" in withContext {
         context =>
           import context.*
 
@@ -1256,7 +1255,7 @@ class OrganizationManagementServiceSpec
                 .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowArchived.userID))
                 .returningZIO(List(organizationUserRowOwner, organizationUserRowArchived))
                 .once(),
-              userDetailsRepositoryMock.getUserDetailsByUserIDs
+              userManagementRepositoryMock.getUserDetailsByUserIDs
                 .expects(NonEmptyChunk(authedUser.userID, organizationUserRowArchived.userID))
                 .returningZIO(List(userDetailsRowOwner))
                 .once(),
@@ -1306,7 +1305,7 @@ class OrganizationManagementServiceSpec
               .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowOwner.userID))
               .returningZIO(List(organizationUserRowAdmin, organizationUserRowOwner))
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(NonEmptyChunk(authedUser.userID, organizationUserRowOwner.userID))
               .returningZIO(
                 List(userDetailsRowAdmin, userDetailsRowOwner)
@@ -1359,7 +1358,7 @@ class OrganizationManagementServiceSpec
               .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowAdminOther.userID))
               .returningZIO(List(organizationUserRowAdmin, organizationUserRowAdminOther))
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(NonEmptyChunk(authedUser.userID, organizationUserRowAdminOther.userID))
               .returningZIO(
                 List(userDetailsRowAdmin, userDetailsRowAdminOther)
@@ -1441,7 +1440,7 @@ class OrganizationManagementServiceSpec
                   )
                 )
                 .once(),
-              userDetailsRepositoryMock.getUserDetailsByUserIDs
+              userManagementRepositoryMock.getUserDetailsByUserIDs
                 .expects(
                   NonEmptyChunk(
                     authedUser.userID,
@@ -1496,7 +1495,7 @@ class OrganizationManagementServiceSpec
                 .expects(organizationID, NonEmptyChunk(authedUser.userID))
                 .returningZIO(Nil)
                 .once(),
-              userDetailsRepositoryMock.getUserDetailsByUserIDs
+              userManagementRepositoryMock.getUserDetailsByUserIDs
                 .expects(NonEmptyChunk(authedUser.userID))
                 .returningZIO(List(userDetailsRowRequesting))
                 .once(),
@@ -1542,7 +1541,7 @@ class OrganizationManagementServiceSpec
               .expects(organizationID, NonEmptyChunk(authedUser.userID))
               .returningZIO(List(organizationUserRowOwner))
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(NonEmptyChunk(authedUser.userID))
               .returningZIO(
                 List(userDetailsRowOwner)
@@ -1676,7 +1675,7 @@ class OrganizationManagementServiceSpec
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(userIDOwnerNew)
               .returningZIO(Some(userDetailsRowOwnerNew))
               .once(),
@@ -1728,7 +1727,7 @@ class OrganizationManagementServiceSpec
         } yield ()
       }
 
-      "fail with a ForbiddenError and call no repository write when the named user's account is archived" in withContext {
+      "fail with a ForbiddenError and call no repository write when the named user is archived" in withContext {
         context =>
           import context.*
 
@@ -1739,7 +1738,7 @@ class OrganizationManagementServiceSpec
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(userIDOwnerNew)
                 .returningZIO(None)
                 .once(),
@@ -1777,7 +1776,7 @@ class OrganizationManagementServiceSpec
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(userIDOwnerNew)
               .returningZIO(Some(userDetailsRowOwnerNew))
               .once(),
@@ -1910,7 +1909,7 @@ class OrganizationManagementServiceSpec
   private final case class Context(
       organizationManagementConfig: OrganizationManagementConfig,
       authStateMock: AuthState,
-      userDetailsRepositoryMock: UserDetailsRepository,
+      userManagementRepositoryMock: UserManagementRepository,
       organizationManagementRepositoryMock: OrganizationManagementRepository,
       emailClientMock: EmailClient,
       s3ClientOrganizationMediaMock: S3ClientOrganizationMedia,
@@ -1930,7 +1929,7 @@ class OrganizationManagementServiceSpec
         ),
         ZLayer.succeed(PhoneNumberValidatorConfig(supportedPhoneRegions = Set("GB", "CY"))),
         ZLayer.succeed(mock[AuthState]),
-        ZLayer.succeed(mock[UserDetailsRepository]),
+        ZLayer.succeed(mock[UserManagementRepository]),
         ZLayer.succeed(mock[OrganizationManagementRepository]),
         ZLayer.succeed(mock[EmailClient]),
         ZLayer.succeed(mock[S3ClientOrganizationMedia]),

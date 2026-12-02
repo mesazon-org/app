@@ -18,7 +18,7 @@ object UserManagementService {
   private final class UserManagementServiceImpl(
       userManagementConfig: UserManagementConfig,
       authState: AuthState,
-      userDetailsRepository: UserDetailsRepository,
+      userManagementRepository: UserManagementRepository,
       userOtpRepository: UserOtpRepository,
       userActionAttemptRepository: UserActionAttemptRepository,
       organizationManagementRepository: OrganizationManagementRepository,
@@ -49,7 +49,7 @@ object UserManagementService {
     override def userManagementUserGet(): ServiceTask[smithy.UserManagementUserGetResponse] =
       for {
         authedUser     <- authState.get
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
@@ -84,7 +84,7 @@ object UserManagementService {
         authedUser                   <- authState.get
         userManagementUserPutRequest <- userManagementRequestValidator
           .validatedUserManagementUserPutRequest(userManagementUserPutRequestSmithy)
-        _ <- userDetailsRepository.updateUserDetailsOptional(
+        _ <- userManagementRepository.updateUserDetailsOptional(
           authedUser.userID,
           fullNameOptUpdate = Some(userManagementUserPutRequest.fullName),
         )
@@ -99,7 +99,7 @@ object UserManagementService {
         userManagementUserPhoneNumberPutRequest <- userManagementRequestValidator
           .validatedUserManagementUserPhoneNumberPutRequest(userManagementUserPhoneNumberPutRequestSmithy)
         phoneNumber = userManagementUserPhoneNumberPutRequest.phoneNumber
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
@@ -270,7 +270,7 @@ object UserManagementService {
                     s"Phone number change OTP has no phone number for otpID: [${userOtpRow.otpID}]"
                   )
                 )
-              _ <- userDetailsRepository
+              _ <- userManagementRepository
                 .updateUserDetailsOptional(
                   authedUser.userID,
                   phoneNumberOptUpdate = Some(phoneNumber),
@@ -330,7 +330,7 @@ object UserManagementService {
             )
           )
         }
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
@@ -421,7 +421,7 @@ object UserManagementService {
             )
           )
             for {
-              userDetailsRow <- userDetailsRepository
+              userDetailsRow <- userManagementRepository
                 .getUserDetails(authedUser.userID)
                 .someOrFail(
                   ServiceError.InternalServerError.UnexpectedError(
@@ -429,7 +429,7 @@ object UserManagementService {
                   )
                 )
               _ <- verifyNoActiveOrganizationOwned(authedUser.userID)
-              _ <- userDetailsRepository.archiveUserDetails(authedUser.userID)
+              _ <- userManagementRepository.archiveUserDetails(authedUser.userID)
               _ <- emailClient
                 .sendUserArchivedEmail(userDetailsRow.email)
                 .retry(

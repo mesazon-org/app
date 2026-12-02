@@ -5,9 +5,9 @@ import io.github.gaelrenoux.tranzactio.DbException
 import io.mesazon.clock.TimeProvider
 import io.mesazon.domain.gateway.*
 import io.mesazon.gateway.config.*
-import io.mesazon.gateway.repository.UserDetailsRepository
+import io.mesazon.gateway.repository.UserManagementRepository
 import io.mesazon.gateway.repository.domain.UserDetailsRow
-import io.mesazon.gateway.repository.queries.UserDetailsQueries
+import io.mesazon.gateway.repository.queries.UserManagementQueries
 import io.mesazon.gateway.utils.*
 import io.mesazon.generator.IDGenerator
 import io.mesazon.test.postgresql.*
@@ -18,7 +18,7 @@ import zio.*
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
-class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, DockerComposeBase {
+class UserManagementRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, DockerComposeBase {
 
   override def dockerComposeFile: String = "./src/test/resources/compose/repository.yaml"
 
@@ -48,7 +48,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
     }
   }
 
-  "UserDetailsRepository" when {
+  "UserManagementRepository" when {
     "insertUserDetails" should {
       "successfully insert new details for a user" in new TestContext {
         val userID = arbitrarySample[UserID]
@@ -67,10 +67,10 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
         val email        = arbitrarySample[Email]
         val onboardStage = arbitrarySample[OnboardStage]
 
-        val userDetailsRowInsert = userDetailsRepository.insertUserDetails(email, onboardStage).zioValue
+        val userDetailsRowInsert = userManagementRepository.insertUserDetails(email, onboardStage).zioValue
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll should have size 1
         userDetailsRowsAll.head shouldBe userDetailsRowInsert
@@ -87,7 +87,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           )
       }
 
-      "fail with a UniqueConstraintViolation when the email already belongs to an account, even an archived one" in new TestContext {
+      "fail with a UniqueConstraintViolation when the email already belongs to a user, even an archived one" in new TestContext {
         val userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(isArchived = true)
         val userID                 = arbitrarySample[UserID]
 
@@ -102,9 +102,9 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once(),
         )
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived)).zioValue
 
-        val serviceError = userDetailsRepository
+        val serviceError = userManagementRepository
           .insertUserDetails(userDetailsRowArchived.email, userDetailsRowArchived.onboardStage)
           .zioError
 
@@ -113,7 +113,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
         serviceError.underlying.value shouldBe a[DbException]
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll shouldBe List(userDetailsRowArchived)
       }
@@ -135,13 +135,13 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once()
         )
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow)).zioValue
 
         val onboardStageUpdate   = arbitrarySample[OnboardStage]
         val fullNameOptUpdate    = arbitrarySample[Option[FullName]]
         val phoneNumberOptUpdate = arbitrarySample[Option[PhoneNumber]]
 
-        userDetailsRepository
+        userManagementRepository
           .updateUserDetails(
             userID = userDetailsRow.userID,
             onboardStageUpdate = onboardStageUpdate,
@@ -151,7 +151,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll should have size 1
         userDetailsRowsAll.head.userID shouldBe userDetailsRow.userID
@@ -176,14 +176,14 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
 
         val userDetailsRowOther = arbitrarySample[UserDetailsRow]
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowOther)).zioValue
 
         val userID               = arbitrarySample[UserID]
         val onboardStageUpdate   = arbitrarySample[OnboardStage]
         val fullNameOptUpdate    = arbitrarySample[Option[FullName]]
         val phoneNumberOptUpdate = arbitrarySample[Option[PhoneNumber]]
 
-        userDetailsRepository
+        userManagementRepository
           .updateUserDetails(
             userID = userID,
             onboardStageUpdate = onboardStageUpdate,
@@ -193,7 +193,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll shouldBe List(userDetailsRowOther)
       }
@@ -208,9 +208,9 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
 
         val userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(isArchived = true)
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived)).zioValue
 
-        userDetailsRepository
+        userManagementRepository
           .updateUserDetails(
             userID = userDetailsRowArchived.userID,
             onboardStageUpdate = arbitrarySample[OnboardStage],
@@ -219,12 +219,12 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll shouldBe List(userDetailsRowArchived)
       }
 
-      "take the phone number of an archived account" in new TestContext {
+      "take the phone number of an archived user" in new TestContext {
         val phoneNumberArchived = arbitrarySample[PhoneNumber]
         val instantNowUpdated   = instantNow.plusSeconds(10)
 
@@ -247,10 +247,10 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once()
         )
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowTarget)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowTarget)).zioValue
 
-        userDetailsRepository
+        userManagementRepository
           .updateUserDetails(
             userID = userDetailsRowTarget.userID,
             onboardStageUpdate = userDetailsRowTarget.onboardStage,
@@ -259,7 +259,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll should contain theSameElementsAs List(
           userDetailsRowArchived,
@@ -267,7 +267,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
         )
       }
 
-      "fail with ConflictError when the phone number given already belongs to a different account, even when that account was never phone-verified" in new TestContext {
+      "fail with ConflictError when the phone number given already belongs to a different user, even when that user was never phone-verified" in new TestContext {
         val phoneNumberExisting = arbitrarySample[PhoneNumber]
 
         val onboardStageExistingNotVerified =
@@ -285,10 +285,10 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once()
         )
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowExisting)).zioValue
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowTarget)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowExisting)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowTarget)).zioValue
 
-        val serviceError = userDetailsRepository
+        val serviceError = userManagementRepository
           .updateUserDetails(
             userID = userDetailsRowTarget.userID,
             onboardStageUpdate = userDetailsRowTarget.onboardStage,
@@ -301,7 +301,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
         serviceError.underlying.value shouldBe a[DbException]
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll should contain theSameElementsAs List(userDetailsRowExisting, userDetailsRowTarget)
       }
@@ -324,9 +324,9 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once()
         )
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow)).zioValue
 
-        userDetailsRepository
+        userManagementRepository
           .updateUserDetails(
             userID = userDetailsRow.userID,
             onboardStageUpdate = userDetailsRow.onboardStage,
@@ -335,7 +335,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll should have size 1
         userDetailsRowsAll.head shouldBe userDetailsRow.copy(updatedAt = UpdatedAt(instantNowUpdated))
@@ -359,11 +359,11 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once()
         )
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow)).zioValue
 
         val fullNameUpdate = FullName.assume("Full Name Updated")
 
-        userDetailsRepository
+        userManagementRepository
           .updateUserDetailsOptional(
             userID = userDetailsRow.userID,
             fullNameOptUpdate = Some(fullNameUpdate),
@@ -371,7 +371,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll should have size 1
         userDetailsRowsAll.head shouldBe userDetailsRow.copy(
@@ -404,7 +404,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once()
         )
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow)).zioValue
 
         val phoneNumberUpdate = PhoneNumber(
           PhoneRegion.assume("GB"),
@@ -413,7 +413,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           PhoneNumberE164.assume("+447734737752"),
         )
 
-        userDetailsRepository
+        userManagementRepository
           .updateUserDetailsOptional(
             userID = userDetailsRow.userID,
             phoneNumberOptUpdate = Some(phoneNumberUpdate),
@@ -421,7 +421,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll should have size 1
         userDetailsRowsAll.head shouldBe userDetailsRow.copy(
@@ -447,11 +447,11 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once()
         )
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow)).zioValue
 
         val onboardStageUpdate = OnboardStage.PhoneVerified
 
-        userDetailsRepository
+        userManagementRepository
           .updateUserDetailsOptional(
             userID = userDetailsRow.userID,
             onboardStageOptUpdate = Some(onboardStageUpdate),
@@ -459,7 +459,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll should have size 1
         userDetailsRowsAll.head shouldBe userDetailsRow.copy(
@@ -484,16 +484,16 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once()
         )
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow)).zioValue
 
-        userDetailsRepository
+        userManagementRepository
           .updateUserDetailsOptional(
             userID = userDetailsRow.userID
           )
           .zioValue
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll should have size 1
         userDetailsRowsAll.head shouldBe userDetailsRow.copy(
@@ -511,14 +511,14 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
 
         val userDetailsRowOther = arbitrarySample[UserDetailsRow]
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowOther)).zioValue
 
         val userID                = arbitrarySample[UserID]
         val onboardStageOptUpdate = arbitrarySample[Option[OnboardStage]]
         val fullNameOptUpdate     = arbitrarySample[Option[FullName]]
         val phoneNumberOptUpdate  = arbitrarySample[Option[PhoneNumber]]
 
-        userDetailsRepository
+        userManagementRepository
           .updateUserDetailsOptional(
             userID = userID,
             onboardStageOptUpdate = onboardStageOptUpdate,
@@ -528,7 +528,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll shouldBe List(userDetailsRowOther)
       }
@@ -543,9 +543,9 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
 
         val userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(isArchived = true)
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived)).zioValue
 
-        userDetailsRepository
+        userManagementRepository
           .updateUserDetailsOptional(
             userID = userDetailsRowArchived.userID,
             fullNameOptUpdate = Some(FullName.assume("Full Name Updated")),
@@ -553,12 +553,12 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           .zioValue
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll shouldBe List(userDetailsRowArchived)
       }
 
-      "fail with a UniqueConstraintViolation when the phone number given already belongs to a different account, leaving both rows unchanged" in new TestContext {
+      "fail with a UniqueConstraintViolation when the phone number given already belongs to a different user, leaving both rows unchanged" in new TestContext {
         val phoneNumberExisting = arbitrarySample[PhoneNumber]
 
         val userDetailsRowExisting = arbitrarySample[UserDetailsRow]
@@ -579,10 +579,10 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once()
         )
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowExisting)).zioValue
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowTarget)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowExisting)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowTarget)).zioValue
 
-        val serviceError = userDetailsRepository
+        val serviceError = userManagementRepository
           .updateUserDetailsOptional(
             userID = userDetailsRowTarget.userID,
             phoneNumberOptUpdate = Some(phoneNumberExisting),
@@ -594,7 +594,7 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
         serviceError.underlying.value shouldBe a[DbException]
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll should contain theSameElementsAs List(userDetailsRowExisting, userDetailsRowTarget)
       }
@@ -614,13 +614,13 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once()
         )
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowOther)).zioValue
 
-        userDetailsRepository.archiveUserDetails(userDetailsRow.userID).zioValue
+        userManagementRepository.archiveUserDetails(userDetailsRow.userID).zioValue
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll should contain theSameElementsAs List(
           userDetailsRow.copy(isArchived = true, updatedAt = UpdatedAt(instantNowUpdated)),
@@ -638,12 +638,12 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
             .once()
         )
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived)).zioValue
 
-        userDetailsRepository.archiveUserDetails(userDetailsRowArchived.userID).zioValue
+        userManagementRepository.archiveUserDetails(userDetailsRowArchived.userID).zioValue
 
         val userDetailsRowsAll =
-          postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting).zioValue
+          postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting).zioValue
 
         userDetailsRowsAll shouldBe List(userDetailsRowArchived)
       }
@@ -653,9 +653,9 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
       "successfully get existing details for a user by user ID" in new TestContext {
         val userDetailsRow = arbitrarySample[UserDetailsRow]
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow)).zioValue
 
-        val userDetailsRowOptGet = userDetailsRepository
+        val userDetailsRowOptGet = userManagementRepository
           .getUserDetails(userID = userDetailsRow.userID)
           .zioValue
 
@@ -665,15 +665,15 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
       "return None for an archived user" in new TestContext {
         val userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(isArchived = true)
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived)).zioValue
 
-        userDetailsRepository.getUserDetails(userDetailsRowArchived.userID).zioValue shouldBe None
+        userManagementRepository.getUserDetails(userDetailsRowArchived.userID).zioValue shouldBe None
       }
 
       "return None when there are no user details for the given user ID" in new TestContext {
         val userID = arbitrarySample[UserID]
 
-        val userDetailsRowOptGet = userDetailsRepository
+        val userDetailsRowOptGet = userManagementRepository
           .getUserDetails(userID)
           .zioValue
 
@@ -685,27 +685,27 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
       "successfully get existing user details for a user by email" in new TestContext {
         val userDetailsRow = arbitrarySample[UserDetailsRow]
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow)).zioValue
 
-        val userDetailsRowOptGet = userDetailsRepository
+        val userDetailsRowOptGet = userManagementRepository
           .getUserDetailsByEmail(email = userDetailsRow.email)
           .zioValue
 
         userDetailsRowOptGet shouldBe Some(userDetailsRow)
       }
 
-      "return None for an archived account's email" in new TestContext {
+      "return None for an archived user's email" in new TestContext {
         val userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(isArchived = true)
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived)).zioValue
 
-        userDetailsRepository.getUserDetailsByEmail(userDetailsRowArchived.email).zioValue shouldBe None
+        userManagementRepository.getUserDetailsByEmail(userDetailsRowArchived.email).zioValue shouldBe None
       }
 
       "return None when there are no details for the given email" in new TestContext {
         val email = arbitrarySample[Email]
 
-        val userDetailsRowOptGet = userDetailsRepository
+        val userDetailsRowOptGet = userManagementRepository
           .getUserDetailsByEmail(email)
           .zioValue
 
@@ -732,11 +732,11 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
         List(userDetailsRow1.userID, userDetailsRow2.userID, userDetailsRowOther.userID, userIDUnknown).distinct should
           have size 4
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow1)).zioValue
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow2)).zioValue
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow1)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow2)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowOther)).zioValue
 
-        val userDetailsRows = userDetailsRepository
+        val userDetailsRows = userManagementRepository
           .getUserDetailsByUserIDs(
             NonEmptyChunk(userDetailsRow1.userID, userIDUnknown, userDetailsRow2.userID, userDetailsRow1.userID)
           )
@@ -756,10 +756,10 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
           isArchived = true,
         )
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow)).zioValue
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow)).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived)).zioValue
 
-        userDetailsRepository
+        userManagementRepository
           .getUserDetailsByUserIDs(NonEmptyChunk(userDetailsRow.userID, userDetailsRowArchived.userID))
           .zioValue shouldBe List(userDetailsRow)
       }
@@ -782,11 +782,11 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
 
         userDetailsRowsExpected.map(_.userID).distinct should have size 3
 
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowsExpected(2))).zioValue
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowsExpected(0))).zioValue
-        postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowsExpected(1))).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowsExpected(2))).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowsExpected(0))).zioValue
+        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowsExpected(1))).zioValue
 
-        val userDetailsRows = userDetailsRepository
+        val userDetailsRows = userManagementRepository
           .getUserDetailsByUserIDs(
             NonEmptyChunk(
               userDetailsRowsExpected(1).userID,
@@ -816,23 +816,23 @@ class UserDetailsRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Do
       .provide(PostgreSQLTestClient.live, ZLayer.succeed(postgreSQLTestClientConfig))
       .zioValue
 
-    val userDetailsQueries =
+    val userManagementQueries =
       ZIO
-        .service[UserDetailsQueries]
-        .provide(UserDetailsQueries.live, ZLayer.succeed(repositoryConfig))
+        .service[UserManagementQueries]
+        .provide(UserManagementQueries.live, ZLayer.succeed(repositoryConfig))
         .zioValue
 
     val timeProviderMock = mock[TimeProvider]
     val idGeneratorMock  = mock[IDGenerator]
 
-    val userDetailsRepository = ZIO
-      .service[UserDetailsRepository]
+    val userManagementRepository = ZIO
+      .service[UserManagementRepository]
       .provide(
-        UserDetailsRepository.live,
+        UserManagementRepository.live,
         postgresClient.databaseLive,
         ZLayer.succeed(timeProviderMock),
         ZLayer.succeed(idGeneratorMock),
-        ZLayer.succeed(userDetailsQueries),
+        ZLayer.succeed(userManagementQueries),
       )
       .zioValue
   }

@@ -12,7 +12,7 @@ import org.typelevel.doobie.postgres.implicits.*
 import org.typelevel.doobie.util.fragments.*
 import zio.*
 
-final class UserDetailsQueries(config: RepositoryConfig) {
+final class UserManagementQueries(config: RepositoryConfig) {
 
   private val frSchema           = Fragment.const(config.schema)
   private val frUserDetailsTable = Fragment.const(config.userDetailsTable)
@@ -128,6 +128,6 @@ final class UserDetailsQueries(config: RepositoryConfig) {
     }
 }
 
-object UserDetailsQueries {
-  val live = ZLayer.derive[UserDetailsQueries]
+object UserManagementQueries {
+  val live = ZLayer.derive[UserManagementQueries]
 }

@@ -357,7 +357,7 @@ class OrganizationManagementFileApiSpec(dockerComposeContainer: => DockerCompose
           onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -668,71 +668,70 @@ class OrganizationManagementFileApiSpec(dockerComposeContainer: => DockerCompose
           } yield ()
       }
 
-      "fail with an InternalServerError when the user's account is archived on every endpoint" in withContext {
-        context =>
-          import context.*
+      "fail with an InternalServerError when the user is archived on every endpoint" in withContext { context =>
+        import context.*
 
-          for {
-            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
-              .copy(logoImageAsset = None)
+        for {
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(logoImageAsset = None)
 
-            _ <- postgresClient.executeQuery(
-              organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+          _ <- postgresClient.executeQuery(
+            organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+          )
+
+          userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
+            onboardStage = OnboardStage.PhoneVerified,
+            isArchived = true,
+          )
+
+          userID = userDetailsRowArchived.userID
+
+          organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+          organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
+            organizationID = organizationDetailsRow.organizationID,
+            userID = userID,
+            userRole = organizationUserRoleAllowed,
+          )
+
+          _ <- postgresClient.executeQuery(
+            organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
+          )
+
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived))
+
+          accessJwt <- jwtService.generateAccessToken(userID)
+
+          organizationLogoImageOriginalFileName = ImageOriginalFileName.assume("image-1.jpeg")
+          organizationLogoImageBytes <- ZStream
+            .fromResource(
+              s"assets-test/OrganizationManagementFileApiSpec/${organizationLogoImageOriginalFileName.value}"
             )
+            .runCollect
 
-            userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
-              onboardStage = OnboardStage.PhoneVerified,
-              isArchived = true,
-            )
-
-            userID = userDetailsRowArchived.userID
-
-            organizationUserRoleAllowed <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
-            organizationUserRow = arbitrarySample[OrganizationUserRow].copy(
-              organizationID = organizationDetailsRow.organizationID,
-              userID = userID,
-              userRole = organizationUserRoleAllowed,
-            )
-
-            _ <- postgresClient.executeQuery(
-              organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
-            )
-
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived))
-
-            accessJwt <- jwtService.generateAccessToken(userID)
-
-            organizationLogoImageOriginalFileName = ImageOriginalFileName.assume("image-1.jpeg")
-            organizationLogoImageBytes <- ZStream
-              .fromResource(
-                s"assets-test/OrganizationManagementFileApiSpec/${organizationLogoImageOriginalFileName.value}"
-              )
-              .runCollect
-
-            responses <- ZIO.collectAllPar(
-              List(
-                gatewayClient.organizationManagementFileUploadImageLogoPost[smithy.InternalServerError](
-                  Some(organizationDetailsRow.organizationID),
-                  Some(organizationLogoImageOriginalFileName),
-                  organizationLogoImageBytes,
-                  Some(accessJwt.accessToken),
-                )
+          responses <- ZIO.collectAllPar(
+            List(
+              gatewayClient.organizationManagementFileUploadImageLogoPost[smithy.InternalServerError](
+                Some(organizationDetailsRow.organizationID),
+                Some(organizationLogoImageOriginalFileName),
+                organizationLogoImageBytes,
+                Some(accessJwt.accessToken),
               )
             )
+          )
 
-            _ = responses.map(_.code) shouldBe List.fill(1)(StatusCode.InternalServerError)
-            _ = responses.map(_.body.left.toOption) shouldBe List.fill(1)(Some(smithy.InternalServerError()))
+          _ = responses.map(_.code) shouldBe List.fill(1)(StatusCode.InternalServerError)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(1)(Some(smithy.InternalServerError()))
 
-            organizationDetailsRowsAll <- postgresClient.executeQuery(
-              organizationManagementQueries.getAllOrganizationDetailsRowsTesting
-            )
+          organizationDetailsRowsAll <- postgresClient.executeQuery(
+            organizationManagementQueries.getAllOrganizationDetailsRowsTesting
+          )
 
-            _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
+          _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
 
-            organizationMediaS3BucketKeysAll <- s3TestClient.listObjectKeys(organizationMediaBucket)
+          organizationMediaS3BucketKeysAll <- s3TestClient.listObjectKeys(organizationMediaBucket)
 
-            _ = organizationMediaS3BucketKeysAll shouldBe empty
-          } yield ()
+          _ = organizationMediaS3BucketKeysAll shouldBe empty
+        } yield ()
       }
 
       "fail with an InternalServerError when the user does not belong to the organization on every endpoint" in withContext {
@@ -750,7 +749,7 @@ class OrganizationManagementFileApiSpec(dockerComposeContainer: => DockerCompose
             onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
             userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 

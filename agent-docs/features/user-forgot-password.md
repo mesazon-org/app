@@ -62,7 +62,7 @@ The flow is unchanged (user decision: an archived account takes the same paths a
 - Arbitraries: `testkit/base/UserForgotPasswordDomainArbitraries.scala`, `gateway/utils/UserForgotPasswordSmithyArbitraries.scala`
 - Service: `backend/gateway/core/src/main/scala/io/mesazon/gateway/service/UserForgotPasswordService.scala`
 - Tokens: `service/JwtService.scala`; hashing: `service/PasswordService.scala`
-- Repositories: `UserOtpRepository`, `UserActionAttemptRepository`, `UserCredentialsRepository`, `UserTokenRepository`, `UserDetailsRepository`
+- Repositories: `UserOtpRepository`, `UserActionAttemptRepository`, `UserCredentialsRepository`, `UserTokenRepository`, `UserManagementRepository`
 - Config: `UserForgotPasswordConfig`, block `user-forgot-password` in `backend/gateway/core/src/main/resources/application.conf` (defaults, each overridable by a `USER_FORGOT_PASSWORD_*` env var): `otpExpiresAtOffset` 45 seconds, `otpResendCooldown` 15 seconds, `otpResetAttemptsMaxRetries` 3, `otpVerifyAttemptsMaxRetries` 5, `sendForgotPasswordEmailMaxRetries` 5 / `sendForgotPasswordEmailRetryDelay` 100 ms, `sendPasswordChangeConfirmationEmailMaxRetries` 5 / `sendPasswordChangeConfirmationEmailRetryDelay` 100 ms, `isDev` false (`IS_DEV`)
 
 ## Tests

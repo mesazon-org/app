@@ -9,7 +9,7 @@ import io.mesazon.gateway.repository.domain.*
 import io.mesazon.gateway.repository.{
   OrganizationManagementRepository,
   UserActionAttemptRepository,
-  UserDetailsRepository,
+  UserManagementRepository,
   UserOtpRepository,
 }
 import io.mesazon.gateway.service.*
@@ -45,7 +45,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -72,7 +72,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(None)
               .once(),
@@ -100,7 +100,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -128,7 +128,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -155,7 +155,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .failingZIO(serviceErrorExpected)
               .once(),
@@ -181,7 +181,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.updateUserDetailsOptional
+            userManagementRepositoryMock.updateUserDetailsOptional
               .expects(authedUser.userID, None, Some(userManagementUserPutRequest.fullName), None)
               .returnsZIOUnit
               .once(),
@@ -232,7 +232,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.updateUserDetailsOptional
+            userManagementRepositoryMock.updateUserDetailsOptional
               .expects(authedUser.userID, None, Some(userManagementUserPutRequest.fullName), None)
               .failingZIO(serviceErrorExpected)
               .once(),
@@ -289,7 +289,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -386,7 +386,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -485,7 +485,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -596,7 +596,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -699,7 +699,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -791,7 +791,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -891,7 +891,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -982,7 +982,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(None)
                 .once(),
@@ -1016,7 +1016,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -1050,7 +1050,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .failingZIO(serviceErrorExpected)
                 .once(),
@@ -1065,7 +1065,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           } yield ()
       }
 
-      "fail with a ValidationError when the number is already on the account, texting and storing nothing" in withContext {
+      "fail with a ValidationError when the number is already the user's, texting and storing nothing" in withContext {
         context =>
           import context.*
 
@@ -1082,7 +1082,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -1143,7 +1143,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -1222,7 +1222,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -1281,7 +1281,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -1357,7 +1357,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -1440,7 +1440,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -1473,7 +1473,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
     }
 
     "userManagementUserPhoneNumberVerifyPut" should {
-      "successfully switch the account to the pending number, delete the pending change and reset the counter" in withContext {
+      "successfully switch the user to the pending number, delete the pending change and reset the counter" in withContext {
         context =>
           import context.*
 
@@ -1509,7 +1509,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .returningZIO(userActionAttemptRow)
                 .once(),
               (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-              userDetailsRepositoryMock.updateUserDetailsOptional
+              userManagementRepositoryMock.updateUserDetailsOptional
                 .expects(authedUser.userID, None, None, Some(phoneNumberPending))
                 .returnsZIOUnit
                 .once(),
@@ -1564,7 +1564,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .returningZIO(userActionAttemptRow)
               .once(),
             (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-            userDetailsRepositoryMock.updateUserDetailsOptional
+            userManagementRepositoryMock.updateUserDetailsOptional
               .expects(authedUser.userID, None, None, Some(phoneNumberPending))
               .returnsZIOUnit
               .once(),
@@ -1619,7 +1619,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .returningZIO(userActionAttemptRow)
               .once(),
             (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-            userDetailsRepositoryMock.updateUserDetailsOptional
+            userManagementRepositoryMock.updateUserDetailsOptional
               .expects(authedUser.userID, None, None, Some(phoneNumberPending))
               .returnsZIOUnit
               .once(),
@@ -1676,7 +1676,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .returningZIO(userActionAttemptRow)
               .once(),
             (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-            userDetailsRepositoryMock.updateUserDetailsOptional
+            userManagementRepositoryMock.updateUserDetailsOptional
               .expects(authedUser.userID, None, None, Some(phoneNumberPending))
               .returnsZIOUnit
               .once(),
@@ -1736,7 +1736,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .returningZIO(userActionAttemptRow)
                 .once(),
               (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-              userDetailsRepositoryMock.updateUserDetailsOptional
+              userManagementRepositoryMock.updateUserDetailsOptional
                 .expects(authedUser.userID, None, None, Some(phoneNumberPending))
                 .returnsZIOUnit
                 .once(),
@@ -1795,7 +1795,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .returningZIO(userActionAttemptRow)
                 .once(),
               (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-              userDetailsRepositoryMock.updateUserDetailsOptional
+              userManagementRepositoryMock.updateUserDetailsOptional
                 .expects(authedUser.userID, None, None, Some(phoneNumberPending))
                 .returnsZIOUnit
                 .once(),
@@ -2133,7 +2133,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           } yield ()
       }
 
-      "fail with a UniqueConstraintViolation ConflictError and delete the pending change when the number was taken by another account since the request, leaving the counter" in withContext {
+      "fail with a UniqueConstraintViolation ConflictError and delete the pending change when the number was taken by another user since the request, leaving the counter" in withContext {
         context =>
           import context.*
 
@@ -2173,7 +2173,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .returningZIO(userActionAttemptRow)
                 .once(),
               (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-              userDetailsRepositoryMock.updateUserDetailsOptional
+              userManagementRepositoryMock.updateUserDetailsOptional
                 .expects(authedUser.userID, None, None, Some(phoneNumberPending))
                 .failingZIO(serviceErrorExpected)
                 .once(),
@@ -2192,7 +2192,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           } yield ()
       }
 
-      "fail with a UniqueConstraintViolation ConflictError when the number was taken by another account since the request, even when deleting the OTP fails" in withContext {
+      "fail with a UniqueConstraintViolation ConflictError when the number was taken by another user since the request, even when deleting the OTP fails" in withContext {
         context =>
           import context.*
 
@@ -2236,7 +2236,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .returningZIO(userActionAttemptRow)
                 .once(),
               (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-              userDetailsRepositoryMock.updateUserDetailsOptional
+              userManagementRepositoryMock.updateUserDetailsOptional
                 .expects(authedUser.userID, None, None, Some(phoneNumberPending))
                 .failingZIO(serviceErrorExpected)
                 .once(),
@@ -2334,7 +2334,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .returningZIO(None)
                 .once(),
               (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -2407,7 +2407,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .returningZIO(Some(userOtpRowPending))
                 .once(),
               (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -2470,7 +2470,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .returningZIO(None)
               .once(),
             (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -2608,7 +2608,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .returningZIO(None)
                 .once(),
               (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(None)
                 .once(),
@@ -2647,7 +2647,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .returningZIO(None)
                 .once(),
               (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -2710,7 +2710,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .returningZIO(userActionAttemptRow)
               .once(),
             (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -2718,7 +2718,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .expects(authedUser.userID)
               .returningZIO(Nil)
               .once(),
-            userDetailsRepositoryMock.archiveUserDetails
+            userManagementRepositoryMock.archiveUserDetails
               .expects(authedUser.userID)
               .returnsZIOUnit
               .once(),
@@ -2769,7 +2769,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .returningZIO(userActionAttemptRow)
               .once(),
             (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -2777,7 +2777,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .expects(authedUser.userID)
               .returningZIO(Nil)
               .once(),
-            userDetailsRepositoryMock.archiveUserDetails
+            userManagementRepositoryMock.archiveUserDetails
               .expects(authedUser.userID)
               .returnsZIOUnit
               .once(),
@@ -2828,7 +2828,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .returningZIO(userActionAttemptRow)
               .once(),
             (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -2836,7 +2836,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .expects(authedUser.userID)
               .returningZIO(Nil)
               .once(),
-            userDetailsRepositoryMock.archiveUserDetails
+            userManagementRepositoryMock.archiveUserDetails
               .expects(authedUser.userID)
               .returnsZIOUnit
               .once(),
@@ -2887,7 +2887,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .returningZIO(userActionAttemptRow)
               .once(),
             (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -2895,7 +2895,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .expects(authedUser.userID)
               .returningZIO(Nil)
               .once(),
-            userDetailsRepositoryMock.archiveUserDetails
+            userManagementRepositoryMock.archiveUserDetails
               .expects(authedUser.userID)
               .returnsZIOUnit
               .once(),
@@ -2948,7 +2948,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .returningZIO(userActionAttemptRow)
               .once(),
             (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -2956,7 +2956,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .expects(authedUser.userID)
               .returningZIO(Nil)
               .once(),
-            userDetailsRepositoryMock.archiveUserDetails
+            userManagementRepositoryMock.archiveUserDetails
               .expects(authedUser.userID)
               .returnsZIOUnit
               .once(),
@@ -3223,7 +3223,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .returningZIO(userActionAttemptRow)
                 .once(),
               (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-              userDetailsRepositoryMock.getUserDetails
+              userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
@@ -3279,7 +3279,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .returningZIO(userActionAttemptRow)
               .once(),
             (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(None)
               .once(),
@@ -3302,7 +3302,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
   private final case class Context(
       userManagementConfig: UserManagementConfig,
       authStateMock: AuthState,
-      userDetailsRepositoryMock: UserDetailsRepository,
+      userManagementRepositoryMock: UserManagementRepository,
       userOtpRepositoryMock: UserOtpRepository,
       userActionAttemptRepositoryMock: UserActionAttemptRepository,
       organizationManagementRepositoryMock: OrganizationManagementRepository,
@@ -3344,7 +3344,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
         ),
         ZLayer.succeed(PhoneNumberValidatorConfig(supportedPhoneRegions = Set("GB", "CY"))),
         ZLayer.succeed(mock[AuthState]),
-        ZLayer.succeed(mock[UserDetailsRepository]),
+        ZLayer.succeed(mock[UserManagementRepository]),
         ZLayer.succeed(mock[UserOtpRepository]),
         ZLayer.succeed(mock[UserActionAttemptRepository]),
         ZLayer.succeed(mock[OrganizationManagementRepository]),

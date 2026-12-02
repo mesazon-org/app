@@ -10,7 +10,7 @@ import io.mesazon.generator.IDGenerator
 import org.typelevel.doobie.Transactor
 import zio.*
 
-trait UserDetailsRepository {
+trait UserManagementRepository {
   def insertUserDetails(
       email: Email,
       onboardStage: OnboardStage,
@@ -39,14 +39,14 @@ trait UserDetailsRepository {
   def getUserDetailsByUserIDs(userIDs: NonEmptyChunk[UserID]): IO[ServiceError, List[UserDetailsRow]]
 }
 
-object UserDetailsRepository {
+object UserManagementRepository {
 
-  private final class UserDetailsRepositoryImpl(
+  private final class UserManagementRepositoryImpl(
       database: DatabaseOps.ServiceOps[Transactor[Task]],
       timeProvider: TimeProvider,
       idGenerator: IDGenerator,
-      userDetailsQueries: UserDetailsQueries,
-  ) extends UserDetailsRepository {
+      userManagementQueries: UserManagementQueries,
+  ) extends UserManagementRepository {
 
     override def insertUserDetails(email: Email, onboardStage: OnboardStage): IO[ServiceError, UserDetailsRow] =
       for {
@@ -70,7 +70,7 @@ object UserDetailsRepository {
         )
         _ <- database
           .transactionOrWiden(
-            userDetailsQueries.insertUserDetails(userDetailsRow)
+            userManagementQueries.insertUserDetails(userDetailsRow)
           )
           .mapError(
             catchUniqueConstraintViolation(
@@ -112,7 +112,7 @@ object UserDetailsRepository {
       instantNow <- timeProvider.instantNow
       _          <- database
         .transactionOrWiden(
-          userDetailsQueries.archiveUserDetails(userID, UpdatedAt(instantNow))
+          userManagementQueries.archiveUserDetails(userID, UpdatedAt(instantNow))
         )
         .mapError(e =>
           ServiceError.InternalServerError.RepositoryError(s"Failed to archive user details for userID: [$userID]", e)
@@ -122,7 +122,7 @@ object UserDetailsRepository {
     override def getUserDetails(userID: UserID): IO[ServiceError, Option[UserDetailsRow]] =
       database
         .transactionOrWiden(
-          userDetailsQueries.getUserDetails(userID)
+          userManagementQueries.getUserDetails(userID)
         )
         .mapError(e =>
           ServiceError.InternalServerError.RepositoryError(s"Failed to getUserDetails by user ID: [$userID]", e)
@@ -131,7 +131,7 @@ object UserDetailsRepository {
     override def getUserDetailsByEmail(email: Email): IO[ServiceError, Option[UserDetailsRow]] =
       database
         .transactionOrWiden(
-          userDetailsQueries.getUserDetailsByEmail(email)
+          userManagementQueries.getUserDetailsByEmail(email)
         )
         .mapError(e =>
           ServiceError.InternalServerError.RepositoryError(s"Failed to getUserDetailsByEmail: [$email]", e)
@@ -140,7 +140,7 @@ object UserDetailsRepository {
     override def getUserDetailsByUserIDs(userIDs: NonEmptyChunk[UserID]): IO[ServiceError, List[UserDetailsRow]] =
       database
         .transactionOrWiden(
-          userDetailsQueries.getUserDetailsByUserIDs(NonEmptyList(userIDs.head, userIDs.tail.toList))
+          userManagementQueries.getUserDetailsByUserIDs(NonEmptyList(userIDs.head, userIDs.tail.toList))
         )
         .mapError(e =>
           ServiceError.InternalServerError.RepositoryError(s"Failed to getUserDetailsByUserIDs: [$userIDs]", e)
@@ -163,7 +163,7 @@ object UserDetailsRepository {
       instantNow <- timeProvider.instantNow
       _          <- database
         .transactionOrWiden(
-          userDetailsQueries.updateUserDetails(
+          userManagementQueries.updateUserDetails(
             userID,
             onboardStageOptUpdate,
             UpdatedAt(instantNow),
@@ -175,7 +175,7 @@ object UserDetailsRepository {
     } yield ()
   }
 
-  private def observed(repository: UserDetailsRepository): UserDetailsRepository = repository
+  private def observed(repository: UserManagementRepository): UserManagementRepository = repository
 
-  val live = ZLayer.derive[UserDetailsRepositoryImpl] >>> ZLayer.fromFunction(observed)
+  val live = ZLayer.derive[UserManagementRepositoryImpl] >>> ZLayer.fromFunction(observed)
 }

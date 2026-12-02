@@ -4,7 +4,7 @@ import io.mesazon.clock.TimeProvider
 import io.mesazon.domain.gateway.*
 import io.mesazon.gateway.HttpErrorHandler
 import io.mesazon.gateway.config.AuthenticationConfig
-import io.mesazon.gateway.repository.{UserActionAttemptRepository, UserCredentialsRepository, UserDetailsRepository}
+import io.mesazon.gateway.repository.{UserActionAttemptRepository, UserCredentialsRepository, UserManagementRepository}
 import io.mesazon.gateway.state.AuthState
 import io.mesazon.gateway.validation.service.UserSignInRequestValidator
 import org.http4s.headers.Authorization
@@ -21,7 +21,7 @@ object AuthenticationService {
 
   private final class AuthenticationServiceImpl(
       authenticationConfig: AuthenticationConfig,
-      userDetailsRepository: UserDetailsRepository,
+      userManagementRepository: UserManagementRepository,
       userCredentialsRepository: UserCredentialsRepository,
       userActionAttemptRepository: UserActionAttemptRepository,
       passwordService: PasswordService,
@@ -44,7 +44,7 @@ object AuthenticationService {
           basicCredentialsRequestOpt
         )
         basicCredentials <- userSignInRequestValidator.validatedBasicCredentialsRequest(basicCredentialsRequest)
-        userDetailsRow   <- userDetailsRepository
+        userDetailsRow   <- userManagementRepository
           .getUserDetailsByEmail(basicCredentials.email)
           .someOrFail(
             ServiceError.UnauthorizedError.AuthenticationEmailNotFound

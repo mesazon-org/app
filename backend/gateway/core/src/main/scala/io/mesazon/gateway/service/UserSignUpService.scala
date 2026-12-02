@@ -17,7 +17,7 @@ object UserSignUpService {
       userSignUpConfig: UserSignUpConfig,
       userOtpRepository: UserOtpRepository,
       userTokenRepository: UserTokenRepository,
-      userDetailsRepository: UserDetailsRepository,
+      userManagementRepository: UserManagementRepository,
       userActionAttemptRepository: UserActionAttemptRepository,
       jwtService: JwtService,
       timeProvider: TimeProvider,
@@ -36,7 +36,7 @@ object UserSignUpService {
         signUpEmailPostRequest <- userSignUpRequestValidator.validatedSignUpEmailPostRequest(
           signUpEmailPostRequestSmithy
         )
-        userDetailsRowOpt <- userDetailsRepository.getUserDetailsByEmail(signUpEmailPostRequest.email)
+        userDetailsRowOpt <- userManagementRepository.getUserDetailsByEmail(signUpEmailPostRequest.email)
         userOtpRowOpt     <- ZIO
           .foreach(userDetailsRowOpt)(userDetailsRow =>
             userOtpRepository.getUserOtpByUserID(
@@ -86,7 +86,7 @@ object UserSignUpService {
                   ActionAttemptType.EmailVerificationVerifyOTP,
                 )
               )
-              _ <- userDetailsRepository.updateUserDetails(
+              _ <- userManagementRepository.updateUserDetails(
                 userDetailsRowExisting.userID,
                 OnboardStage.EmailVerification,
               )
@@ -115,7 +115,7 @@ object UserSignUpService {
             } yield userOtpRowNew.otpID
           case None =>
             for {
-              userDetailsRowNewOpt <- userDetailsRepository
+              userDetailsRowNewOpt <- userManagementRepository
                 .insertUserDetails(signUpEmailPostRequest.email, OnboardStage.EmailVerification)
                 .map(Option.apply)
                 .catchSome { case _: ServiceError.ConflictError.UniqueConstraintViolation => ZIO.none }
@@ -166,7 +166,7 @@ object UserSignUpService {
               s"No otp found for otpID: [${signUpVerifyEmailPostRequest.otpID}] and otpType: [${OtpType.EmailVerification}]"
             )
           )
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(userOtpRow.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
@@ -210,7 +210,7 @@ object UserSignUpService {
               userSignUpConfig.isDev,
             )
           )
-            userDetailsRepository
+            userManagementRepository
               .updateUserDetails(
                 userDetailsRow.userID,
                 OnboardStage.EmailVerified,

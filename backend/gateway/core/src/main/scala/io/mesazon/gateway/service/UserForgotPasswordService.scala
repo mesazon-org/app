@@ -15,7 +15,7 @@ object UserForgotPasswordService {
 
   private final class UserForgotPasswordServiceImpl(
       userForgotPasswordConfig: UserForgotPasswordConfig,
-      userDetailsRepository: UserDetailsRepository,
+      userManagementRepository: UserManagementRepository,
       userActionAttemptRepository: UserActionAttemptRepository,
       userOtpRepository: UserOtpRepository,
       userTokenRepository: UserTokenRepository,
@@ -37,7 +37,7 @@ object UserForgotPasswordService {
       forgotPasswordPostRequest <- userForgotPasswordRequestValidator.validatedForgotPasswordPostRequest(
         forgotPasswordPostRequestSmithy
       )
-      userDetailsRowOpt <- userDetailsRepository.getUserDetailsByEmail(forgotPasswordPostRequest.email)
+      userDetailsRowOpt <- userManagementRepository.getUserDetailsByEmail(forgotPasswordPostRequest.email)
       otpID             <- userDetailsRowOpt match {
         case Some(userDetailsRow) =>
           for {
@@ -139,7 +139,7 @@ object UserForgotPasswordService {
               s"No OTP found for OTP ID [${forgotPasswordVerifyOTPPostRequest.otpID}] and OTP type [${OtpType.ForgotPassword}]"
             )
           )
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(userOtpRow.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
@@ -227,7 +227,7 @@ object UserForgotPasswordService {
         authedUserResetPassword <- jwtService.verifyResetPasswordToken(
           forgotPasswordResetPostRequest.resetPasswordToken
         )
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(authedUserResetPassword.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(

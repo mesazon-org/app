@@ -17,7 +17,7 @@ object UserOnboardService {
       userOnboardConfig: UserOnboardConfig,
       authState: AuthState,
       userCredentialsRepository: UserCredentialsRepository,
-      userDetailsRepository: UserDetailsRepository,
+      userManagementRepository: UserManagementRepository,
       userOtpRepository: UserOtpRepository,
       userActionAttemptRepository: UserActionAttemptRepository,
       emailClient: EmailClient,
@@ -36,7 +36,7 @@ object UserOnboardService {
         authedUser                 <- authState.get
         onboardPasswordPostRequest <- userOnboardRequestValidator
           .validatedOnboardPasswordPostRequest(onboardPasswordPostRequestSmithy)
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
@@ -50,7 +50,7 @@ object UserOnboardService {
         )
         passwordHash <- passwordService.hashPassword(onboardPasswordPostRequest.password)
         _            <- userCredentialsRepository.insertUserCredentials(authedUser.userID, passwordHash)
-        _            <- userDetailsRepository.updateUserDetails(authedUser.userID, OnboardStage.PasswordProvided)
+        _            <- userManagementRepository.updateUserDetails(authedUser.userID, OnboardStage.PasswordProvided)
         _            <- emailClient
           .sendWelcomeEmail(userDetailsRow.email)
           .retry(
@@ -72,7 +72,7 @@ object UserOnboardService {
         authedUser                <- authState.get
         onboardDetailsPostRequest <- userOnboardRequestValidator
           .validatedOnboardDetailsPostRequest(onboardDetailsPostRequestSmithy)
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
@@ -89,7 +89,7 @@ object UserOnboardService {
         // whether the OTP below ends up reused or freshly generated. The unique-constraint check is otherwise
         // never race-safe to pre-check separately, so this real write both persists the details and doubles as
         // the conflict check.
-        _ <- userDetailsRepository.updateUserDetails(
+        _ <- userManagementRepository.updateUserDetails(
           authedUser.userID,
           OnboardStage.PhoneVerification,
           Some(onboardDetailsPostRequest.fullName),
@@ -142,7 +142,7 @@ object UserOnboardService {
         authedUser                          <- authState.get
         onboardVerifyPhoneNumberPostRequest <- userOnboardRequestValidator
           .validatedOnboardVerifyPhoneNumberPostRequest(onboardVerifyPhoneNumberPostRequestSmithy)
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
@@ -192,7 +192,7 @@ object UserOnboardService {
               userOnboardConfig.isDev,
             )
           )
-            userDetailsRepository.updateUserDetails(
+            userManagementRepository.updateUserDetails(
               authedUser.userID,
               OnboardStage.PhoneVerified,
             ) *> userOtpRepository.deleteUserOtp(
@@ -216,7 +216,7 @@ object UserOnboardService {
     override def onboardVerifyPhoneNumberGet(): ServiceTask[smithy.OnboardVerifyPhoneNumberGetResponse] =
       for {
         authedUser     <- authState.get
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(

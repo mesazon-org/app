@@ -5700,7 +5700,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userDetailsRow = arbitrarySample[UserDetailsRow]
             .copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           organizationID               = arbitrarySample[OrganizationID]
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
@@ -6527,160 +6527,159 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "fail with an InternalServerError when the user's account is archived on every endpoint" in withContext {
-        context =>
-          import context.*
+      "fail with an InternalServerError when the user is archived on every endpoint" in withContext { context =>
+        import context.*
 
-          for {
-            userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
-              onboardStage = OnboardStage.PhoneVerified,
-              isArchived = true,
-            )
-            userID                       = userDetailsRowArchived.userID
-            organizationID               = arbitrarySample[OrganizationID]
-            customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
-              .copy(organizationID = organizationID, isArchived = false)
-            customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow]
-              .copy(organizationID = organizationID, isArchived = false)
-            customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
-              organizationID = organizationID,
-              customerID = customerBusinessDetailsRow.customerID,
-              isArchived = false,
-            )
+        for {
+          userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
+            onboardStage = OnboardStage.PhoneVerified,
+            isArchived = true,
+          )
+          userID                       = userDetailsRowArchived.userID
+          organizationID               = arbitrarySample[OrganizationID]
+          customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
+            .copy(organizationID = organizationID, isArchived = false)
+          customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow]
+            .copy(organizationID = organizationID, isArchived = false)
+          customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+            organizationID = organizationID,
+            customerID = customerBusinessDetailsRow.customerID,
+            isArchived = false,
+          )
 
-            _ <- postgresClient.executeQuery(
-              customerBookQueries.insertCustomerIndividualDetailsRow(customerIndividualDetailsRow)
-            )
-            _ <- postgresClient.executeQuery(
-              customerBookQueries.insertCustomerBusinessDetailsRow(customerBusinessDetailsRow)
-            )
-            _ <- postgresClient.executeQuery(
-              customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow))
-            )
+          _ <- postgresClient.executeQuery(
+            customerBookQueries.insertCustomerIndividualDetailsRow(customerIndividualDetailsRow)
+          )
+          _ <- postgresClient.executeQuery(
+            customerBookQueries.insertCustomerBusinessDetailsRow(customerBusinessDetailsRow)
+          )
+          _ <- postgresClient.executeQuery(
+            customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow))
+          )
 
-            customerBookIndividualPostRequestSmithy = arbitrarySample[CustomerBookIndividualPostRequest]
-              .transformInto[smithy.CustomerBookIndividualPostRequest]
-            customerBookBusinessPostRequestSmithy = arbitrarySample[CustomerBookBusinessPostRequest]
-              .transformInto[smithy.CustomerBookBusinessPostRequest]
-            customerBookBatchPostRequest = CustomerBookBatchPostRequest(
-              customerBusinesses = List(
-                arbitrarySample[CustomerBookBusinessPostRequest].copy(customerBusinessContacts = Nil)
-              ),
-              customerIndividuals = List(arbitrarySample[CustomerBookIndividualPostRequest]),
-            )
-            customerBookBatchPostRequestSmithy = customerBookBatchPostRequest
-              .transformInto[smithy.CustomerBookBatchPostRequest]
-            customerBookIndividualPutRequestSmithy = smithy.CustomerBookIndividualPutRequest(
-              fullName = Some("changed name"),
-              emails = Some(Nil),
-              phoneNumbers = Some(Nil),
-              addresses = Some(Nil),
-            )
-            customerBookBusinessPutRequestSmithy = smithy.CustomerBookBusinessPutRequest(
-              businessName = Some("Replacement Business"),
-              taxID = Some(Nullable.Null),
-              customerBusinessContactsInsert = List(smithy.CustomerBusinessContactInsert("Inserted Contact")),
-              customerBusinessContactsUpdate = List(
-                smithy.CustomerBusinessContactUpdate(
-                  customerBusinessContactRow.customerBusinessContactID.value,
-                  fullName = Some("Updated Contact"),
-                )
-              ),
-            )
-            customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
-
-            organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
-            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
-              .copy(organizationID = organizationID, isArchived = false)
-            organizationUserRow = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userID = userID, userRole = organizationUserRole)
-
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived))
-            _ <- postgresClient.executeQuery(
-              for {
-                _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
-                _ <- organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
-              } yield ()
-            )
-
-            accessJwt <- jwtService.generateAccessToken(userID)
-
-            responses <- ZIO.collectAllPar(
-              List(
-                gatewayClient.customerBookIndividualPost[smithy.InternalServerError](
-                  customerBookIndividualPostRequestSmithy,
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.customerBookBusinessPost[smithy.InternalServerError](
-                  customerBookBusinessPostRequestSmithy,
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.customerBookBatchPost[smithy.InternalServerError](
-                  customerBookBatchPostRequestSmithy,
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.customerBookIndividualPut[smithy.InternalServerError](
-                  customerIndividualDetailsRow.customerID,
-                  customerBookIndividualPutRequestSmithy,
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.customerBookBusinessPut[smithy.InternalServerError](
-                  customerBusinessDetailsRow.customerID,
-                  customerBookBusinessPutRequestSmithy,
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.customerBookArchivePut[smithy.InternalServerError](
-                  customerIndividualDetailsRow.customerID,
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.customerBookIndividualGet[smithy.InternalServerError](
-                  customerIndividualDetailsRow.customerID,
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.customerBookBusinessGet[smithy.InternalServerError](
-                  customerBusinessDetailsRow.customerID,
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.customerBookSummaryGet[smithy.InternalServerError](
-                  Nil,
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.customerBookUniquenessGet[smithy.InternalServerError](
-                  Some(customerBookUniquenessGetRequest.name.value),
-                  Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-                  customerBookUniquenessGetRequest.customerID,
-                  Some(organizationID),
-                  Some(accessJwt.accessToken),
-                ),
+          customerBookIndividualPostRequestSmithy = arbitrarySample[CustomerBookIndividualPostRequest]
+            .transformInto[smithy.CustomerBookIndividualPostRequest]
+          customerBookBusinessPostRequestSmithy = arbitrarySample[CustomerBookBusinessPostRequest]
+            .transformInto[smithy.CustomerBookBusinessPostRequest]
+          customerBookBatchPostRequest = CustomerBookBatchPostRequest(
+            customerBusinesses = List(
+              arbitrarySample[CustomerBookBusinessPostRequest].copy(customerBusinessContacts = Nil)
+            ),
+            customerIndividuals = List(arbitrarySample[CustomerBookIndividualPostRequest]),
+          )
+          customerBookBatchPostRequestSmithy = customerBookBatchPostRequest
+            .transformInto[smithy.CustomerBookBatchPostRequest]
+          customerBookIndividualPutRequestSmithy = smithy.CustomerBookIndividualPutRequest(
+            fullName = Some("changed name"),
+            emails = Some(Nil),
+            phoneNumbers = Some(Nil),
+            addresses = Some(Nil),
+          )
+          customerBookBusinessPutRequestSmithy = smithy.CustomerBookBusinessPutRequest(
+            businessName = Some("Replacement Business"),
+            taxID = Some(Nullable.Null),
+            customerBusinessContactsInsert = List(smithy.CustomerBusinessContactInsert("Inserted Contact")),
+            customerBusinessContactsUpdate = List(
+              smithy.CustomerBusinessContactUpdate(
+                customerBusinessContactRow.customerBusinessContactID.value,
+                fullName = Some("Updated Contact"),
               )
-            )
+            ),
+          )
+          customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
 
-            _ = responses.map(_.code) shouldBe List.fill(10)(StatusCode.InternalServerError)
-            _ = responses.map(_.body.left.toOption) shouldBe List.fill(10)(Some(smithy.InternalServerError()))
+          organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationID, isArchived = false)
+          organizationUserRow = arbitrarySample[OrganizationUserRow]
+            .copy(organizationID = organizationID, userID = userID, userRole = organizationUserRole)
 
-            customerIndividualDetailsRowsAll <- postgresClient.executeQuery(
-              customerBookQueries.getAllCustomerIndividualDetailsRowsTesting
-            )
-            customerBusinessDetailsRowsAll <- postgresClient.executeQuery(
-              customerBookQueries.getAllCustomerBusinessDetailsRowsTesting
-            )
-            customerBusinessContactRowsAll <- postgresClient.executeQuery(
-              customerBookQueries.getAllCustomerBusinessContactRowsTesting
-            )
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived))
+          _ <- postgresClient.executeQuery(
+            for {
+              _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+              _ <- organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
+            } yield ()
+          )
 
-            _ = customerIndividualDetailsRowsAll shouldBe List(customerIndividualDetailsRow)
-            _ = customerBusinessDetailsRowsAll shouldBe List(customerBusinessDetailsRow)
-            _ = customerBusinessContactRowsAll shouldBe List(customerBusinessContactRow)
-          } yield ()
+          accessJwt <- jwtService.generateAccessToken(userID)
+
+          responses <- ZIO.collectAllPar(
+            List(
+              gatewayClient.customerBookIndividualPost[smithy.InternalServerError](
+                customerBookIndividualPostRequestSmithy,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookBusinessPost[smithy.InternalServerError](
+                customerBookBusinessPostRequestSmithy,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookBatchPost[smithy.InternalServerError](
+                customerBookBatchPostRequestSmithy,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookIndividualPut[smithy.InternalServerError](
+                customerIndividualDetailsRow.customerID,
+                customerBookIndividualPutRequestSmithy,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookBusinessPut[smithy.InternalServerError](
+                customerBusinessDetailsRow.customerID,
+                customerBookBusinessPutRequestSmithy,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookArchivePut[smithy.InternalServerError](
+                customerIndividualDetailsRow.customerID,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookIndividualGet[smithy.InternalServerError](
+                customerIndividualDetailsRow.customerID,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookBusinessGet[smithy.InternalServerError](
+                customerBusinessDetailsRow.customerID,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookSummaryGet[smithy.InternalServerError](
+                Nil,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookUniquenessGet[smithy.InternalServerError](
+                Some(customerBookUniquenessGetRequest.name.value),
+                Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
+                customerBookUniquenessGetRequest.customerID,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+            )
+          )
+
+          _ = responses.map(_.code) shouldBe List.fill(10)(StatusCode.InternalServerError)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(10)(Some(smithy.InternalServerError()))
+
+          customerIndividualDetailsRowsAll <- postgresClient.executeQuery(
+            customerBookQueries.getAllCustomerIndividualDetailsRowsTesting
+          )
+          customerBusinessDetailsRowsAll <- postgresClient.executeQuery(
+            customerBookQueries.getAllCustomerBusinessDetailsRowsTesting
+          )
+          customerBusinessContactRowsAll <- postgresClient.executeQuery(
+            customerBookQueries.getAllCustomerBusinessContactRowsTesting
+          )
+
+          _ = customerIndividualDetailsRowsAll shouldBe List(customerIndividualDetailsRow)
+          _ = customerBusinessDetailsRowsAll shouldBe List(customerBusinessDetailsRow)
+          _ = customerBusinessContactRowsAll shouldBe List(customerBusinessContactRow)
+        } yield ()
       }
 
       "fail with an InternalServerError when the user does not belong to the organization on every endpoint" in withContext {
@@ -6692,7 +6691,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userDetailsRow = arbitrarySample[UserDetailsRow]
               .copy(onboardStage = onboardStage)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             organizationID               = arbitrarySample[OrganizationID]
             customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]

@@ -109,7 +109,7 @@ Write authentication and organization prerequisites directly in every applicable
     organizationUserRow = arbitrarySample[OrganizationUserRow]
       .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
 
-    _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+    _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
     _ <- postgresClient.executeQuery(organizationManagementQueries.insertOrganizationUserRow(organizationUserRow))
 
     insertEntityPostRequest = arbitrarySample[InsertEntityPostRequest]

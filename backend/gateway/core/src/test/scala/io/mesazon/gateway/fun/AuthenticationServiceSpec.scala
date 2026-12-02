@@ -5,7 +5,7 @@ import io.mesazon.domain.gateway.ServiceError.BadRequestError.InvalidFieldError
 import io.mesazon.domain.gateway.{ActionAttemptType, *}
 import io.mesazon.gateway.config.AuthenticationConfig
 import io.mesazon.gateway.repository.domain.*
-import io.mesazon.gateway.repository.{UserActionAttemptRepository, UserCredentialsRepository, UserDetailsRepository}
+import io.mesazon.gateway.repository.{UserActionAttemptRepository, UserCredentialsRepository, UserManagementRepository}
 import io.mesazon.gateway.service.*
 import io.mesazon.gateway.state.AuthState
 import io.mesazon.gateway.utils.RepositoryArbitraries
@@ -42,7 +42,7 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
         val password = arbitrarySample[Password]
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -101,7 +101,7 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
         val password = arbitrarySample[Password]
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -160,7 +160,7 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
         val password = arbitrarySample[Password]
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -241,7 +241,7 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
           .copy(onboardStage = onboardStage)
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once()
@@ -289,7 +289,7 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
           )
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -342,7 +342,7 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
           )
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -392,7 +392,7 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
         val password = arbitrarySample[Password]
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -430,7 +430,7 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
         val basicCredentials = arbitrarySample[BasicCredentials]
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(basicCredentials.email)
             .failingZIO(ServiceError.InternalServerError.UnexpectedError("Database connection error"))
             .once()
@@ -465,7 +465,7 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
       signInAttemptsBlockDuration = 15.minutes,
     )
 
-    val userDetailsRepositoryMock       = mock[UserDetailsRepository]
+    val userManagementRepositoryMock    = mock[UserManagementRepository]
     val authStateMock                   = mock[AuthState]
     val userActionAttemptRepositoryMock = mock[UserActionAttemptRepository]
     val timeProviderMock                = mock[TimeProvider]
@@ -483,7 +483,7 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
         ZLayer.succeed(userActionAttemptRepositoryMock),
         ZLayer.succeed(timeProviderMock),
         ZLayer.succeed(passwordServiceMock),
-        ZLayer.succeed(userDetailsRepositoryMock),
+        ZLayer.succeed(userManagementRepositoryMock),
         ZLayer.succeed(userCredentialsRepositoryMock),
       )
       .zioValue

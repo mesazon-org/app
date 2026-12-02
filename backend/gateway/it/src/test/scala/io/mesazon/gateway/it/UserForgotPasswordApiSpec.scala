@@ -68,7 +68,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
               )
             userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(userID = userDetailsRow.userID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowForgotPasswordVerifyOTP)
             )
@@ -105,7 +105,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
             _ = mailHogResponse.total shouldBe 1
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
             )
@@ -147,7 +147,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
                 expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowForgotPasswordVerifyOTP)
             )
@@ -183,7 +183,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
             _ = mailHogResponse.total shouldBe 1
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
             )
@@ -224,7 +224,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
                 expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowForgotPasswordVerifyOTP)
             )
@@ -256,7 +256,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
             )
@@ -320,7 +320,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
                 attempts = Attempts.assume(otpResetAttemptsMaxRetries),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
             _ <- postgresClient.executeQuery(
@@ -396,7 +396,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
                 attempts = Attempts.assume(otpResetAttemptsMaxRetries + 1),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowForgotPasswordVerifyOTP)
             )
@@ -423,7 +423,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
             )
@@ -471,7 +471,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -487,7 +487,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
           } yield ()
       }
 
-      "successfully return a made-up OTP ID without storing or sending anything when the email belongs to an archived account" in withContext {
+      "successfully return a made-up OTP ID without storing or sending anything when the email belongs to an archived user" in withContext {
         context =>
           import context.*
 
@@ -495,7 +495,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
             userDetailsRowArchived = arbitrarySample[UserDetailsRow]
               .copy(onboardStage = OnboardStage.PhoneVerified, isArchived = true)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived))
 
             forgotPasswordPostResponse <- gatewayClient.forgotPasswordPost[smithy.InternalServerError](
               userDetailsRowArchived.email
@@ -508,7 +508,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -537,7 +537,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
           userActionAttemptRowsAll <- postgresClient.executeQuery(
             userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -593,7 +593,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
                 tokenType = TokenType.RefreshToken,
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowForgotPassword)
             )
@@ -619,7 +619,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -673,7 +673,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
               expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
             )
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(
             userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowForgotPassword)
           )
@@ -693,7 +693,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
           userActionAttemptRowsAll <- postgresClient.executeQuery(
             userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -756,7 +756,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
               expiresAt = ExpiresAt(instantNow.minusSeconds(100)),
             )
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(
             userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowForgotPassword)
           )
@@ -776,7 +776,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
           userActionAttemptRowsAll <- postgresClient.executeQuery(
             userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -845,7 +845,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
                 attempts = Attempts.assume(otpVerifyAttemptsMaxRetries + 1),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowForgotPassword)
             )
@@ -868,7 +868,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
 
             _ = userDetailsRowsAll should have size 1
             _ = userDetailsRowsAll.head shouldBe userDetailsRow
@@ -927,7 +927,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
           userActionAttemptRowsAll <- postgresClient.executeQuery(
             userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -962,7 +962,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
           userActionAttemptRowsAll <- postgresClient.executeQuery(
             userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -990,7 +990,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
               .copy(onboardStage = onboardStage)
             userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(userID = userDetailsRow.userID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
 
             resetPasswordJwt <- jwtService.generateResetPasswordToken(userDetailsRow.userID)
@@ -1019,7 +1019,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
             _ = mailHogResponse.total shouldBe 1
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -1082,7 +1082,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -1117,7 +1117,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
           userActionAttemptRowsAll <- postgresClient.executeQuery(
             userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -1142,7 +1142,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
             .copy(onboardStage = onboardStage)
           userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(userID = userDetailsRow.userID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
 
           refreshJwt <- jwtService.generateRefreshToken(userDetailsRow.userID)
@@ -1172,7 +1172,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
           userActionAttemptRowsAll <- postgresClient.executeQuery(
             userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -1196,7 +1196,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
             .copy(onboardStage = onboardStage)
           userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(userID = userDetailsRow.userID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
 
           resetPasswordJwt <- jwtService.generateResetPasswordToken(userDetailsRow.userID)
@@ -1216,7 +1216,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
           userActionAttemptRowsAll <- postgresClient.executeQuery(
             userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -1268,11 +1268,11 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
             userCredentialsRowForgotPasswordReset = arbitrarySample[UserCredentialsRow]
               .copy(userID = userDetailsRowForgotPasswordReset.userID)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowForgotPassword))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowForgotPassword))
             _ <- postgresClient.executeQuery(
-              userDetailsQueries.insertUserDetails(userDetailsRowForgotPasswordVerifyOTP)
+              userManagementQueries.insertUserDetails(userDetailsRowForgotPasswordVerifyOTP)
             )
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowForgotPasswordReset))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowForgotPasswordReset))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowForgotPasswordVerifyOTP))
             _ <- postgresClient.executeQuery(
               userCredentialsQueries.insertUserCredentials(userCredentialsRowForgotPasswordReset)
@@ -1303,7 +1303,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -1367,7 +1367,7 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting

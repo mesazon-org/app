@@ -5,7 +5,11 @@ import io.mesazon.domain.gateway.*
 import io.mesazon.gateway.config.*
 import io.mesazon.gateway.repository.AuthorizationRepository
 import io.mesazon.gateway.repository.domain.*
-import io.mesazon.gateway.repository.queries.{AuthorizationQueries, OrganizationManagementQueries, UserDetailsQueries}
+import io.mesazon.gateway.repository.queries.{
+  AuthorizationQueries,
+  OrganizationManagementQueries,
+  UserManagementQueries,
+}
 import io.mesazon.gateway.utils.*
 import io.mesazon.test.postgresql.*
 import io.mesazon.test.postgresql.PostgreSQLTestClient.PostgreSQLTestClientConfig
@@ -56,7 +60,7 @@ class AuthorizationRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, 
         for {
           userDetailsRow = arbitrarySample[UserDetailsRow]
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           userAccessRowOpt <- authorizationRepository.getUserAccess(userDetailsRow.userID)
 
@@ -70,7 +74,7 @@ class AuthorizationRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, 
         for {
           userDetailsRow = arbitrarySample[UserDetailsRow].copy(isArchived = true)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           userAccessRowOpt <- authorizationRepository.getUserAccess(userDetailsRow.userID)
 
@@ -104,7 +108,7 @@ class AuthorizationRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, 
               userID = userDetailsRow.userID,
             )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
               for {
                 _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
@@ -138,7 +142,7 @@ class AuthorizationRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, 
             userID = userDetailsRow.userID,
           )
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(
             for {
               _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
@@ -166,7 +170,7 @@ class AuthorizationRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, 
             userID = userDetailsRow.userID,
           )
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(
             for {
               _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRowArchived)
@@ -204,8 +208,8 @@ class AuthorizationRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, 
 
           _ = userDetailsRow.userID shouldNot equal(userDetailsRowOther.userID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowOther))
           _ <- postgresClient.executeQuery(
             for {
               _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
@@ -242,7 +246,7 @@ class AuthorizationRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, 
           userDetailsRow            = arbitrarySample[UserDetailsRow]
           organizationIDNonExisting = arbitrarySample[OrganizationID]
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           organizationAccessRowOpt <- authorizationRepository.getOrganizationAccess(
             organizationIDNonExisting,
@@ -284,7 +288,7 @@ class AuthorizationRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, 
   private final case class Context(
       repositoryConfig: RepositoryConfig,
       postgresClient: PostgreSQLTestClient,
-      userDetailsQueries: UserDetailsQueries,
+      userManagementQueries: UserManagementQueries,
       organizationManagementQueries: OrganizationManagementQueries,
       authorizationRepository: AuthorizationRepository,
   )
@@ -305,7 +309,7 @@ class AuthorizationRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, 
         ZLayer.succeed(withContainers(PostgreSQLTestClientConfig.from(_))),
         PostgreSQLTestClient.liveScoped,
         ZLayer.service[PostgreSQLTestClient].flatMap(_.get.databaseLive),
-        UserDetailsQueries.live,
+        UserManagementQueries.live,
         OrganizationManagementQueries.live,
         AuthorizationQueries.live,
         AuthorizationRepository.live,

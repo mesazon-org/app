@@ -55,7 +55,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userDetailsRow = arbitrarySample[UserDetailsRow]
               .copy(onboardStage = onboardStage, phoneNumber = None, fullName = None)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             onboardPasswordPostRequest = arbitrarySample[smithy.OnboardPasswordPostRequest]
               .copy(password = "ValidPassword123!")
@@ -76,7 +76,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 1
 
-            userDetailsRowsAll     <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll     <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userCredentialsRowsAll <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
 
             _ = userDetailsRowsAll should have size 1
@@ -147,7 +147,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 actionAttemptType = ActionAttemptType.PhoneVerificationVerifyOTP,
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowPhoneVerificationVerifyOTP)
             )
@@ -197,7 +197,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
             )
@@ -227,7 +227,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 phoneNumber = Some(phoneNumberExisting),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
               .copy(
@@ -269,7 +269,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
 
             _ = userDetailsRowsAll should have size 1
             _ = userDetailsRowsAll.head shouldBe userDetailsRow.copy(
@@ -316,7 +316,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 actionAttemptType = ActionAttemptType.PhoneVerificationVerifyOTP,
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
             _ <- postgresClient.executeQuery(
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowPhoneVerificationVerifyOTP)
@@ -348,7 +348,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -396,7 +396,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 actionAttemptType = ActionAttemptType.PhoneVerificationVerifyOTP,
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowStale))
             _ <- postgresClient.executeQuery(
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowPhoneVerificationVerifyOTP)
@@ -444,7 +444,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
             )
@@ -484,7 +484,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 expiresAt = ExpiresAt(instantNow.plusSeconds(otpExpiresInSeconds)),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
 
             onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
@@ -512,7 +512,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = mailHogResponse.total shouldBe 0
 
             userOtpRowsAll     <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
-            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
 
             _ = userOtpRowsAll shouldBe List(userOtpRow)
             _ = userDetailsRowsAll should have size 1
@@ -551,7 +551,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll     <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
 
           _ = userDetailsRowsAll shouldBe empty
@@ -574,8 +574,8 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userDetailsRowOther = arbitrarySample[UserDetailsRow]
               .copy(onboardStage = onboardStageOtherNotVerified, phoneNumber = Some(phoneNumberOther))
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowOther))
 
             onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
               .copy(
@@ -601,7 +601,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -645,8 +645,8 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = phoneNumberOther shouldNot equal(phoneNumberExisting)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowOther))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
 
             onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
@@ -673,7 +673,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -709,7 +709,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
 
             onboardVerifyPhoneNumberPostRequest = arbitrarySample[smithy.OnboardVerifyPhoneNumberPostRequest]
@@ -732,7 +732,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -777,7 +777,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 attempts = Attempts.assume(otpVerifyAttemptsMaxRetries), // stored one ahead: this call is attempt max
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
             _ <- postgresClient.executeQuery(
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowPhoneVerificationVerifyOTP)
@@ -799,7 +799,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               smithy.OnboardStage.PhoneVerified
             )
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -837,7 +837,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
 
             onboardVerifyPhoneNumberPostRequest = arbitrarySample[smithy.OnboardVerifyPhoneNumberPostRequest]
@@ -857,7 +857,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -930,7 +930,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 expiresAt = ExpiresAt(instantNow.minusSeconds(10)),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
 
             onboardVerifyPhoneNumberPostRequest = arbitrarySample[smithy.OnboardVerifyPhoneNumberPostRequest]
@@ -951,7 +951,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -983,7 +983,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               phoneNumber = Some(arbitrarySample[PhoneNumber]),
             )
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1001,7 +1001,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
           userActionAttemptRowsAll <- postgresClient.executeQuery(
             userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -1037,7 +1037,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = userIDOther shouldNot equal(userDetailsRow.userID)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowOther))
 
           onboardVerifyPhoneNumberPostRequest = arbitrarySample[smithy.OnboardVerifyPhoneNumberPostRequest]
@@ -1057,7 +1057,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
           userActionAttemptRowsAll <- postgresClient.executeQuery(
             userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -1094,7 +1094,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowOtherType))
 
             onboardVerifyPhoneNumberPostRequest = arbitrarySample[smithy.OnboardVerifyPhoneNumberPostRequest]
@@ -1115,7 +1115,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -1157,7 +1157,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                   Attempts.assume(otpVerifyAttemptsMaxRetries + 1), // stored one ahead: this call is attempt max + 1
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
             _ <- postgresClient.executeQuery(
               userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowPhoneVerificationVerifyOTP)
@@ -1182,7 +1182,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
               userActionAttemptQueries.getAllUserActionAttemptsTesting
@@ -1222,7 +1222,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               expiresAt = ExpiresAt(instantNow.plusSeconds(otpExpiresInSeconds)),
             )
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
@@ -1239,7 +1239,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll     <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
 
           _ = userDetailsRowsAll shouldBe List(userDetailsRow)
@@ -1268,7 +1268,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               expiresAt = ExpiresAt(instantNow),
             )
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
@@ -1284,7 +1284,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll     <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
 
           _ = userDetailsRowsAll shouldBe List(userDetailsRow)
@@ -1315,7 +1315,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
@@ -1330,7 +1330,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
 
             _ = userDetailsRowsAll shouldBe List(userDetailsRow)
@@ -1350,7 +1350,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
               phoneNumber = Some(arbitrarySample[PhoneNumber]),
             )
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1365,7 +1365,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll     <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
 
           _ = userDetailsRowsAll shouldBe List(userDetailsRow)
@@ -1403,7 +1403,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userCredentialsRowsAll   <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
           userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
           userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1452,7 +1452,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = mailHogResponse.total shouldBe 0
 
-          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userCredentialsRowsAll   <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
           userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
           userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -1509,13 +1509,13 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
               )
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOnboardPassword))
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOnboardDetails))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowOnboardPassword))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowOnboardDetails))
             _ <- postgresClient.executeQuery(
-              userDetailsQueries.insertUserDetails(userDetailsRowOnboardVerifyPhoneNumberPost)
+              userManagementQueries.insertUserDetails(userDetailsRowOnboardVerifyPhoneNumberPost)
             )
             _ <- postgresClient.executeQuery(
-              userDetailsQueries.insertUserDetails(userDetailsRowOnboardVerifyPhoneNumberGet)
+              userManagementQueries.insertUserDetails(userDetailsRowOnboardVerifyPhoneNumberGet)
             )
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowOnboardVerifyPhoneNumberPost))
 
@@ -1564,7 +1564,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll     <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll     <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userCredentialsRowsAll <- postgresClient.executeQuery(
               userCredentialsQueries.getAllUserCredentialsTesting
             )
@@ -1624,7 +1624,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = mailHogResponse.total shouldBe 0
 
-            userDetailsRowsAll     <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userDetailsRowsAll     <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userCredentialsRowsAll <- postgresClient.executeQuery(
               userCredentialsQueries.getAllUserCredentialsTesting
             )
@@ -1640,65 +1640,64 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "fail with an InternalServerError when the user's account is archived on every endpoint" in withContext {
-        context =>
-          import context.*
+      "fail with an InternalServerError when the user is archived on every endpoint" in withContext { context =>
+        import context.*
 
-          for {
-            userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
-              onboardStage = OnboardStage.PhoneVerified,
-              isArchived = true,
+        for {
+          userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
+            onboardStage = OnboardStage.PhoneVerified,
+            isArchived = true,
+          )
+          userID = userDetailsRowArchived.userID
+
+          onboardPasswordPostRequest = arbitrarySample[smithy.OnboardPasswordPostRequest]
+            .copy(password = "ValidPassword123!")
+          onboardDetailsPostRequest           = arbitrarySample[smithy.OnboardDetailsPostRequest]
+          onboardVerifyPhoneNumberPostRequest = arbitrarySample[smithy.OnboardVerifyPhoneNumberPostRequest]
+
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived))
+
+          accessJwt <- jwtService.generateAccessToken(userID)
+
+          responses <- ZIO.collectAllPar(
+            List(
+              gatewayClient.onboardPasswordPost[smithy.InternalServerError](
+                onboardPasswordPostRequest,
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.onboardDetailsPost[smithy.InternalServerError](
+                onboardDetailsPostRequest,
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.onboardVerifyPhoneNumberPost[smithy.InternalServerError](
+                onboardVerifyPhoneNumberPostRequest,
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.onboardVerifyPhoneNumberGet[smithy.InternalServerError](Some(accessJwt.accessToken)),
             )
-            userID = userDetailsRowArchived.userID
+          )
 
-            onboardPasswordPostRequest = arbitrarySample[smithy.OnboardPasswordPostRequest]
-              .copy(password = "ValidPassword123!")
-            onboardDetailsPostRequest           = arbitrarySample[smithy.OnboardDetailsPostRequest]
-            onboardVerifyPhoneNumberPostRequest = arbitrarySample[smithy.OnboardVerifyPhoneNumberPostRequest]
+          _ = responses.map(_.code) shouldBe List.fill(4)(StatusCode.InternalServerError)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(4)(Some(smithy.InternalServerError()))
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived))
+          mailHogResponse <- mailHogClient.readInbox()
 
-            accessJwt <- jwtService.generateAccessToken(userID)
+          _ = mailHogResponse.total shouldBe 0
 
-            responses <- ZIO.collectAllPar(
-              List(
-                gatewayClient.onboardPasswordPost[smithy.InternalServerError](
-                  onboardPasswordPostRequest,
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.onboardDetailsPost[smithy.InternalServerError](
-                  onboardDetailsPostRequest,
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.onboardVerifyPhoneNumberPost[smithy.InternalServerError](
-                  onboardVerifyPhoneNumberPostRequest,
-                  Some(accessJwt.accessToken),
-                ),
-                gatewayClient.onboardVerifyPhoneNumberGet[smithy.InternalServerError](Some(accessJwt.accessToken)),
-              )
-            )
+          userDetailsRowsAll     <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
+          userCredentialsRowsAll <- postgresClient.executeQuery(
+            userCredentialsQueries.getAllUserCredentialsTesting
+          )
+          userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+          userActionAttemptRowsAll <- postgresClient.executeQuery(
+            userActionAttemptQueries.getAllUserActionAttemptsTesting
+          )
 
-            _ = responses.map(_.code) shouldBe List.fill(4)(StatusCode.InternalServerError)
-            _ = responses.map(_.body.left.toOption) shouldBe List.fill(4)(Some(smithy.InternalServerError()))
-
-            mailHogResponse <- mailHogClient.readInbox()
-
-            _ = mailHogResponse.total shouldBe 0
-
-            userDetailsRowsAll     <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
-            userCredentialsRowsAll <- postgresClient.executeQuery(
-              userCredentialsQueries.getAllUserCredentialsTesting
-            )
-            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
-            userActionAttemptRowsAll <- postgresClient.executeQuery(
-              userActionAttemptQueries.getAllUserActionAttemptsTesting
-            )
-
-            _ = userDetailsRowsAll shouldBe List(userDetailsRowArchived)
-            _ = userCredentialsRowsAll shouldBe empty
-            _ = userOtpRowsAll shouldBe empty
-            _ = userActionAttemptRowsAll shouldBe empty
-          } yield ()
+          _ = userDetailsRowsAll shouldBe List(userDetailsRowArchived)
+          _ = userCredentialsRowsAll shouldBe empty
+          _ = userOtpRowsAll shouldBe empty
+          _ = userActionAttemptRowsAll shouldBe empty
+        } yield ()
       }
     }
   }

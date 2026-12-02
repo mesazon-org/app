@@ -22,7 +22,7 @@ object OrganizationManagementService {
       organizationManagementConfig: OrganizationManagementConfig,
       authState: AuthState,
       organizationManagementRepository: OrganizationManagementRepository,
-      userDetailsRepository: UserDetailsRepository,
+      userManagementRepository: UserManagementRepository,
       emailClient: EmailClient,
       s3ClientOrganizationMedia: S3ClientOrganizationMedia,
       organizationManagementRequestValidator: OrganizationManagementRequestValidator,
@@ -114,7 +114,7 @@ object OrganizationManagementService {
         .validatedOrganizationManagementOrganizationPostRequest(
           organizationManagementOrganizationPostRequestSmithy
         )
-      userDetailsRow <- userDetailsRepository
+      userDetailsRow <- userManagementRepository
         .getUserDetails(authedUser.userID)
         .someOrFail(
           ServiceError.InternalServerError.UnexpectedError(
@@ -173,7 +173,7 @@ object OrganizationManagementService {
             s"Organization users not found for organizationID: [$organizationID]"
           )
         )
-      userDetailsRows <- userDetailsRepository.getUserDetailsByUserIDs(userIDs)
+      userDetailsRows <- userManagementRepository.getUserDetailsByUserIDs(userIDs)
       organizationUserRowByUserID = organizationWithUsersRow.organizationUserRows
         .map(organizationUserRow => organizationUserRow.userID -> organizationUserRow)
         .toMap
@@ -238,7 +238,7 @@ object OrganizationManagementService {
         OrganizationID(organizationID),
         userIDs,
       )
-      userDetailsRows <- userDetailsRepository.getUserDetailsByUserIDs(userIDs)
+      userDetailsRows <- userManagementRepository.getUserDetailsByUserIDs(userIDs)
       userDetailsRowUserIDs       = userDetailsRows.map(_.userID).toSet
       organizationUserRowByUserID = organizationUserRows
         .filter(organizationUserRow => userDetailsRowUserIDs.contains(organizationUserRow.userID))
@@ -344,7 +344,7 @@ object OrganizationManagementService {
           )
         )
       )
-      _ <- userDetailsRepository
+      _ <- userManagementRepository
         .getUserDetails(userIDOwnerNew)
         .someOrFail(
           ServiceError.ForbiddenError.InvalidAction(

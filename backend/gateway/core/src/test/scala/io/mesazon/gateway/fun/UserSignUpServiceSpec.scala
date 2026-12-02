@@ -44,8 +44,8 @@ class UserSignUpServiceSpec
           )
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail.expects(userDetailsRow.email).returningZIO(None).once(),
-          userDetailsRepositoryMock.insertUserDetails
+          userManagementRepositoryMock.getUserDetailsByEmail.expects(userDetailsRow.email).returningZIO(None).once(),
+          userManagementRepositoryMock.insertUserDetails
             .expects(userDetailsRow.email, OnboardStage.EmailVerification)
             .returningZIO(userDetailsRow)
             .once(),
@@ -112,7 +112,7 @@ class UserSignUpServiceSpec
         )
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -131,7 +131,7 @@ class UserSignUpServiceSpec
             .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationOtpLifetime)
             .returningZIO(userActionAttemptRow)
             .once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
             .returnsZIOUnit
             .once(),
@@ -202,7 +202,7 @@ class UserSignUpServiceSpec
         )
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -221,7 +221,7 @@ class UserSignUpServiceSpec
             .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationOtpLifetime)
             .returningZIO(userActionAttemptRow)
             .once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
             .returnsZIOUnit
             .once(),
@@ -290,7 +290,7 @@ class UserSignUpServiceSpec
           )
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -317,7 +317,7 @@ class UserSignUpServiceSpec
             .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
             .returnsZIOUnit
             .once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
             .returnsZIOUnit
             .once(),
@@ -370,7 +370,7 @@ class UserSignUpServiceSpec
           )
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -393,7 +393,7 @@ class UserSignUpServiceSpec
             .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
             .returnsZIOUnit
             .once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
             .returnsZIOUnit
             .once(),
@@ -452,7 +452,7 @@ class UserSignUpServiceSpec
           )
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -475,7 +475,7 @@ class UserSignUpServiceSpec
             .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
             .returnsZIOUnit
             .once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
             .returnsZIOUnit
             .once(),
@@ -525,7 +525,7 @@ class UserSignUpServiceSpec
         val otpID = arbitrarySample[OtpID]
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -555,16 +555,16 @@ class UserSignUpServiceSpec
         )
       }
 
-      "successfully fake sign up, storing and sending nothing, when the email belongs to an archived account" in new TestContext {
+      "successfully fake sign up, storing and sending nothing, when the email belongs to an archived user" in new TestContext {
         val email = arbitrarySample[Email]
         val otpID = arbitrarySample[OtpID]
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(email)
             .returningZIO(None)
             .once(),
-          userDetailsRepositoryMock.insertUserDetails
+          userManagementRepositoryMock.insertUserDetails
             .expects(email, OnboardStage.EmailVerification)
             .failingZIO(
               ServiceError.ConflictError.UniqueConstraintViolation(
@@ -629,7 +629,7 @@ class UserSignUpServiceSpec
         val sendEmailVerificationEmailCounter = counterRef.zioValue
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -652,7 +652,7 @@ class UserSignUpServiceSpec
             .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
             .returnsZIOUnit
             .once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
             .returnsZIOUnit
             .once(),
@@ -708,8 +708,8 @@ class UserSignUpServiceSpec
         val sendEmailVerificationEmailCounter = counterRef.zioValue
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail.expects(userDetailsRow.email).returningZIO(None).once(),
-          userDetailsRepositoryMock.insertUserDetails
+          userManagementRepositoryMock.getUserDetailsByEmail.expects(userDetailsRow.email).returningZIO(None).once(),
+          userManagementRepositoryMock.insertUserDetails
             .expects(userDetailsRow.email, OnboardStage.EmailVerification)
             .returningZIO(userDetailsRow)
             .once(),
@@ -778,13 +778,16 @@ class UserSignUpServiceSpec
             .expects(userOtpRow.otpID, OtpType.EmailVerification)
             .returningZIO(Some(userOtpRow))
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(Some(userDetailsRow)).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(userOtpRow.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
             .expects(userOtpRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
             .returningZIO(userActionAttemptRow)
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(userOtpRow.userID, OnboardStage.EmailVerified, None, None)
             .returnsZIOUnit
             .once(),
@@ -855,13 +858,16 @@ class UserSignUpServiceSpec
             .expects(userOtpRow.otpID, OtpType.EmailVerification)
             .returningZIO(Some(userOtpRow))
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(Some(userDetailsRow)).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(userOtpRow.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
             .expects(userOtpRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
             .returningZIO(userActionAttemptRow)
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(userOtpRow.userID, OnboardStage.EmailVerified, None, None)
             .returnsZIOUnit
             .once(),
@@ -968,7 +974,10 @@ class UserSignUpServiceSpec
             .expects(userOtpRow.otpID, OtpType.EmailVerification)
             .returningZIO(Some(userOtpRow))
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(Some(userDetailsRow)).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(userOtpRow.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
         )
 
         val userSignUpService = buildUserSignUpServiceLive()
@@ -1013,7 +1022,10 @@ class UserSignUpServiceSpec
             .expects(userOtpRow.otpID, OtpType.EmailVerification)
             .returningZIO(Some(userOtpRow))
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(Some(userDetailsRow)).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(userOtpRow.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
             .expects(userOtpRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
             .returningZIO(userActionAttemptRow)
@@ -1065,7 +1077,10 @@ class UserSignUpServiceSpec
             .expects(userOtpRow.otpID, OtpType.EmailVerification)
             .returningZIO(Some(userOtpRow))
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(Some(userDetailsRow)).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(userOtpRow.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
             .expects(userOtpRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
             .returningZIO(userActionAttemptRow)
@@ -1111,7 +1126,10 @@ class UserSignUpServiceSpec
             .expects(userOtpRow.otpID, OtpType.EmailVerification)
             .returningZIO(Some(userOtpRow))
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(Some(userDetailsRow)).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(userOtpRow.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
             .expects(userOtpRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
             .returningZIO(userActionAttemptRow)
@@ -1157,7 +1175,10 @@ class UserSignUpServiceSpec
             .expects(userOtpRow.otpID, OtpType.EmailVerification)
             .returningZIO(Some(userOtpRow))
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(Some(userDetailsRow)).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(userOtpRow.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
             .expects(userOtpRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
             .returningZIO(userActionAttemptRow)
@@ -1201,7 +1222,7 @@ class UserSignUpServiceSpec
       otpVerifyAttemptsMaxRetries = 5,
     )
 
-    val userDetailsRepositoryMock       = mock[UserDetailsRepository]
+    val userManagementRepositoryMock    = mock[UserManagementRepository]
     val userTokenRepositoryMock         = mock[UserTokenRepository]
     val userOtpRepositoryMock           = mock[UserOtpRepository]
     val userActionAttemptRepositoryMock = mock[UserActionAttemptRepository]
@@ -1219,7 +1240,7 @@ class UserSignUpServiceSpec
           ZLayer.succeed(userSignUpConfig.copy(isDev = isDev)),
           EmailValidator.live,
           UserSignUpRequestValidator.live,
-          ZLayer.succeed(userDetailsRepositoryMock),
+          ZLayer.succeed(userManagementRepositoryMock),
           ZLayer.succeed(userTokenRepositoryMock),
           ZLayer.succeed(userOtpRepositoryMock),
           ZLayer.succeed(userActionAttemptRepositoryMock),
