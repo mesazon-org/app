@@ -15,6 +15,7 @@ trait UserOtpRepository {
       otpType: OtpType,
       otp: Otp,
       expiresAt: ExpiresAt,
+      data: Option[UserOtpData],
   ): IO[ServiceError, UserOtpRow]
 
   def getUserOtp(
@@ -61,6 +62,7 @@ object UserOtpRepository {
         otpType: OtpType,
         otp: Otp,
         expiresAt: ExpiresAt,
+        data: Option[UserOtpData],
     ): IO[ServiceError, UserOtpRow] = for {
       instantNow <- timeProvider.instantNow
       otpID      <- idGenerator.generateID
@@ -70,7 +72,16 @@ object UserOtpRepository {
             .fromEither(_)
             .mapError(e => ServiceError.InternalServerError.UnexpectedError(s"Failed to construct OTP ID: [$e]"))
         )
-      userOtpRow = UserOtpRow(otpID, userID, otp, otpType, CreatedAt(instantNow), UpdatedAt(instantNow), expiresAt)
+      userOtpRow = UserOtpRow(
+        otpID,
+        userID,
+        otp,
+        otpType,
+        data,
+        CreatedAt(instantNow),
+        UpdatedAt(instantNow),
+        expiresAt,
+      )
       _ <- database
         .transactionOrWiden(
           for {

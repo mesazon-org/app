@@ -19,6 +19,10 @@ enum TapirServerError(val code: String, val message: String, val schemaName: Str
   // 409 Conflict
   case ConflictError extends TapirServerError("CONFLICT_ERROR", "Conflict", "ConflictResponseContent")
 
+  // 429 Too Many Requests
+  case TooManyRequestsError
+      extends TapirServerError("TOO_MANY_REQUESTS_ERROR", "Too many requests", "TooManyRequestsResponseContent")
+
   // 500 Internal Server Error
   case InternalServerError
       extends TapirServerError("INTERNAL_SERVER_ERROR", "Internal server error", "InternalServerErrorResponseContent")

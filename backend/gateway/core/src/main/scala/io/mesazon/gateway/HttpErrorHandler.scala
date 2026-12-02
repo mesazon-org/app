@@ -45,6 +45,9 @@ object HttpErrorHandler {
       case error: ServiceError.ConflictError =>
         logWarning(error)
           .as(smithy.Conflict(message = error.message))
+      case error: ServiceError.TooManyRequestsError =>
+        logWarning(error)
+          .as(smithy.TooManyRequests())
       case error: ServiceError.InternalServerError =>
         logWarning(error)
           .as(smithy.InternalServerError())
@@ -71,6 +74,9 @@ object HttpErrorHandler {
       case error: ServiceError.ConflictError =>
         logWarning(error)
           .as(TapirServerError.ConflictError)
+      case error: ServiceError.TooManyRequestsError =>
+        logWarning(error)
+          .as(TapirServerError.TooManyRequestsError)
       case error: ServiceError.InternalServerError =>
         logWarning(error)
           .as(TapirServerError.InternalServerError)

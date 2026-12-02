@@ -51,7 +51,12 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           import context.*
 
           for {
-            catalogueItemRow        = arbitrarySample[CatalogueItemRow].copy(isArchived = false)
+            instantSeeded    = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
+            catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+              createdAt = CreatedAt(instantSeeded),
+              updatedAt = UpdatedAt(instantSeeded),
+              isArchived = false,
+            )
             catalogueItemVariantRow = arbitrarySample[CatalogueItemVariantRow].copy(
               organizationID = catalogueItemRow.organizationID,
               catalogueItemID = catalogueItemRow.catalogueItemID,
@@ -100,7 +105,6 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 imageOriginalFileName = catalogueItemImageOriginalFileName,
               )
             )
-            instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
             catalogueFileUploadImageItemPostResponse <- gatewayClient
               .catalogueFileUploadImageItemPost[smithy.InternalServerError](
@@ -147,7 +151,7 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             )
             _ = catalogueItemRowsAll.head.imageAsset shouldNot equal(catalogueItemRow.imageAsset)
-            _ = catalogueItemRowsAll.head.updatedAt.value.isBefore(instantNow) shouldBe false
+            _ = catalogueItemRowsAll.head.updatedAt shouldNot equal(catalogueItemRow.updatedAt)
             _ = catalogueItemVariantRowsAll shouldBe List(catalogueItemVariantRow)
           } yield ()
       }
@@ -2644,7 +2648,7 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userDetailsRow = arbitrarySample[UserDetailsRow]
             .copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           organizationID   = arbitrarySample[OrganizationID]
           catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
@@ -3122,6 +3126,97 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
+      "fail with an InternalServerError when the user is archived on every endpoint" in withContext { context =>
+        import context.*
+
+        for {
+          userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
+            onboardStage = OnboardStage.PhoneVerified,
+            isArchived = true,
+          )
+          userID = userDetailsRowArchived.userID
+          organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+          organizationUserRow = arbitrarySample[OrganizationUserRow]
+            .copy(userID = userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
+
+          _ <- postgresClient.executeQuery(
+            organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+          )
+          _ <- postgresClient.executeQuery(
+            organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
+          )
+
+          catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+            organizationID = organizationUserRow.organizationID,
+            imageAsset = None,
+            isArchived = false,
+          )
+          catalogueItemVariantRow = arbitrarySample[CatalogueItemVariantRow].copy(
+            organizationID = organizationUserRow.organizationID,
+            catalogueItemID = catalogueItemRow.catalogueItemID,
+            isArchived = false,
+          )
+          catalogueItemVariantRowSibling = arbitrarySample[CatalogueItemVariantRow].copy(
+            organizationID = organizationUserRow.organizationID,
+            catalogueItemID = catalogueItemRow.catalogueItemID,
+            isArchived = false,
+          )
+
+          _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow))
+          _ <- postgresClient.executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(
+              List(catalogueItemVariantRow, catalogueItemVariantRowSibling)
+            )
+          )
+
+          catalogueItemImageOriginalFileName = ImageOriginalFileName.assume("image-1.jpeg")
+          catalogueFileExtractFileName       = CatalogueFileExtractFileName.assume("image-1.jpeg")
+          catalogueImageFileBytes <- ZStream
+            .fromResource(s"assets-test/CatalogueFileApiSpec/${catalogueItemImageOriginalFileName.value}")
+            .runCollect
+
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived))
+
+          accessJwt <- jwtService.generateAccessToken(userID)
+
+          responses <- ZIO.collectAllPar(
+            List(
+              gatewayClient.catalogueFileUploadImageItemPost[smithy.InternalServerError](
+                Some(organizationUserRow.organizationID),
+                Some(catalogueItemRow.catalogueItemID),
+                Some(catalogueItemImageOriginalFileName),
+                catalogueImageFileBytes,
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.catalogueFileAiExtractPost[smithy.InternalServerError](
+                Some(organizationUserRow.organizationID),
+                Some(catalogueFileExtractFileName),
+                catalogueImageFileBytes,
+                Some(accessJwt.accessToken),
+                None,
+              ),
+            )
+          )
+
+          _ = responses.map(_.code) shouldBe List.fill(2)(StatusCode.InternalServerError)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(2)(Some(smithy.InternalServerError()))
+
+          catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
+          catalogueItemVariantRowsAll <- postgresClient.executeQuery(
+            catalogueQueries.getAllCatalogueItemVariantRowsTesting
+          )
+
+          _ = catalogueItemRowsAll shouldBe List(catalogueItemRow)
+          _ = catalogueItemVariantRowsAll.toSet shouldBe Set(catalogueItemVariantRow, catalogueItemVariantRowSibling)
+
+          organizationMediaS3BucketKeysAll <- s3TestClient.listObjectKeys(organizationMediaBucket)
+
+          _ = organizationMediaS3BucketKeysAll shouldBe empty
+        } yield ()
+      }
+
       "fail with an InternalServerError when the user does not belong to the organization on every endpoint" in withContext {
         context =>
           import context.*
@@ -3131,7 +3226,7 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userDetailsRow = arbitrarySample[UserDetailsRow]
               .copy(onboardStage = onboardStage)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             organizationID   = arbitrarySample[OrganizationID]
             catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(

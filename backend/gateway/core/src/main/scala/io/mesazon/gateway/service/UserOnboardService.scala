@@ -17,7 +17,7 @@ object UserOnboardService {
       userOnboardConfig: UserOnboardConfig,
       authState: AuthState,
       userCredentialsRepository: UserCredentialsRepository,
-      userDetailsRepository: UserDetailsRepository,
+      userManagementRepository: UserManagementRepository,
       userOtpRepository: UserOtpRepository,
       userActionAttemptRepository: UserActionAttemptRepository,
       emailClient: EmailClient,
@@ -36,11 +36,11 @@ object UserOnboardService {
         authedUser                 <- authState.get
         onboardPasswordPostRequest <- userOnboardRequestValidator
           .validatedOnboardPasswordPostRequest(onboardPasswordPostRequestSmithy)
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
-              s"User details not found for userID: [${authedUser.userID}]"
+              s"User details not found for userID: [${authedUser.userID}] or the user is archived"
             )
           )
         _ <- verifyOnboardStage(
@@ -48,19 +48,18 @@ object UserOnboardService {
           onboardStageUser = userDetailsRow.onboardStage,
           onboardStagesAllowed = List(OnboardStage.EmailVerified),
         )
-        passwordHash          <- passwordService.hashPassword(onboardPasswordPostRequest.password)
-        _                     <- userCredentialsRepository.insertUserCredentials(authedUser.userID, passwordHash)
-        userDetailsRowUpdated <- userDetailsRepository
-          .updateUserDetails(authedUser.userID, OnboardStage.PasswordProvided)
-        _ <- emailClient
-          .sendWelcomeEmail(userDetailsRowUpdated.email)
+        passwordHash <- passwordService.hashPassword(onboardPasswordPostRequest.password)
+        _            <- userCredentialsRepository.insertUserCredentials(authedUser.userID, passwordHash)
+        _            <- userManagementRepository.updateUserDetails(authedUser.userID, OnboardStage.PasswordProvided)
+        _            <- emailClient
+          .sendWelcomeEmail(userDetailsRow.email)
           .retry(
             Schedule.recurs(userOnboardConfig.sendWelcomeEmailMaxRetries) && Schedule
               .exponential(userOnboardConfig.sendWelcomeEmailRetryDelay)
           )
           .catchAllCause(cause =>
             ZIO.logWarning(
-              s"Failed to send welcome email after onboarding completed for userID=${authedUser.userID}, email=${userDetailsRowUpdated.email}"
+              s"Failed to send welcome email after onboarding completed for userID=${authedUser.userID}, email=${userDetailsRow.email}"
             ) *> ZIO.logDebugCause("Welcome email send failure cause", cause)
           )
       } yield smithy.OnboardPasswordPostResponse(smithy.OnboardStage.PasswordProvided)
@@ -73,11 +72,11 @@ object UserOnboardService {
         authedUser                <- authState.get
         onboardDetailsPostRequest <- userOnboardRequestValidator
           .validatedOnboardDetailsPostRequest(onboardDetailsPostRequestSmithy)
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
-              s"User details not found for userID: [${authedUser.userID}]"
+              s"User details not found for userID: [${authedUser.userID}] or the user is archived"
             )
           )
         _ <- verifyOnboardStage(
@@ -90,7 +89,7 @@ object UserOnboardService {
         // whether the OTP below ends up reused or freshly generated. The unique-constraint check is otherwise
         // never race-safe to pre-check separately, so this real write both persists the details and doubles as
         // the conflict check.
-        _ <- userDetailsRepository.updateUserDetails(
+        _ <- userManagementRepository.updateUserDetails(
           authedUser.userID,
           OnboardStage.PhoneVerification,
           Some(onboardDetailsPostRequest.fullName),
@@ -113,6 +112,7 @@ object UserOnboardService {
                 OtpType.PhoneVerification,
                 otp,
                 ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
+                None,
               )
               _ <- userActionAttemptRepository.deleteUserActionAttempt(
                 authedUser.userID,
@@ -142,11 +142,11 @@ object UserOnboardService {
         authedUser                          <- authState.get
         onboardVerifyPhoneNumberPostRequest <- userOnboardRequestValidator
           .validatedOnboardVerifyPhoneNumberPostRequest(onboardVerifyPhoneNumberPostRequestSmithy)
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
-              s"User details not found for userID: [${authedUser.userID}]"
+              s"User details not found for userID: [${authedUser.userID}] or the user is archived"
             )
           )
         _ <- verifyOnboardStage(
@@ -192,7 +192,7 @@ object UserOnboardService {
               userOnboardConfig.isDev,
             )
           )
-            userDetailsRepository.updateUserDetails(
+            userManagementRepository.updateUserDetails(
               authedUser.userID,
               OnboardStage.PhoneVerified,
             ) *> userOtpRepository.deleteUserOtp(
@@ -216,11 +216,11 @@ object UserOnboardService {
     override def onboardVerifyPhoneNumberGet(): ServiceTask[smithy.OnboardVerifyPhoneNumberGetResponse] =
       for {
         authedUser     <- authState.get
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
-              s"User details not found for userID: [${authedUser.userID}]"
+              s"User details not found for userID: [${authedUser.userID}] or the user is archived"
             )
           )
         _ <- verifyOnboardStage(

@@ -36,11 +36,9 @@ class UserOnboardServiceSpec
         val password     = arbitrarySample[Password]
         val passwordHash = arbitrarySample[PasswordHash]
 
-        val userDetailsRowUpdated = userDetailsRow.copy(onboardStage = OnboardStage.PasswordProvided)
-
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(userDetailsRow.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -49,9 +47,9 @@ class UserOnboardServiceSpec
             .expects(userDetailsRow.userID, passwordHash)
             .returningZIOUnit
             .once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.PasswordProvided, None, None)
-            .returningZIO(userDetailsRowUpdated)
+            .returningZIOUnit
             .once(),
           emailClientMock.sendWelcomeEmail
             .expects(userDetailsRow.email)
@@ -79,13 +77,11 @@ class UserOnboardServiceSpec
         val password     = arbitrarySample[Password]
         val passwordHash = arbitrarySample[PasswordHash]
 
-        val userDetailsRowUpdated = userDetailsRow.copy(onboardStage = OnboardStage.PasswordProvided)
-
         val sendWelcomeEmailCounter = counterRef.zioValue
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(userDetailsRow.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -94,9 +90,9 @@ class UserOnboardServiceSpec
             .expects(userDetailsRow.userID, passwordHash)
             .returningZIOUnit
             .once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(userDetailsRow.userID, OnboardStage.PasswordProvided, None, None)
-            .returningZIO(userDetailsRowUpdated)
+            .returningZIOUnit
             .once(),
           emailClientMock.sendWelcomeEmail
             .expects(userDetailsRow.email)
@@ -132,7 +128,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(userDetailsRow.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -187,7 +183,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(None)
             .once(),
@@ -203,7 +199,7 @@ class UserOnboardServiceSpec
         serviceError
           .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
           .UnexpectedError(
-            s"User details not found for userID: [${authedUser.userID}]"
+            s"User details not found for userID: [${authedUser.userID}] or the user is archived"
           )
       }
     }
@@ -220,6 +216,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt =
               ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
           )
@@ -238,18 +235,18 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(
               authedUser.userID,
               OnboardStage.PhoneVerification,
               Some(fullName),
               Some(phoneNumber),
             )
-            .returningZIO(userDetailsRow)
+            .returningZIOUnit
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.getUserOtpByUserID
@@ -258,7 +255,7 @@ class UserOnboardServiceSpec
             .once(),
           (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
           userOtpRepositoryMock.upsertUserOtp
-            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt)
+            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
             .returningZIO(userOtpRow)
             .once(),
           userActionAttemptRepositoryMock.deleteUserActionAttempt
@@ -297,6 +294,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt =
               ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
           )
@@ -316,18 +314,18 @@ class UserOnboardServiceSpec
         // No twilioClientMock expectation: in dev mode the OTP SMS must not be sent
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(
               authedUser.userID,
               OnboardStage.PhoneVerification,
               Some(fullName),
               Some(phoneNumber),
             )
-            .returningZIO(userDetailsRow)
+            .returningZIOUnit
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.getUserOtpByUserID
@@ -336,7 +334,7 @@ class UserOnboardServiceSpec
             .once(),
           (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
           userOtpRepositoryMock.upsertUserOtp
-            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt)
+            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
             .returningZIO(userOtpRow)
             .once(),
           userActionAttemptRepositoryMock.deleteUserActionAttempt
@@ -371,6 +369,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = expiresAt,
           )
 
@@ -388,18 +387,18 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(
               authedUser.userID,
               OnboardStage.PhoneVerification,
               Some(fullName),
               Some(phoneNumber),
             )
-            .returningZIO(userDetailsRow)
+            .returningZIOUnit
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.getUserOtpByUserID
@@ -434,6 +433,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = expiresAt,
           )
 
@@ -442,18 +442,18 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(
               authedUser.userID,
               OnboardStage.PhoneVerification,
               Some(fullName),
               Some(phoneNumber),
             )
-            .returningZIO(userDetailsRow)
+            .returningZIOUnit
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.getUserOtpByUserID
@@ -467,6 +467,7 @@ class UserOnboardServiceSpec
               OtpType.PhoneVerification,
               userOtpRow.otp,
               ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
+              None,
             )
             .returningZIO(userOtpRow)
             .once(),
@@ -509,7 +510,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -566,7 +567,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(None)
             .once(),
@@ -582,7 +583,7 @@ class UserOnboardServiceSpec
         serviceError
           .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
           .UnexpectedError(
-            s"User details not found for userID: [${authedUser.userID}]"
+            s"User details not found for userID: [${authedUser.userID}] or the user is archived"
           )
       }
 
@@ -597,6 +598,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt =
               ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
           )
@@ -608,18 +610,18 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(
               authedUser.userID,
               OnboardStage.PhoneVerification,
               Some(fullName),
               Some(phoneNumber),
             )
-            .returningZIO(userDetailsRow)
+            .returningZIOUnit
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.getUserOtpByUserID
@@ -628,7 +630,7 @@ class UserOnboardServiceSpec
             .once(),
           (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
           userOtpRepositoryMock.upsertUserOtp
-            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt)
+            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
             .returningZIO(userOtpRow)
             .once(),
           userActionAttemptRepositoryMock.deleteUserActionAttempt
@@ -669,7 +671,7 @@ class UserOnboardServiceSpec
         sendOtpSmsCounter.get.zioValue shouldBe userOnboardConfig.sendPhoneVerificationOtpMaxRetries + 1
       }
 
-      "fail with ConflictError when the phone number belongs to a different account" in new TestContext {
+      "fail with ConflictError when the phone number belongs to a different user" in new TestContext {
         val authedUser   = arbitrarySample[AuthedUser]
         val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
 
@@ -696,11 +698,11 @@ class UserOnboardServiceSpec
         // No OTP/SMS mock: the constraint violation must reject before any of it is even reached.
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(
               authedUser.userID,
               OnboardStage.PhoneVerification,
@@ -732,6 +734,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds + expiresAtBuffer)
             ),
@@ -746,7 +749,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -759,9 +762,9 @@ class UserOnboardServiceSpec
             .returningZIO(userActionAttemptRow)
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(authedUser.userID, OnboardStage.PhoneVerified, None, None)
-            .returningZIO(userDetailsRow)
+            .returningZIOUnit
             .once(),
           userOtpRepositoryMock.deleteUserOtp
             .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)
@@ -799,6 +802,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds + expiresAtBuffer)
             ),
@@ -813,7 +817,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -826,9 +830,9 @@ class UserOnboardServiceSpec
             .returningZIO(userActionAttemptRow)
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-          userDetailsRepositoryMock.updateUserDetails
+          userManagementRepositoryMock.updateUserDetails
             .expects(authedUser.userID, OnboardStage.PhoneVerified, None, None)
-            .returningZIO(userDetailsRow)
+            .returningZIOUnit
             .once(),
           userOtpRepositoryMock.deleteUserOtp
             .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)
@@ -889,7 +893,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -923,6 +927,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = ExpiresAt(instantNow.minusSeconds(expiresAtbuffer)),
           )
 
@@ -935,7 +940,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -984,7 +989,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -1023,6 +1028,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds + expiresAtBuffer)
             ),
@@ -1037,7 +1043,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -1081,6 +1087,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds + expiresAtBuffer)
             ),
@@ -1095,7 +1102,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -1139,6 +1146,7 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds + expiresAtBuffer)
             ),
@@ -1153,7 +1161,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -1197,7 +1205,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(None)
             .once(),
@@ -1215,7 +1223,7 @@ class UserOnboardServiceSpec
           ServiceError.InternalServerError.UnexpectedError
         ] shouldBe ServiceError.InternalServerError
           .UnexpectedError(
-            s"User details not found for userID: [${authedUser.userID}]"
+            s"User details not found for userID: [${authedUser.userID}] or the user is archived"
           )
       }
     }
@@ -1231,13 +1239,14 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt =
               ExpiresAt(Instant.now().plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds + 1)),
           )
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -1267,7 +1276,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -1302,13 +1311,14 @@ class UserOnboardServiceSpec
           .copy(
             userID = authedUser.userID,
             otpType = OtpType.PhoneVerification,
+            data = None,
             expiresAt =
               ExpiresAt(Instant.now().plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds - 1)),
           )
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -1347,7 +1357,7 @@ class UserOnboardServiceSpec
 
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -1390,7 +1400,7 @@ class UserOnboardServiceSpec
     val twilioClientMock                = mock[TwilioClient]
     val passwordServiceMock             = mock[PasswordService]
     val authStateMock                   = mock[AuthState]
-    val userDetailsRepositoryMock       = mock[UserDetailsRepository]
+    val userManagementRepositoryMock    = mock[UserManagementRepository]
     val userOtpRepositoryMock           = mock[UserOtpRepository]
     val userActionAttemptRepositoryMock = mock[UserActionAttemptRepository]
     val userCredentialsRepositoryMock   = mock[UserCredentialsRepository]
@@ -1415,7 +1425,7 @@ class UserOnboardServiceSpec
           ZLayer.succeed(twilioClientMock),
           ZLayer.succeed(passwordServiceMock),
           ZLayer.succeed(authStateMock),
-          ZLayer.succeed(userDetailsRepositoryMock),
+          ZLayer.succeed(userManagementRepositoryMock),
           ZLayer.succeed(userOtpRepositoryMock),
           ZLayer.succeed(userActionAttemptRepositoryMock),
           ZLayer.succeed(userCredentialsRepositoryMock),

@@ -31,6 +31,7 @@ final class AuthorizationQueries(
       "phone_national_number",
       "phone_number_e164",
       "onboard_stage",
+      "is_archived",
       "created_at",
       "updated_at",
     ).mkString(", ")
@@ -73,7 +74,7 @@ final class AuthorizationQueries(
       val q =
         fr"SELECT onboard_stage" ++
           fr"FROM" ++ frUserDetailsTable ++
-          whereAnd(fr"user_id = $userID")
+          whereAnd(fr"user_id = $userID", fr"is_archived = false")
 
       q.query[UserAccessRow].option
     }
@@ -90,7 +91,7 @@ final class AuthorizationQueries(
           fr"ON d.organization_id = $organizationID" ++
           fr"LEFT JOIN" ++ frOrganizationUserTable ++ fr"ou" ++
           fr"ON ou.organization_id = d.organization_id AND ou.user_id = u.user_id AND ou.is_archived = false" ++
-          whereAnd(fr"u.user_id = $userID")
+          whereAnd(fr"u.user_id = $userID", fr"u.is_archived = false")
 
       q.query[OrganizationAccessRow].option
     }

@@ -62,7 +62,7 @@ class UserSignInServiceSpec extends ZWordSpecBase, SmithyArbitraries, Repository
             .expects()
             .returningZIO(authedUser)
             .once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -146,7 +146,7 @@ class UserSignInServiceSpec extends ZWordSpecBase, SmithyArbitraries, Repository
             .expects()
             .returningZIO(authedUser)
             .once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -193,7 +193,7 @@ class UserSignInServiceSpec extends ZWordSpecBase, SmithyArbitraries, Repository
             .expects()
             .returningZIO(authedUser)
             .once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(None)
             .once(),
@@ -207,7 +207,7 @@ class UserSignInServiceSpec extends ZWordSpecBase, SmithyArbitraries, Repository
         serviceError
           .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
           .UnexpectedError(
-            s"User details not found for userID: [${authedUser.userID}]"
+            s"User details not found for userID: [${authedUser.userID}] or the user is archived"
           )
       }
 
@@ -221,7 +221,7 @@ class UserSignInServiceSpec extends ZWordSpecBase, SmithyArbitraries, Repository
             .expects()
             .returningZIO(authedUser)
             .once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -251,7 +251,7 @@ class UserSignInServiceSpec extends ZWordSpecBase, SmithyArbitraries, Repository
             .expects()
             .returningZIO(authedUser)
             .once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -278,7 +278,7 @@ class UserSignInServiceSpec extends ZWordSpecBase, SmithyArbitraries, Repository
 
     val authStateMock                        = mock[AuthState]
     val jwtServiceMock                       = mock[JwtService]
-    val userDetailsRepositoryMock            = mock[UserDetailsRepository]
+    val userManagementRepositoryMock         = mock[UserManagementRepository]
     val userTokenRepositoryMock              = mock[UserTokenRepository]
     val organizationManagementRepositoryMock = mock[OrganizationManagementRepository]
     val s3ClientOrganizationMediaMock        = mock[S3ClientOrganizationMedia]
@@ -289,7 +289,7 @@ class UserSignInServiceSpec extends ZWordSpecBase, SmithyArbitraries, Repository
         .provide(
           UserSignInService.local,
           ZLayer.succeed(authStateMock),
-          ZLayer.succeed(userDetailsRepositoryMock),
+          ZLayer.succeed(userManagementRepositoryMock),
           ZLayer.succeed(userTokenRepositoryMock),
           ZLayer.succeed(jwtServiceMock),
           ZLayer.succeed(organizationManagementRepositoryMock),

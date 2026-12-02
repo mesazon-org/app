@@ -15,7 +15,7 @@ object UserSignInService {
 
   private final class UserSignInServiceImpl(
       authState: AuthState,
-      userDetailsRepository: UserDetailsRepository,
+      userManagementRepository: UserManagementRepository,
       userTokenRepository: UserTokenRepository,
       jwtService: JwtService,
       organizationManagementRepository: OrganizationManagementRepository,
@@ -25,11 +25,11 @@ object UserSignInService {
     /** HTTP POST /signin */
     override def signInPost(): ServiceTask[smithy.SignInPostResponse] = for {
       authedUser     <- authState.get
-      userDetailsRow <- userDetailsRepository
+      userDetailsRow <- userManagementRepository
         .getUserDetails(authedUser.userID)
         .someOrFail(
           ServiceError.InternalServerError.UnexpectedError(
-            s"User details not found for userID: [${authedUser.userID}]"
+            s"User details not found for userID: [${authedUser.userID}] or the user is archived"
           )
         )
       organizationAndUserDetailsRows <- organizationManagementRepository.getUserOrganizations(authedUser.userID)

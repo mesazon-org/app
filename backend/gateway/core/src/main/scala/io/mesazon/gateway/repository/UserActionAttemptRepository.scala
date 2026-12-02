@@ -30,9 +30,7 @@ object UserActionAttemptRepository {
       idGenerator: IDGenerator,
   ) extends UserActionAttemptRepository {
 
-    // The stored count is one ahead: it holds the number the next attempt will get
-    private lazy val attemptsFirstStored   = Attempts.applyUnsafe(2)
-    private lazy val attemptsFirstReturned = Attempts.applyUnsafe(1)
+    private lazy val attemptsFirst = Attempts.applyUnsafe(1)
 
     override def getAndIncreaseUserActionAttempt(
         userID: UserID,
@@ -52,11 +50,11 @@ object UserActionAttemptRepository {
         actionAttemptID,
         userID,
         actionAttemptType,
-        attemptsFirstStored,
+        attemptsFirst,
         CreatedAt(instantNow),
         UpdatedAt(instantNow),
       )
-      userActionAttemptRowOldOpt <- database
+      userActionAttemptRowOld <- database
         .transactionOrWiden(
           userActionAttemptQueries
             .getAndIncrease(userActionAttemptRow)
@@ -67,7 +65,7 @@ object UserActionAttemptRepository {
             e,
           )
         )
-    } yield userActionAttemptRowOldOpt.getOrElse(userActionAttemptRow.copy(attempts = attemptsFirstReturned))
+    } yield userActionAttemptRowOld
 
     override def deleteUserActionAttempt(
         userID: UserID,

@@ -65,6 +65,7 @@ private[tapir] def statusCodeFor(tapirServerError: TapirServerError): StatusCode
     case TapirServerError.ForbiddenError          => StatusCode.Forbidden
     case TapirServerError.NotFoundError           => StatusCode.NotFound
     case TapirServerError.ConflictError           => StatusCode.Conflict
+    case TapirServerError.TooManyRequestsError    => StatusCode.TooManyRequests
     case TapirServerError.InternalServerError     => StatusCode.InternalServerError
     case TapirServerError.ServiceUnavailableError => StatusCode.ServiceUnavailable
   }

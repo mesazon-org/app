@@ -47,6 +47,14 @@ Request validation (password rules) runs before any token check, so an invalid p
 
 Note: all other sessions are already gone by this point — deleted in step 5 of `POST /forgot/password/verify-otp`, as soon as the OTP was verified, not deferred to reset or to sign-in.
 
+### Archived accounts (issue 607)
+
+The flow is unchanged (user decision: an archived account takes the same paths as a missing one). `getUserDetails` and `getUserDetailsByEmail` skip archived accounts, so:
+
+- **`POST /forgot/password`:** an archived email gets the look-alike fake `otpID`, and nothing is stored or sent.
+- **`POST /forgot/password/verify-otp`:** archiving deletes no passcode, so a forgot-password passcode issued before the archive can still be sent. Its user lookup finds no row, which is today's missing-user path: `500 UnexpectedError`, and nothing changes.
+- **`POST /forgot/password/reset`:** a reset token issued before the archive also reaches the missing-user path: `500 UnexpectedError`, and nothing changes.
+
 ## Key files
 
 - Domain: `backend/domain/src/main/scala/io/mesazon/domain/gateway/UserForgotPassword.scala` (the `ForgotPasswordPostRequest`/`ForgotPasswordVerifyOTPPostRequest`/`ForgotPasswordResetPostRequest` request models)
@@ -54,7 +62,7 @@ Note: all other sessions are already gone by this point — deleted in step 5 of
 - Arbitraries: `testkit/base/UserForgotPasswordDomainArbitraries.scala`, `gateway/utils/UserForgotPasswordSmithyArbitraries.scala`
 - Service: `backend/gateway/core/src/main/scala/io/mesazon/gateway/service/UserForgotPasswordService.scala`
 - Tokens: `service/JwtService.scala`; hashing: `service/PasswordService.scala`
-- Repositories: `UserOtpRepository`, `UserActionAttemptRepository`, `UserCredentialsRepository`, `UserTokenRepository`, `UserDetailsRepository`
+- Repositories: `UserOtpRepository`, `UserActionAttemptRepository`, `UserCredentialsRepository`, `UserTokenRepository`, `UserManagementRepository`
 - Config: `UserForgotPasswordConfig`, block `user-forgot-password` in `backend/gateway/core/src/main/resources/application.conf` (defaults, each overridable by a `USER_FORGOT_PASSWORD_*` env var): `otpExpiresAtOffset` 45 seconds, `otpResendCooldown` 15 seconds, `otpResetAttemptsMaxRetries` 3, `otpVerifyAttemptsMaxRetries` 5, `sendForgotPasswordEmailMaxRetries` 5 / `sendForgotPasswordEmailRetryDelay` 100 ms, `sendPasswordChangeConfirmationEmailMaxRetries` 5 / `sendPasswordChangeConfirmationEmailRetryDelay` 100 ms, `isDev` false (`IS_DEV`)
 
 ## Tests
@@ -68,4 +76,4 @@ Note: all other sessions are already gone by this point — deleted in step 5 of
   - Not covered yet: either email failing to send ([Acceptance test gaps](../acceptance-test-gaps.md))
 - Functional: `fun/UserForgotPasswordServiceSpec.scala` (request limit pinned at exactly `max` and `max + 1`, plus a verify success on the last allowed attempt)
 - Validator units: `unit/validation/service/UserForgotPasswordRequestValidatorSpec.scala`
-- Integration: `it/UserActionAttemptRepositorySpec.scala`, `it/UserOtpRepositorySpec.scala`, `it/EmailClientSpec.scala`
+- Integration: `it/UserActionAttemptRepositorySpec.scala` (coverage listed in [User Sign in](user-signin.md#tests)), `it/UserOtpRepositorySpec.scala`, `it/EmailClientSpec.scala`

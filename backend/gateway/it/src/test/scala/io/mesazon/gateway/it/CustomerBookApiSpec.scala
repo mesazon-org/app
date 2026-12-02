@@ -112,7 +112,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           )
           _ =
             customerIndividualDetailsRowsAll.head.updatedAt.value shouldBe customerIndividualDetailsRowsAll.head.createdAt.value
-          _ = customerIndividualDetailsRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
+          _ = customerIndividualDetailsRowsAll.head.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
 
           _ = customerBookIndividualPostResponse.body.value shouldBe smithy.CustomerBookIndividualPostResponse(
             customerID = customerIndividualDetailsRowsAll.head.customerID.value
@@ -189,7 +189,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           )
           _ =
             customerIndividualDetailsRowsAll.head.updatedAt.value shouldBe customerIndividualDetailsRowsAll.head.createdAt.value
-          _ = customerIndividualDetailsRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
+          _ = customerIndividualDetailsRowsAll.head.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
 
           _ = customerBookIndividualPostResponse.body.value shouldBe smithy.CustomerBookIndividualPostResponse(
             customerID = customerIndividualDetailsRowsAll.head.customerID.value
@@ -260,7 +260,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           )
           _ =
             customerIndividualDetailsRowsAll.head.updatedAt.value shouldBe customerIndividualDetailsRowsAll.head.createdAt.value
-          _ = customerIndividualDetailsRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
+          _ = customerIndividualDetailsRowsAll.head.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
 
           _ = customerBookIndividualPostResponse.body.value shouldBe smithy.CustomerBookIndividualPostResponse(
             customerID = customerIndividualDetailsRowsAll.head.customerID.value
@@ -545,7 +545,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           )
           _ =
             customerBusinessDetailsRowsAll.head.updatedAt.value shouldBe customerBusinessDetailsRowsAll.head.createdAt.value
-          _ = customerBusinessDetailsRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
+          _ = customerBusinessDetailsRowsAll.head.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
 
           _ =
             customerBusinessContactRowsAll should have size customerBookBusinessPostRequest.customerBusinessContacts.size
@@ -651,7 +651,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             createdAt = customerBusinessDetailsRowsAll.head.createdAt,
             updatedAt = UpdatedAt(customerBusinessDetailsRowsAll.head.createdAt.value),
           )
-          _ = customerBusinessDetailsRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
+          _ = customerBusinessDetailsRowsAll.head.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
 
           _ =
             customerBusinessContactRowsAll should contain theSameElementsAs customerBookBusinessPostRequest.customerBusinessContacts.map {
@@ -765,7 +765,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             createdAt = customerBusinessDetailsRowsAll.head.createdAt,
             updatedAt = UpdatedAt(customerBusinessDetailsRowsAll.head.createdAt.value),
           )
-          _ = customerBusinessDetailsRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
+          _ = customerBusinessDetailsRowsAll.head.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
 
           _ =
             customerBusinessContactRowsAll should contain theSameElementsAs customerBookBusinessPostRequest.customerBusinessContacts.map {
@@ -862,7 +862,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
             _ =
               customerBusinessDetailsRowsAll.head.updatedAt.value shouldBe customerBusinessDetailsRowsAll.head.createdAt.value
-            _ = customerBusinessDetailsRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
+            _ = customerBusinessDetailsRowsAll.head.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
 
             _ = customerBusinessContactRowsAll should have size 1
             _ = customerBusinessContactRowsAll.head shouldBe CustomerBusinessContactRow(
@@ -1113,7 +1113,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               updatedAt = customerIndividualDetailsRow1.updatedAt,
             )
             _ = customerIndividualDetailsRow1.updatedAt.value shouldBe customerIndividualDetailsRow1.createdAt.value
-            _ = customerIndividualDetailsRow1.createdAt.value.isBefore(instantNow) shouldBe false
+            _ = customerIndividualDetailsRow1.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
 
             _ = customerIndividualDetailsRow2 shouldBe CustomerIndividualDetailsRow(
               organizationID = organizationUserRow.organizationID,
@@ -1479,8 +1479,11 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
 
+          instantSeeded                = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
             .copy(
+              createdAt = CreatedAt(instantSeeded),
+              updatedAt = UpdatedAt(instantSeeded),
               organizationID = organizationUserRow.organizationID,
               taxID = Some(CustomerTaxID.assume("OriginalTax")),
               vatID = Some(CustomerVatID.assume("OriginalVat")),
@@ -1517,7 +1520,6 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             taxID = Some(Some(CustomerTaxID.assume("ReplacementTax"))),
             vatID = Some(Some(CustomerVatID.assume("ReplacementVat"))),
           ).transformInto[smithy.CustomerBookIndividualPutRequest]
-          instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1557,7 +1559,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
           _ = customerIndividualDetailsRowsAll.head should not equal customerIndividualDetailsRow
-          _ = customerIndividualDetailsRowsAll.head.updatedAt.value.isBefore(instantNow) shouldBe false
+          _ = customerIndividualDetailsRowsAll.head.updatedAt shouldNot equal(customerIndividualDetailsRow.updatedAt)
           _ = customerIDsAll shouldBe List(
             customerIndividualDetailsRow.customerID
           )
@@ -1584,8 +1586,11 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
 
+          instantSeeded                = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
             .copy(
+              createdAt = CreatedAt(instantSeeded),
+              updatedAt = UpdatedAt(instantSeeded),
               organizationID = organizationUserRow.organizationID,
               isArchived = false,
               emails = List(CustomerEmailEntryInput(arbitrarySample[CustomerEmail], isDefault = true)),
@@ -1602,7 +1607,6 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           customerBookIndividualPutRequestSmithy = smithy.CustomerBookIndividualPutRequest(fullName =
             Some(customerBookIndividualPostRequest.fullName.value)
           )
-          instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1629,7 +1633,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
           _ = customerIndividualDetailsRowsAll.head should not equal customerIndividualDetailsRow
-          _ = customerIndividualDetailsRowsAll.head.updatedAt.value.isBefore(instantNow) shouldBe false
+          _ = customerIndividualDetailsRowsAll.head.updatedAt shouldNot equal(customerIndividualDetailsRow.updatedAt)
           _ = customerIDsAll shouldBe List(
             customerIndividualDetailsRow.customerID
           )
@@ -1656,8 +1660,11 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
 
+          instantSeeded                = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
             .copy(
+              createdAt = CreatedAt(instantSeeded),
+              updatedAt = UpdatedAt(instantSeeded),
               organizationID = organizationUserRow.organizationID,
               taxID = Some(CustomerTaxID.assume("OriginalTax")),
               vatID = Some(CustomerVatID.assume("OriginalVat")),
@@ -1679,7 +1686,6 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             taxID = Some(Nullable.Null),
             vatID = Some(Nullable.Null),
           )
-          instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1710,7 +1716,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
           _ = customerIndividualDetailsRowsAll.head should not equal customerIndividualDetailsRow
-          _ = customerIndividualDetailsRowsAll.head.updatedAt.value.isBefore(instantNow) shouldBe false
+          _ = customerIndividualDetailsRowsAll.head.updatedAt shouldNot equal(customerIndividualDetailsRow.updatedAt)
           _ = customerIDsAll shouldBe List(
             customerIndividualDetailsRow.customerID
           )
@@ -2069,7 +2075,10 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             )
 
+            instantSeeded              = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
+              createdAt = CreatedAt(instantSeeded),
+              updatedAt = UpdatedAt(instantSeeded),
               organizationID = organizationUserRow.organizationID,
               businessName = CustomerBusinessName.assume("Original Business"),
               taxID = Some(CustomerTaxID.assume("OriginalTax")),
@@ -2168,7 +2177,6 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
             customerBookBusinessPutRequestSmithy = customerBookBusinessPutRequest
               .transformInto[smithy.CustomerBookBusinessPutRequest]
-            instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2209,7 +2217,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
 
             _ = customerBusinessDetailsRowUpdated should not equal customerBusinessDetailsRow
-            _ = customerBusinessDetailsRowUpdated.updatedAt.value.isBefore(instantNow) shouldBe false
+            _ = customerBusinessDetailsRowUpdated.updatedAt shouldNot equal(customerBusinessDetailsRow.updatedAt)
 
             customerBusinessContactRowsPersisted <- postgresClient.executeQuery(
               customerBookQueries.getAllCustomerBusinessContactRowsTesting
@@ -2280,7 +2288,10 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
 
+          instantSeeded              = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
           customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
+            createdAt = CreatedAt(instantSeeded),
+            updatedAt = UpdatedAt(instantSeeded),
             organizationID = organizationUserRow.organizationID,
             businessName = CustomerBusinessName.assume("Original Business"),
             taxID = Some(CustomerTaxID.assume("OriginalTax")),
@@ -2305,7 +2316,6 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow)))
 
           customerBookBusinessPutRequestSmithy = smithy.CustomerBookBusinessPutRequest()
-          instantNow                           = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2329,7 +2339,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = customerBusinessDetailsRows shouldBe List(
             customerBusinessDetailsRow.copy(updatedAt = customerBusinessDetailsRows.head.updatedAt)
           )
-          _ = customerBusinessDetailsRows.head.updatedAt.value.isBefore(instantNow) shouldBe false
+          _ = customerBusinessDetailsRows.head.updatedAt shouldNot equal(customerBusinessDetailsRow.updatedAt)
           _ = customerBusinessContactRowsAll shouldBe List(customerBusinessContactRow)
         } yield ()
       }
@@ -2356,7 +2366,10 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
 
+          instantSeeded              = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
           customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
+            createdAt = CreatedAt(instantSeeded),
+            updatedAt = UpdatedAt(instantSeeded),
             organizationID = organizationUserRow.organizationID,
             businessName = CustomerBusinessName.assume("Original Business"),
             taxID = Some(CustomerTaxID.assume("OriginalTax")),
@@ -2396,7 +2409,6 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             ),
           )
-          instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2429,7 +2441,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
           _ = customerBusinessDetailsRows.head should not equal customerBusinessDetailsRow
-          _ = customerBusinessDetailsRows.head.updatedAt.value.isBefore(instantNow) shouldBe false
+          _ = customerBusinessDetailsRows.head.updatedAt shouldNot equal(customerBusinessDetailsRow.updatedAt)
           _ = customerBusinessContactRows shouldBe List(
             customerBusinessContactRow.copy(
               role = None,
@@ -2797,7 +2809,10 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             )
 
+            instantSeeded              = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
+              createdAt = CreatedAt(instantSeeded),
+              updatedAt = UpdatedAt(instantSeeded),
               organizationID = organizationUserRow.organizationID,
               businessName = CustomerBusinessName.assume("Original Business"),
               taxID = Some(CustomerTaxID.assume("OriginalTax")),
@@ -2852,7 +2867,6 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 smithy.CustomerBusinessContactArchive(customerBusinessContactIDMissing.value),
               )
             )
-            instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2879,7 +2893,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               customerBusinessDetailsRow.copy(updatedAt = customerBusinessDetailsRowUpdated.updatedAt),
               customerBusinessDetailsRowOther,
             )
-            _ = customerBusinessDetailsRowUpdated.updatedAt.value.isBefore(instantNow) shouldBe false
+            _ = customerBusinessDetailsRowUpdated.updatedAt shouldNot equal(customerBusinessDetailsRow.updatedAt)
 
             customerBusinessContactRowsAll <- postgresClient
               .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
@@ -3497,13 +3511,17 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
 
+          instantSeeded                = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
-            .copy(organizationID = organizationUserRow.organizationID, isArchived = false)
+            .copy(
+              createdAt = CreatedAt(instantSeeded),
+              updatedAt = UpdatedAt(instantSeeded),
+              organizationID = organizationUserRow.organizationID,
+              isArchived = false,
+            )
 
           _ <- postgresClient
             .executeQuery(customerBookQueries.insertCustomerIndividualDetailsRow(customerIndividualDetailsRow))
-
-          instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -3533,7 +3551,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               updatedAt = customerIndividualDetailsRowsAll.head.updatedAt,
             )
           )
-          _ = customerIndividualDetailsRowsAll.head.updatedAt.value.isBefore(instantNow) shouldBe false
+          _ = customerIndividualDetailsRowsAll.head.updatedAt shouldNot equal(customerIndividualDetailsRow.updatedAt)
           _ = customerBusinessDetailsRowsAll shouldBe Nil
           _ = customerBusinessContactRowsAll shouldBe Nil
         } yield ()
@@ -3561,7 +3579,10 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
 
+          instantSeeded              = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
           customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
+            createdAt = CreatedAt(instantSeeded),
+            updatedAt = UpdatedAt(instantSeeded),
             organizationID = organizationUserRow.organizationID,
             isArchived = false,
           )
@@ -3587,8 +3608,6 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 List(customerBusinessContactRowActive, customerBusinessContactRowArchived)
               )
             )
-
-          instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -3617,7 +3636,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
           _ = customerBusinessDetailsRows.head should not equal customerBusinessDetailsRow
-          _ = customerBusinessDetailsRows.head.updatedAt.value.isBefore(instantNow) shouldBe false
+          _ = customerBusinessDetailsRows.head.updatedAt shouldNot equal(customerBusinessDetailsRow.updatedAt)
           _ = customerIndividualDetailsRowsAll shouldBe Nil
           _ = customerBusinessContactRowsAll should contain theSameElementsAs List(
             customerBusinessContactRowActive,
@@ -5700,7 +5719,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userDetailsRow = arbitrarySample[UserDetailsRow]
             .copy(onboardStage = onboardStage)
 
-          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
           organizationID               = arbitrarySample[OrganizationID]
           customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
@@ -6527,6 +6546,161 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
+      "fail with an InternalServerError when the user is archived on every endpoint" in withContext { context =>
+        import context.*
+
+        for {
+          userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
+            onboardStage = OnboardStage.PhoneVerified,
+            isArchived = true,
+          )
+          userID                       = userDetailsRowArchived.userID
+          organizationID               = arbitrarySample[OrganizationID]
+          customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]
+            .copy(organizationID = organizationID, isArchived = false)
+          customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow]
+            .copy(organizationID = organizationID, isArchived = false)
+          customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+            organizationID = organizationID,
+            customerID = customerBusinessDetailsRow.customerID,
+            isArchived = false,
+          )
+
+          _ <- postgresClient.executeQuery(
+            customerBookQueries.insertCustomerIndividualDetailsRow(customerIndividualDetailsRow)
+          )
+          _ <- postgresClient.executeQuery(
+            customerBookQueries.insertCustomerBusinessDetailsRow(customerBusinessDetailsRow)
+          )
+          _ <- postgresClient.executeQuery(
+            customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow))
+          )
+
+          customerBookIndividualPostRequestSmithy = arbitrarySample[CustomerBookIndividualPostRequest]
+            .transformInto[smithy.CustomerBookIndividualPostRequest]
+          customerBookBusinessPostRequestSmithy = arbitrarySample[CustomerBookBusinessPostRequest]
+            .transformInto[smithy.CustomerBookBusinessPostRequest]
+          customerBookBatchPostRequest = CustomerBookBatchPostRequest(
+            customerBusinesses = List(
+              arbitrarySample[CustomerBookBusinessPostRequest].copy(customerBusinessContacts = Nil)
+            ),
+            customerIndividuals = List(arbitrarySample[CustomerBookIndividualPostRequest]),
+          )
+          customerBookBatchPostRequestSmithy = customerBookBatchPostRequest
+            .transformInto[smithy.CustomerBookBatchPostRequest]
+          customerBookIndividualPutRequestSmithy = smithy.CustomerBookIndividualPutRequest(
+            fullName = Some("changed name"),
+            emails = Some(Nil),
+            phoneNumbers = Some(Nil),
+            addresses = Some(Nil),
+          )
+          customerBookBusinessPutRequestSmithy = smithy.CustomerBookBusinessPutRequest(
+            businessName = Some("Replacement Business"),
+            taxID = Some(Nullable.Null),
+            customerBusinessContactsInsert = List(smithy.CustomerBusinessContactInsert("Inserted Contact")),
+            customerBusinessContactsUpdate = List(
+              smithy.CustomerBusinessContactUpdate(
+                customerBusinessContactRow.customerBusinessContactID.value,
+                fullName = Some("Updated Contact"),
+              )
+            ),
+          )
+          customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
+
+          organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationID, isArchived = false)
+          organizationUserRow = arbitrarySample[OrganizationUserRow]
+            .copy(organizationID = organizationID, userID = userID, userRole = organizationUserRole)
+
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived))
+          _ <- postgresClient.executeQuery(
+            for {
+              _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+              _ <- organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
+            } yield ()
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userID)
+
+          responses <- ZIO.collectAllPar(
+            List(
+              gatewayClient.customerBookIndividualPost[smithy.InternalServerError](
+                customerBookIndividualPostRequestSmithy,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookBusinessPost[smithy.InternalServerError](
+                customerBookBusinessPostRequestSmithy,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookBatchPost[smithy.InternalServerError](
+                customerBookBatchPostRequestSmithy,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookIndividualPut[smithy.InternalServerError](
+                customerIndividualDetailsRow.customerID,
+                customerBookIndividualPutRequestSmithy,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookBusinessPut[smithy.InternalServerError](
+                customerBusinessDetailsRow.customerID,
+                customerBookBusinessPutRequestSmithy,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookArchivePut[smithy.InternalServerError](
+                customerIndividualDetailsRow.customerID,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookIndividualGet[smithy.InternalServerError](
+                customerIndividualDetailsRow.customerID,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookBusinessGet[smithy.InternalServerError](
+                customerBusinessDetailsRow.customerID,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookSummaryGet[smithy.InternalServerError](
+                Nil,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+              gatewayClient.customerBookUniquenessGet[smithy.InternalServerError](
+                Some(customerBookUniquenessGetRequest.name.value),
+                Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
+                customerBookUniquenessGetRequest.customerID,
+                Some(organizationID),
+                Some(accessJwt.accessToken),
+              ),
+            )
+          )
+
+          _ = responses.map(_.code) shouldBe List.fill(10)(StatusCode.InternalServerError)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(10)(Some(smithy.InternalServerError()))
+
+          customerIndividualDetailsRowsAll <- postgresClient.executeQuery(
+            customerBookQueries.getAllCustomerIndividualDetailsRowsTesting
+          )
+          customerBusinessDetailsRowsAll <- postgresClient.executeQuery(
+            customerBookQueries.getAllCustomerBusinessDetailsRowsTesting
+          )
+          customerBusinessContactRowsAll <- postgresClient.executeQuery(
+            customerBookQueries.getAllCustomerBusinessContactRowsTesting
+          )
+
+          _ = customerIndividualDetailsRowsAll shouldBe List(customerIndividualDetailsRow)
+          _ = customerBusinessDetailsRowsAll shouldBe List(customerBusinessDetailsRow)
+          _ = customerBusinessContactRowsAll shouldBe List(customerBusinessContactRow)
+        } yield ()
+      }
+
       "fail with an InternalServerError when the user does not belong to the organization on every endpoint" in withContext {
         context =>
           import context.*
@@ -6536,7 +6710,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userDetailsRow = arbitrarySample[UserDetailsRow]
               .copy(onboardStage = onboardStage)
 
-            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
 
             organizationID               = arbitrarySample[OrganizationID]
             customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow]

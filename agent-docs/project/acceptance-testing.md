@@ -17,7 +17,7 @@ Feature specs live in `backend/gateway/it/src/test/scala/io/mesazon/gateway/it/<
 - Register each child once in `GatewayAcceptanceSpec.nestedSuites` as `new <Feature>ApiSpec(withContainers(identity))`. `GatewayAcceptanceSpec` is a plain container `Suite` with `DockerComposeBase`; the by-name argument defers `withContainers` until a test's `withContext` call, after the containers have started. `TestContainersForAll.run` starts the containers, runs the nested suites, then stops the containers. Readiness needs no polling in the spec: `backend/gateway/it/compose.yaml` starts `gateway` only after `flyway` completes successfully (`depends_on` with `service_completed_successfully`), so the migrations are applied first, and the gateway's health-port `ExposedService` in `GatewayClient.ExposedServices` has a testcontainers wait strategy (`GET /readiness` returning 204, 1-minute startup timeout), so the containers count as started, and tests begin, only once the gateway reports ready. Run through `gateway-it/test` or `testOnly *GatewayAcceptanceSpec`; a child spec cannot boot the shared stack itself.
 - The per-test `truncateTable` list names every table the spec's tests seed, parents included: a spec that seeds memberships also truncates `organizationDetailsTable`, because random slugs left from earlier tests clash on `uq_organization_details_slug` ([Known issues](../known-issues.md#acceptance-seeding-collides-on-a-leftover-organization-slug)).
 - Every test is `"..." in withContext { context => import context.*; for { ... } yield () }`: every binding, including values that need no effect (`userID = arbitrarySample[UserID]` as the first line), arrangement, the HTTP call, and assertions (`_ = actual shouldBe expected`), is a `<-`/`=` binding in one `for`-comprehension, with no plain `val`s before the `for` ([Scala tests](../standards/scala.md#structure-and-names)). The context resets nothing. Each spec overrides `beforeEach` (calling `super.beforeEach()` first) and, through `withContext`, clears only the tables (and MailHog/S3 state) its tests and endpoints touch, taking table names from `repositoryConfig`; a spec must clear everything its assertions read, since other specs no longer reset shared state for it. Each test still owns all of its scenario data. `UserTokenRefreshApiSpec` is the reference.
-- Registered today: `UserTokenRefreshApiSpec`, `OrganizationManagementApiSpec`, `UserSignInApiSpec`, `OrganizationManagementFileApiSpec`, `UserSignUpApiSpec`, `UserForgotPasswordApiSpec`, `UserOnboardApiSpec`, `CustomerBookFileApiSpec`, `CatalogueFileApiSpec`, `CatalogueApiSpec`, and `CustomerBookApiSpec`.
+- Registered today: `UserTokenRefreshApiSpec`, `OrganizationManagementApiSpec`, `UserSignInApiSpec`, `OrganizationManagementFileApiSpec`, `UserSignUpApiSpec`, `UserForgotPasswordApiSpec`, `UserOnboardApiSpec`, `CustomerBookFileApiSpec`, `CatalogueFileApiSpec`, `CatalogueApiSpec`, `CustomerBookApiSpec`, and `UserManagementApiSpec`.
 - Every spec migration also (1) checks each test name and inline comment against what the test actually seeds and asserts, fixing any that claim more, less, or the opposite; and (2) compares the feature doc's flow with the spec, then either closes documented-but-untested behaviour with a test or reports it.
 - Keep `gateway-it / Test / parallelExecution := false`; nested suites share infrastructure.
 
@@ -51,9 +51,10 @@ Use one explicit section per endpoint, then one `"middleware"` section for the s
 
 - Order endpoint sections exactly as the operations appear in the owning Smithy service’s `operations` list. For Catalogue, single insert comes first, batch insert second, then update, archive operations, reads, and uniqueness. Insert new endpoint sections at their contract position.
 - Never parameterize endpoint cases. Every result must name the endpoint and failing condition in test output; a middleware gate test does this through its list position.
-- Put happy `200`/`204` and successful no-op/business-edge cases first. Order failures by HTTP status: `400`, `401`, `403`, `409`, `500`, `503`.
+- Put happy `200`/`204` and successful no-op/business-edge cases first. Order failures by HTTP status: `400`, `401`, `403`, `409`, `429`, `500`, `503`.
 - Success descriptions state the observable outcome. Failure descriptions start `fail with a[n] <ConcreteError>` and state the cause; include the rejected-side-effect proof when it is the scenario's important outcome.
-- Each endpoint case invokes one endpoint; the gate tests in the middleware section are the only exception. Arrange state directly through production Queries; never call another public endpoint as setup.
+- Each endpoint case invokes one endpoint; the gate tests in the middleware section are the only exception. This holds for two endpoints of the same feature too: a request and its verify are separate cases, each arranging its state through Queries (user decision, issue 607: the phone-number request for a number another user holds is a request-only case, and the verify-time `409` case covers the verify). Arrange state directly through production Queries; never call another public endpoint as setup.
+- A feature's change adds acceptance cases only to its own feature's specs. A behaviour that spans features (one feature's endpoint, then another's, such as archiving a user and then refreshing their token) is proven in parts: each feature's spec covers its own endpoint's effect on stored state. The cross-feature chain itself is a QA user story for a separate epic. Record it in [Acceptance test gaps](../acceptance-test-gaps.md), and never add it as an acceptance case (user decision, issue 607).
 - `CustomerBookApiSpec` is the canonical in-repository example for endpoint sections, and `CatalogueApiSpec` for the middleware section. Match their explicit arrangement and assertion style; do not invent a feature-local abstraction for authentication, organization setup, endpoint iteration, or rejected-state checks.
 
 ### Error shape changes: titles and order
@@ -85,7 +86,7 @@ Archive/delete operations prove the documented missing/already-completed behavio
 
 Use simple, distinct hardcoded strings when acceptance setup needs different valid names, SKUs, or similar text values. Sample the surrounding models through their existing arbitraries and override only those fixture fields. For optional strings, preserve generated presence with `Gen.option(Gen.const(...))`, for example `arbitrarySample(Gen.option(Gen.const(CatalogueItemVariantSku.assume("sku1"))))` and a second fixture using `"sku2"`.
 
-Do not build random prefixes/suffixes, repeat length/trim rules, or assert that these fixture strings differ. Their constants establish the setup; string validation and generator correctness belong to lower-level tests. This is an acceptance-specific exception to the general arbitrary-data and fixture-distinctness assertion rules. Keep arbitrary business statuses and other unrelated fields. Endpoint conflict scenarios still assert the actual uniqueness rejection and unchanged state required by their contract.
+Do not build random prefixes/suffixes, repeat length/trim rules, or assert that these fixture strings differ. Their constants establish the setup; string validation and generator correctness belong to lower-level tests. This applies the general hand-written-distinct-values rule ([Scala tests](../standards/scala.md#data-and-assertions); `assume` is allowed in every test scope, [Iron](../standards/iron.md#unchecked-construction-assume)). Keep arbitrary business statuses and other unrelated fields. Endpoint conflict scenarios still assert the actual uniqueness rejection and unchanged state required by their contract.
 
 ## Test layout
 
@@ -109,7 +110,7 @@ Write authentication and organization prerequisites directly in every applicable
     organizationUserRow = arbitrarySample[OrganizationUserRow]
       .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
 
-    _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+    _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
     _ <- postgresClient.executeQuery(organizationManagementQueries.insertOrganizationUserRow(organizationUserRow))
 
     insertEntityPostRequest = arbitrarySample[InsertEntityPostRequest]
@@ -152,12 +153,13 @@ Every organization-scoped endpoint is proven against each gate:
 4. incomplete onboard stage → `403 Forbidden`;
 5. disallowed organization role → `403 Forbidden`, when the endpoint's allowed-role set has a complement;
 6. missing user-details row → `500 InternalServerError`;
+6a. archived user → `500 InternalServerError`, the same answer as gate 6 *(issue 607; applies to every bearer endpoint, organization-scoped or not; see [Authentication](authentication.md#bearer-auth))*: seed the caller's `user_details` with `isArchived = true`, a completed stage and, for scoped endpoints, a membership with a role every endpoint allows, then call with a valid token; assert nothing changed;
 7. user not in the organization → `500 InternalServerError`.
 8. organization archived → `403 Forbidden` *(issue 607; see [Organization Management](../features/organization-management.md#archived-organization-access))*: seed a membership of the caller in an organization whose `is_archived` is true; like the other gates, one test in the spec's middleware section covers every organization-scoped endpoint of the spec.
 
 For each rejection, seed unrelated prerequisites validly and assert the endpoint's tables and external systems are untouched. Generate allowed/disallowed stages and roles from their sets/complements; do not hardcode `Owner`.
 
-An untenanted endpoint (no organization header, no role trait, such as organization creation or the Organization Management public slug check) has only the token, onboarding and missing-user-details gates; its endpoint section also proves it succeeds for a caller with no membership.
+An untenanted endpoint (no organization header, no role trait, such as organization creation or the Organization Management public slug check) has only the token, onboarding, missing-user-details and archived-user gates; its endpoint section also proves it succeeds for a caller with no membership.
 
 If the endpoint deliberately permits every defined organization role, a disallowed role cannot be constructed. Record this in the feature doc and leave only that endpoint out of the role gate test. Add it if a future role expands the enum without joining the endpoint allow-list.
 
@@ -235,6 +237,7 @@ An endpoint that calls out to an external/AI client with server-owned request co
 - For an endpoint whose entire contract is "nothing is stored" (a read-only extraction/preview step, for example), assert the storage state explicitly in the happy-path test too, not only in the rejection cases — the success path is the one that actually exercises real returned data flowing through the stack, so it is the most meaningful place to prove none of it leaked into persistence.
 - Assert order only when contractual; otherwise compare order-insensitively.
 - Control IDs/times when their values or ordering matter; take the test's "now" from `Instant.now` ([Scala tests](../standards/scala.md#tests)).
+- Never compare a server-set time with the test's own clock (`isBefore(instantNow)` / `isAfter(instantNow)`): the gateway's clock and the test's clock are different clocks. Never compare it with a random seeded timestamp, or with another server timestamp written moments earlier, either: both can fall in the same millisecond. Compare with the seeded value, or with a fixed past instant set well before the call (for example `instantNow.minusSeconds(60)`). To prove the server rewrote a timestamp, seed the row, or backdate the stored row, at that fixed past instant and assert that the new value differs from it (`UserForgotPasswordApiSpec`, `UserSignUpApiSpec`, `UserManagementApiSpec`; user decision, issue 607).
 - Missing referenced rows follow the feature's documented policy; assert the exact status and resulting state.
 - Do not construct the expected DB row by transforming with production mapping code. Build it field-by-field, preserving generated IDs/timestamps from the observed row only when the API does not return/control them.
 - For successful writes, assert tenant ID, every request-derived field, lifecycle status, optional composites, audit-field relationships, and total row count.
@@ -249,7 +252,7 @@ Before completion, inspect the spec from top to bottom and confirm:
 - every endpoint appears exactly once as a `should` section;
 - endpoint sections follow the owning Smithy service’s operation order;
 - every endpoint case invokes only that endpoint;
-- happy/no-op cases precede `400`, `401`, `403`, `409`, `500`, `503`;
+- happy/no-op cases precede `400`, `401`, `403`, `409`, `429`, `500`, `503`;
 - the `"middleware"` section ends the spec with one test per applicable gate, each calling every covered endpoint in operation order, and no endpoint section repeats a gate;
 - every fallible body has exact validation-field coverage;
 - every declared conflict has a real constraint-backed case;

@@ -138,6 +138,7 @@ New epic → follow [Epic standards](pages/epics/EPIC-STANDARDS.md) and copy its
 - [Catalogue](pages/epics/06-catalogue.md) — add, browse, open, update, and archive items; upload an item's image
 - [AI Response Performance](pages/epics/07-ai-response-performance.md) — compare the raw AI extraction answer with hand-checked golden answers and print each case's stored and current differences, never failing on a difference (issue 607 rework built: Catalogue and Customer Book checks, stored patches)
 - [Organization Management](pages/epics/08-organization-management.md) — read the organization and its users, update it, check a slug is free, change roles, remove users, hand over ownership, leave, archive the organization (issue 607: built)
+- [User Management](pages/epics/09-user-management.md) — read your own profile, change your full name, change your phone number with a texted passcode, archive your account (issue 607: built)
 
 ## Features
 
@@ -149,6 +150,7 @@ Engineering-facing feature docs. New feature → [Feature flow](agent-docs/featu
 - [User Forgot Password](agent-docs/features/user-forgot-password.md)
 - [User Token Management](agent-docs/features/user-token-management.md)
 - [Organization Management](agent-docs/features/organization-management.md)
+- [User Management](agent-docs/features/user-management.md)
 - [Customer Book](agent-docs/features/customer-book.md)
 - [Catalogue](agent-docs/features/catalogue.md)
 

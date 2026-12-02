@@ -17,7 +17,7 @@ object UserSignUpService {
       userSignUpConfig: UserSignUpConfig,
       userOtpRepository: UserOtpRepository,
       userTokenRepository: UserTokenRepository,
-      userDetailsRepository: UserDetailsRepository,
+      userManagementRepository: UserManagementRepository,
       userActionAttemptRepository: UserActionAttemptRepository,
       jwtService: JwtService,
       timeProvider: TimeProvider,
@@ -36,7 +36,7 @@ object UserSignUpService {
         signUpEmailPostRequest <- userSignUpRequestValidator.validatedSignUpEmailPostRequest(
           signUpEmailPostRequestSmithy
         )
-        userDetailsRowOpt <- userDetailsRepository.getUserDetailsByEmail(signUpEmailPostRequest.email)
+        userDetailsRowOpt <- userManagementRepository.getUserDetailsByEmail(signUpEmailPostRequest.email)
         userOtpRowOpt     <- ZIO
           .foreach(userDetailsRowOpt)(userDetailsRow =>
             userOtpRepository.getUserOtpByUserID(
@@ -86,7 +86,7 @@ object UserSignUpService {
                   ActionAttemptType.EmailVerificationVerifyOTP,
                 )
               )
-              userDetailsRowUpdated <- userDetailsRepository.updateUserDetails(
+              _ <- userManagementRepository.updateUserDetails(
                 userDetailsRowExisting.userID,
                 OnboardStage.EmailVerification,
               )
@@ -98,14 +98,15 @@ object UserSignUpService {
                   .map(_.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds))
                   .map(ExpiresAt.assume)
               userOtpRowNew <- userOtpRepository.upsertUserOtp(
-                userDetailsRowUpdated.userID,
+                userDetailsRowExisting.userID,
                 OtpType.EmailVerification,
                 otpNew,
                 expiresAtNew,
+                None,
               )
               _ <- ZIO.whenDiscard(treatAsGenuinelyNewOtp)(
                 emailClient
-                  .sendEmailVerificationEmail(userDetailsRowUpdated.email, userOtpRowNew.otp)
+                  .sendEmailVerificationEmail(userDetailsRowExisting.email, userOtpRowNew.otp)
                   .retry(
                     Schedule.recurs(userSignUpConfig.sendEmailVerificationEmailMaxRetries) && Schedule
                       .exponential(userSignUpConfig.sendEmailVerificationEmailRetryDelay)
@@ -114,25 +115,34 @@ object UserSignUpService {
             } yield userOtpRowNew.otpID
           case None =>
             for {
-              userDetailsRowNew <- userDetailsRepository
+              userDetailsRowNewOpt <- userManagementRepository
                 .insertUserDetails(signUpEmailPostRequest.email, OnboardStage.EmailVerification)
-              expiresAtNew <- timeProvider.instantNow
-                .map(_.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds))
-                .map(ExpiresAt.assume)
-              otpNew        <- otpGenerator.generateOtp
-              userOtpRowNew <- userOtpRepository.upsertUserOtp(
-                userDetailsRowNew.userID,
-                OtpType.EmailVerification,
-                otpNew,
-                expiresAtNew,
-              )
-              _ <- emailClient
-                .sendEmailVerificationEmail(userDetailsRowNew.email, otpNew)
-                .retry(
-                  Schedule.recurs(userSignUpConfig.sendEmailVerificationEmailMaxRetries) && Schedule
-                    .exponential(userSignUpConfig.sendEmailVerificationEmailRetryDelay)
-                )
-            } yield userOtpRowNew.otpID
+                .map(Option.apply)
+                .catchSome { case _: ServiceError.ConflictError.UniqueConstraintViolation => ZIO.none }
+              otpID <- userDetailsRowNewOpt match {
+                case Some(userDetailsRowNew) =>
+                  for {
+                    expiresAtNew <- timeProvider.instantNow
+                      .map(_.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds))
+                      .map(ExpiresAt.assume)
+                    otpNew        <- otpGenerator.generateOtp
+                    userOtpRowNew <- userOtpRepository.upsertUserOtp(
+                      userDetailsRowNew.userID,
+                      OtpType.EmailVerification,
+                      otpNew,
+                      expiresAtNew,
+                      None,
+                    )
+                    _ <- emailClient
+                      .sendEmailVerificationEmail(userDetailsRowNew.email, otpNew)
+                      .retry(
+                        Schedule.recurs(userSignUpConfig.sendEmailVerificationEmailMaxRetries) && Schedule
+                          .exponential(userSignUpConfig.sendEmailVerificationEmailRetryDelay)
+                      )
+                  } yield userOtpRowNew.otpID
+                case None => idGenerator.generateID.map(OtpID.assume)
+              }
+            } yield otpID
           case _ => idGenerator.generateID.map(OtpID.assume)
         }
       } yield smithy.SignUpEmailPostResponse(
@@ -156,7 +166,7 @@ object UserSignUpService {
               s"No otp found for otpID: [${signUpVerifyEmailPostRequest.otpID}] and otpType: [${OtpType.EmailVerification}]"
             )
           )
-        userDetailsRow <- userDetailsRepository
+        userDetailsRow <- userManagementRepository
           .getUserDetails(userOtpRow.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
@@ -200,7 +210,7 @@ object UserSignUpService {
               userSignUpConfig.isDev,
             )
           )
-            userDetailsRepository
+            userManagementRepository
               .updateUserDetails(
                 userDetailsRow.userID,
                 OnboardStage.EmailVerified,

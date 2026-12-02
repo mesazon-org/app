@@ -12,6 +12,7 @@ People create their own account with their email address. They prove they own th
 
 - **Related** — Signing in. Someone who stops partway through, for example after setting a password but before verifying their phone, comes back by signing in rather than starting sign up again.
 - **Out of scope** — Resetting a forgotten password. That only applies once someone has set a password, and it is covered on its own.
+- **Related** — Archived accounts, from [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %}#6-user-verifies-archiving-their-account). Signing up with an archived account's email gets the usual look-alike answer and creates nothing, and an archived account's phone number is free for another account. This is built.
 - **Not built yet** — Finishing this flow lets someone create an organization. Joining an organization that already exists is not built, so it is not part of this flow today.
 
 ### Requirements across the epic

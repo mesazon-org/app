@@ -133,5 +133,40 @@ class EmailClientSpec extends ZWordSpecBase, SmithyArbitraries, DockerComposeBas
         mailHogClient.readInbox().zioValue.total shouldBe 1
       }
     }
+
+    "sendUserArchiveOtpEmail" should {
+      "send email successfully" in withContext { context =>
+        import context.*
+
+        val emailClient = ZIO
+          .service[EmailClient]
+          .provide(EmailClient.live, ZLayer.succeed(emailConfig))
+          .zioValue
+
+        val email = arbitrarySample[Email]
+        val otp   = arbitrarySample[Otp]
+
+        emailClient.sendUserArchiveOtpEmail(email, otp).zioValue
+
+        mailHogClient.readInbox().zioValue.total shouldBe 1
+      }
+    }
+
+    "sendUserArchivedEmail" should {
+      "send email successfully" in withContext { context =>
+        import context.*
+
+        val emailClient = ZIO
+          .service[EmailClient]
+          .provide(EmailClient.live, ZLayer.succeed(emailConfig))
+          .zioValue
+
+        val email = arbitrarySample[Email]
+
+        emailClient.sendUserArchivedEmail(email).zioValue
+
+        mailHogClient.readInbox().zioValue.total shouldBe 1
+      }
+    }
   }
 }

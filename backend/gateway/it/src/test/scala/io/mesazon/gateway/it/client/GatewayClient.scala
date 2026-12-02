@@ -96,6 +96,14 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
     JsonCodecMaker.make[smithy.ForgotPasswordVerifyOTPPostRequest]
   given JsonValueCodec[smithy.OnboardVerifyPhoneNumberPostRequest] =
     JsonCodecMaker.make[smithy.OnboardVerifyPhoneNumberPostRequest]
+  given JsonValueCodec[smithy.UserManagementUserPutRequest] =
+    JsonCodecMaker.make[smithy.UserManagementUserPutRequest]
+  given JsonValueCodec[smithy.UserManagementUserPhoneNumberPutRequest] =
+    JsonCodecMaker.make[smithy.UserManagementUserPhoneNumberPutRequest]
+  given JsonValueCodec[smithy.UserManagementUserPhoneNumberVerifyPutRequest] =
+    JsonCodecMaker.make[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
+  given JsonValueCodec[smithy.UserManagementUserArchiveVerifyPutRequest] =
+    JsonCodecMaker.make[smithy.UserManagementUserArchiveVerifyPutRequest]
 
   given JsonValueCodec[smithy.CustomerType] = new JsonValueCodec[smithy.CustomerType] {
     override def decodeValue(in: JsonReader, default: smithy.CustomerType): smithy.CustomerType = {
@@ -320,6 +328,12 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
   given JsonValueCodec[smithy.SignInPostResponse]                  = JsonCodecMaker.make[smithy.SignInPostResponse]
   given JsonValueCodec[smithy.OnboardVerifyPhoneNumberGetResponse] =
     JsonCodecMaker.make[smithy.OnboardVerifyPhoneNumberGetResponse]
+  given JsonValueCodec[smithy.UserManagementUserGetResponse] =
+    JsonCodecMaker.make[smithy.UserManagementUserGetResponse]
+  given JsonValueCodec[smithy.UserManagementUserPhoneNumberPutResponse] =
+    JsonCodecMaker.make[smithy.UserManagementUserPhoneNumberPutResponse]
+  given JsonValueCodec[smithy.UserManagementUserArchivePutResponse] =
+    JsonCodecMaker.make[smithy.UserManagementUserArchivePutResponse]
 
   private def asJsonErrorUnit[E: JsonValueCodec]: ResponseAs[Either[E, Unit]] =
     asEither(asJsonAlways[E].map(_.fold(e => throw e, identity)), ignore)
@@ -1180,6 +1194,91 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
       .send(sttpBackend)
   }
 
+  def userManagementUserGet[E: JsonValueCodec](
+      accessTokenOpt: Option[AccessToken]
+  ): Task[Response[Either[E, smithy.UserManagementUserGetResponse]]] =
+    basicRequest
+      .get(externalUri.addPath("user-management", "user"))
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonEitherOrFail[E, smithy.UserManagementUserGetResponse])
+      .send(sttpBackend)
+
+  def userManagementUserPut[E: JsonValueCodec](
+      userManagementUserPutRequest: smithy.UserManagementUserPutRequest,
+      accessTokenOpt: Option[AccessToken],
+  ): Task[Response[Either[E, Unit]]] =
+    basicRequest
+      .put(externalUri.addPath("user-management", "user"))
+      .body(asJson(userManagementUserPutRequest))
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonErrorUnit[E])
+      .send(sttpBackend)
+
+  def userManagementUserPhoneNumberPut[E: JsonValueCodec](
+      userManagementUserPhoneNumberPutRequest: smithy.UserManagementUserPhoneNumberPutRequest,
+      accessTokenOpt: Option[AccessToken],
+  ): Task[Response[Either[E, smithy.UserManagementUserPhoneNumberPutResponse]]] =
+    basicRequest
+      .put(externalUri.addPath("user-management", "user", "phone-number"))
+      .body(asJson(userManagementUserPhoneNumberPutRequest))
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonEitherOrFail[E, smithy.UserManagementUserPhoneNumberPutResponse])
+      .send(sttpBackend)
+
+  def userManagementUserPhoneNumberVerifyPut[E: JsonValueCodec](
+      userManagementUserPhoneNumberVerifyPutRequest: smithy.UserManagementUserPhoneNumberVerifyPutRequest,
+      accessTokenOpt: Option[AccessToken],
+  ): Task[Response[Either[E, Unit]]] =
+    basicRequest
+      .put(externalUri.addPath("user-management", "user", "phone-number", "verify"))
+      .body(asJson(userManagementUserPhoneNumberVerifyPutRequest))
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonErrorUnit[E])
+      .send(sttpBackend)
+
+  def userManagementUserArchivePut[E: JsonValueCodec](
+      accessTokenOpt: Option[AccessToken]
+  ): Task[Response[Either[E, smithy.UserManagementUserArchivePutResponse]]] =
+    basicRequest
+      .put(externalUri.addPath("user-management", "user", "archive"))
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonEitherOrFail[E, smithy.UserManagementUserArchivePutResponse])
+      .send(sttpBackend)
+
+  def userManagementUserArchiveVerifyPut[E: JsonValueCodec](
+      userManagementUserArchiveVerifyPutRequest: smithy.UserManagementUserArchiveVerifyPutRequest,
+      accessTokenOpt: Option[AccessToken],
+  ): Task[Response[Either[E, Unit]]] =
+    basicRequest
+      .put(externalUri.addPath("user-management", "user", "archive", "verify"))
+      .body(asJson(userManagementUserArchiveVerifyPutRequest))
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonErrorUnit[E])
+      .send(sttpBackend)
 }
 
 object GatewayClient {
@@ -1190,6 +1289,7 @@ object GatewayClient {
   given JsonValueCodec[smithy.UnauthorizedOtp]     = JsonCodecMaker.make[smithy.UnauthorizedOtp]
   given JsonValueCodec[smithy.Forbidden]           = JsonCodecMaker.make[smithy.Forbidden]
   given JsonValueCodec[smithy.Conflict]            = JsonCodecMaker.make[smithy.Conflict]
+  given JsonValueCodec[smithy.TooManyRequests]     = JsonCodecMaker.make[smithy.TooManyRequests]
   given JsonValueCodec[smithy.InternalServerError] = JsonCodecMaker.make[smithy.InternalServerError]
 
   // Remove stupid warning that can't execute bin/sh in distroless images

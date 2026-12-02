@@ -23,6 +23,7 @@ class GatewayAcceptanceSpec extends Suite, DockerComposeBase {
     new CatalogueFileApiSpec(withContainers(identity)),
     new CatalogueApiSpec(withContainers(identity)),
     new CustomerBookApiSpec(withContainers(identity)),
+    new UserManagementApiSpec(withContainers(identity)),
   )
 
   override def exposedServices: Set[ExposedService] =

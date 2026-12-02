@@ -42,15 +42,21 @@ Open part: only that the SMS is sent, to which number, with which code. `UserOnb
 
 ### 15. Email recipient and content
 
-**Behaviour:** each email the gateway sends (email verification, welcome, forgot password, password-change confirmation, organization created) reaches the right recipient with the right content, including any code.
+**Behaviour:** each email the gateway sends (email verification, welcome, forgot password, password-change confirmation, organization created, user-archive passcode, user archived) reaches the right recipient with the right content, including any code.
 
-Acceptance reads the MailHog inbox and asserts only its count (`mailHogResponse.total`: 1 when sent, 0 when not). A wrong recipient, subject or code still passes. These are covered by `it/EmailClientSpec` and the `fun/` service specs that send email (`UserSignUpServiceSpec`, `UserOnboardServiceSpec`, `UserForgotPasswordServiceSpec`, `OrganizationManagementServiceSpec`).
+Acceptance reads the MailHog inbox and asserts only its count (`mailHogResponse.total`: 1 when sent, 0 when not). A wrong recipient, subject or code still passes. These are covered by `it/EmailClientSpec` and the `fun/` service specs that send email (`UserSignUpServiceSpec`, `UserOnboardServiceSpec`, `UserForgotPasswordServiceSpec`, `OrganizationManagementServiceSpec`, `UserManagementServiceSpec`).
 
 ### 16. Processed image output and presigned URL contents
 
 **Behaviour:** an uploaded logo or item image is stored as the original plus a normalized WebP, and reads return a working presigned URL to the normalized image.
 
 Acceptance compares the stored original's bytes exactly, but checks only that the normalized object is non-empty. It takes a presigned URL from the response as-is, without parsing or fetching it. A normalized object that is not valid WebP, or a URL that does not resolve, still passes. The WebP output is covered by `unit/utils/ImageProcessingSpec` and the `fun/` file service specs. Presigning is covered by `it/S3ClientOrganizationMediaSpec`.
+
+### 19. The phone-change passcode text is never checked over HTTP
+
+**Behaviour:** asking to change the phone number texts a passcode to the new number — [User Management](../pages/epics/09-user-management.md) (issue 607).
+
+Open part: only that the text is sent, to which number, and with which code. `UserManagementApiSpec`, `"PUT /user-management/user/phone-number"`, proves over HTTP the pending change, its passcode row, the response timers, and the `429 TOO_MANY_REQUESTS_ERROR` for a request inside the resend window that stores nothing, against a WireMock Twilio stub. The send itself is covered by `it/TwilioClientSpec` (the Twilio request) and `fun/UserManagementServiceSpec` (sent only for a new passcode, never inside the resend window, retried, skipped in dev mode, skipped for a number another non-archived user already holds, a final failure stores nothing and fails the request).
 
 ## Ready to write
 
@@ -112,3 +118,13 @@ The user runs them; no agent sends anything to OpenAI.
 **Where:** `golden/CatalogueFileAiExtractGoldenSpec` (issue 607 rework; all 10 goldens are hand-corrected and committed, captured at high effort on 2026-11-22). **First run at defaults, 2026-11-23:** every case answered, and under the old behaviour, where any difference failed a case, all 10 failed on differences ([results](project/ai-response-performance.md#first-run-at-defaults-2026-11-23)). Beyond note wording, the default-effort model broke these rules: counts that do not add up in every spreadsheet case, an unidentified row reported as a left-out note (`spreadsheet-2`, `-3`), a missing packaging selling unit (`spreadsheet-1`), a `KG` column header taken as each row's own unit (`image-2`, 94 inferred flags), misread names and codes (`image-1`, `image-2`), and a missing misspelling note (`pdf-1`). This entry stays open. It compares the raw AI answer with hand-corrected goldens and prints each case's stored and current differences, never failing on a difference ([AI response performance](project/ai-response-performance.md)). Its cases cover the image rules (the first image's processing message exercises the priority rule), the PDF rules (the configured `pdf-model` accepts PDF input through `/v1/responses`, an upper-case `.PDF` declared name is accepted, and positions run straight through the pages per requirement 11), the three spreadsheets, note compaction over two groups of `spreadsheet-1.csv`, and the unrelated photo, staff-rota CSV and meeting-notes PDF (epic scenario 15: no candidates, nothing invented). The goldens encode these rules once they are hand-corrected. The check cancels without `AI_CLIENT_DATA_EXTRACTION_API_KEY`. Run it manually with a key (command in the [feature doc](features/catalogue.md#manual-ai-golden-checks)); when every case's Current block is empty (every case matches its hand-corrected golden), delete this entry.
 
 **Responses API migration check (issue 607, step M4, user-run):** moving image, CSV and note-compaction extraction from `/v1/chat/completions` to `/v1/responses` changes how the prompt and file reach the model (prompt as `instructions`, images as `input_image` with `detail: "high"` since the reading-consistency round (`"auto"` before), `store: false`) while WireMock tests prove only the request shape. The user runs the goldens themselves with their own key, in one session after the PDF round's last slice (user decision): all eight, being the five Catalogue ones above and the three Customer Book ones in entry 14. No agent sends anything to OpenAI. The migration is not closed until the user reports that every golden completed and its printed output still meets the rules of entries 14 and 17; record the outcome here, then delete this paragraph. The issue 607 golden rework deleted those eight specs: the Catalogue part now runs through `golden/CatalogueFileAiExtractGoldenSpec`, and the Customer Book part runs through the rebuilt `golden/CustomerBookFileAiExtractGoldenSpec`, built and run live on 2026-11-24 (entry 14). Catalogue outcome: every image, PDF, CSV and note-compaction request completed through `/v1/responses` in the high-effort capture (2026-11-22) and the default run (2026-11-23); whether the output still meets entry 17's rules is recorded above.
+
+## Cross-feature QA user stories
+
+Chains across features are not acceptance cases ([Acceptance testing](project/acceptance-testing.md): a feature's change adds cases only to its own specs). They wait for a separate QA epic (user decision, issue 607).
+
+### 20. An archived user's old refresh token is refused
+
+**Behaviour:** after a user archives their account, renewing a session with a refresh token from before the archive is refused as not signed in — [User Management](../pages/epics/09-user-management.md), step 6, scenario 8.
+
+Proven in parts today. `UserManagementApiSpec`, `"PUT /user-management/user/archive/verify"`, shows the archive deletes all of the user's tokens. `UserTokenRefreshApiSpec` shows a refresh token not found in the database gets `401`. Open part: the story as one chain, archive ask → archive verify → `POST /token/refresh` with the old token → `401`, to be covered by a later QA epic.

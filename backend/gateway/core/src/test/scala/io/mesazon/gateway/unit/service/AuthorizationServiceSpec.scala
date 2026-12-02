@@ -164,7 +164,7 @@ class AuthorizationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Gat
           _ = serviceError.asInstanceOf[
             ServiceError.InternalServerError.UnexpectedError
           ] shouldBe ServiceError.InternalServerError.UnexpectedError(
-            s"User details not found for user ID: ${authedUser.userID}"
+            s"User details not found for user ID: ${authedUser.userID} or the user is archived"
           )
         } yield ()
       }
@@ -615,7 +615,7 @@ class AuthorizationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Gat
             serviceError = authResult.left.value
 
             _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-              s"User details not found for user ID: ${authedUser.userID}"
+              s"User details not found for user ID: ${authedUser.userID} or the user is archived"
             )
           } yield ()
       }

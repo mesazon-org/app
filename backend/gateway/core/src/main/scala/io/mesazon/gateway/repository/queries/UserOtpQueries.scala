@@ -2,7 +2,10 @@ package io.mesazon.gateway.repository.queries
 
 import cats.data.NonEmptyList
 import cats.syntax.all.*
+import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
+import com.github.plokhotnyuk.jsoniter_scala.macros.{CodecMakerConfig, JsonCodecMaker}
 import io.github.gaelrenoux.tranzactio.doobie.*
+import io.github.iltotore.iron.jsoniter.given
 import io.mesazon.domain.gateway.*
 import io.mesazon.gateway.config.*
 import io.mesazon.gateway.repository.domain.*
@@ -16,6 +19,11 @@ final class UserOtpQueries(
     config: RepositoryConfig
 ) {
 
+  private given userOtpDataCodec: JsonValueCodec[UserOtpData] =
+    JsonCodecMaker.make(CodecMakerConfig.withDiscriminatorFieldName(Some("type")))
+
+  private given userOtpDataMeta: Meta[UserOtpData] = jsonbMeta
+
   private val frSchema       = Fragment.const(config.schema)
   private val frUserOtpTable = Fragment.const(config.userOtpTable)
   private val frTable        = frSchema ++ fr0"." ++ frUserOtpTable
@@ -26,6 +34,7 @@ final class UserOtpQueries(
         |user_id,
         |otp,
         |otp_type,
+        |data,
         |created_at,
         |updated_at,
         |expires_at
@@ -140,6 +149,16 @@ final class UserOtpQueries(
           fr"FROM" ++ frTable
 
       q.query[UserOtpRow].to[List]
+    }
+
+  def getAllUserOtpDataJsonTesting: TranzactIO[List[String]] =
+    tzio {
+      val q =
+        fr"SELECT data::text" ++
+          fr"FROM" ++ frTable ++
+          fr"WHERE data IS NOT NULL"
+
+      q.query[String].to[List]
     }
 }
 

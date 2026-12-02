@@ -45,7 +45,8 @@ object AuthorizationService {
           userAccessRow <- authorizationRepository
             .getUserAccess(userID)
             .someOrFail(
-              ServiceError.InternalServerError.UnexpectedError(s"User details not found for user ID: $userID")
+              ServiceError.InternalServerError
+                .UnexpectedError(s"User details not found for user ID: $userID or the user is archived")
             )
           _ <- verifyOnboardStage(userID, userAccessRow.onboardStage, OnboardStage.completedStages)
         } yield ()
@@ -60,7 +61,10 @@ object AuthorizationService {
       for {
         organizationAccessRow <- authorizationRepository
           .getOrganizationAccess(organizationID, userID)
-          .someOrFail(ServiceError.InternalServerError.UnexpectedError(s"User details not found for user ID: $userID"))
+          .someOrFail(
+            ServiceError.InternalServerError
+              .UnexpectedError(s"User details not found for user ID: $userID or the user is archived")
+          )
         _ <- ZIO.whenDiscard(requiresCompletedOnboardStage)(
           verifyOnboardStage(userID, organizationAccessRow.onboardStage, OnboardStage.completedStages)
         )

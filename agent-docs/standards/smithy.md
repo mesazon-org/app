@@ -67,7 +67,7 @@ URIs: resource-oriented kebab-case per [Resource paths](#resource-paths) for new
   - required onboarding: per-operation bracketed enum list in backticks; `` `N/A` `` before onboarding. Fully gated service uses one service marker instead.
   - required tenant roles: bracketed enum list on every role-gated operation.
   - Alternate transport uses shared marker helpers with the enforced values.
-- Errors: base validation/unauthorized/internal; add bad-request for rejected well-formed input, forbidden for role/stage gates, conflict for state collision.
+- Errors: base validation/unauthorized/internal; add bad-request for rejected well-formed input, forbidden for role/stage gates, conflict for state collision, too-many-requests (`TooManyRequests`, `429`) for a request refused because it came too soon, such as a passcode resend inside its resend window (user decision, issue 607).
 - Order errors by status ascending; ties alphabetically. Apply to new errors.
 - Any domain error addition/status move/new failure mode updates every affected operation's error list in the same change.
 
@@ -84,7 +84,7 @@ This rule applies to resource creation, not every POST operation: authentication
 
 ## Resource paths
 
-Applies to new and reworked contracts; see [Reference implementation](#reference-implementation). Paths name resources; the HTTP method carries the CRUD meaning, so `insert`/`update`/`get`/`create`/`delete` never appear in a URI.
+Applies to new and reworked contracts; see [Reference implementation](#reference-implementation). Paths name resources; the HTTP method carries the CRUD meaning, so `insert`/`update`/`get`/`create`/`delete` never appear in a URI, nor a verb or verbal noun such as `change`: `/user-management/user/phone-number`, not `phone-number-change`; the operation name follows from the path (`UserManagementUserPhoneNumberPut`) (user decision, issue 607). The one exception is the passcode-checking step, which is always the sub-path `/verify` (`PUT /user-management/user/phone-number/verify`, `UserManagementUserPhoneNumberVerifyPut`), as in `/signup/verify/email` and `/onboard/verify/phone-number`; it is named "verify", never "confirm" (user decision, issue 607).
 
 - Shape: `/{service}/{resource}[/{id}[/{subresource}[/{subId}]]][/{qualifier}]`, kebab-case segments.
 - Resource segments are always singular, nested ones included (`/catalogue/item/{catalogueItemID}/variant/{catalogueItemVariantID}`).
@@ -92,7 +92,7 @@ Applies to new and reworked contracts; see [Reference implementation](#reference
 - Methods: `POST` = create, `GET` = read, `PUT` = update (full or partial merge is the operation's own contract). One literal path may serve several methods (`GET`/`PUT /catalogue/item/{catalogueItemID}`).
 - Qualifier segments are static and come after the resource they act on:
   - `/batch`: the request body carries several items to write (`POST /catalogue/item/batch`).
-  - State transition (archive, ...): `PUT` to a transition segment on the resource (`.../{id}/archive`), bodiless when the labels say everything. `PUT` because it is idempotent: repeating it leaves the same state (archiving an archived item is a no-op). The segment keeps it apart from `PUT` on the resource itself, which updates its fields. This is the only verb allowed in a path.
+  - State transition (archive, ...): `PUT` to a transition segment on the resource (`.../{id}/archive`), bodiless when the labels say everything. `PUT` because it is idempotent: repeating it leaves the same state (archiving an archived item is a no-op). The segment keeps it apart from `PUT` on the resource itself, which updates its fields. This and the `/verify` passcode step (above) are the only verbs allowed in a path.
   - Projection or check that is not a CRUD action on one ID: its own noun segment (`/catalogue/item/summary`, `/catalogue/item/uniqueness`). An untenanted variant of a tenant-scoped check puts a static `public` segment right after the service prefix, the rest unchanged: `/organization-management/public/organization/uniqueness` (`OrganizationManagementPublicOrganizationUniquenessGet`) next to the scoped `/organization-management/organization/uniqueness` (user decision, issue 607).
 - A read over several resources takes no `/batch`; it filters on its plain path with an optional `@default([])` ID-list query param, where empty means all (`GET /catalogue/item/summary?catalogueItemIDs=…`).
 - A static segment may sit next to an `{id}` label at the same depth; smithy4s routes the static one first (`HttpEndpoint.moreSpecific`), so `/catalogue/item/summary` never reaches `{catalogueItemID}`.

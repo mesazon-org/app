@@ -7,7 +7,7 @@ import io.mesazon.gateway.clients.{EmailClient, S3ClientOrganizationMedia}
 import io.mesazon.gateway.config.*
 import io.mesazon.gateway.repository.OrganizationManagementRepository.*
 import io.mesazon.gateway.repository.domain.*
-import io.mesazon.gateway.repository.{OrganizationManagementRepository, UserDetailsRepository}
+import io.mesazon.gateway.repository.{OrganizationManagementRepository, UserManagementRepository}
 import io.mesazon.gateway.service.*
 import io.mesazon.gateway.smithy
 import io.mesazon.gateway.state.AuthState
@@ -96,7 +96,7 @@ class OrganizationManagementServiceSpec
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(userDetailsRow.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -151,7 +151,7 @@ class OrganizationManagementServiceSpec
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
@@ -208,7 +208,7 @@ class OrganizationManagementServiceSpec
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-            userDetailsRepositoryMock.getUserDetails
+            userManagementRepositoryMock.getUserDetails
               .expects(authedUser.userID)
               .returningZIO(None)
               .once(),
@@ -224,7 +224,7 @@ class OrganizationManagementServiceSpec
           serviceError = organizationManagementOrganizationPostResult.left.value
 
           _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-            s"User details not found for userID: [${authedUser.userID}]"
+            s"User details not found for userID: [${authedUser.userID}] or the user is archived"
           )
         } yield ()
       }
@@ -271,7 +271,7 @@ class OrganizationManagementServiceSpec
                   )
                 )
                 .once(),
-              userDetailsRepositoryMock.getUserDetailsByUserIDs
+              userManagementRepositoryMock.getUserDetailsByUserIDs
                 .expects(
                   NonEmptyChunk(
                     organizationUserRowOwner.userID,
@@ -323,7 +323,7 @@ class OrganizationManagementServiceSpec
               .expects(organizationDetailsRow.organizationID)
               .returningZIO(Some(OrganizationWithUsersRow(organizationDetailsRow, List(organizationUserRowOwner))))
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(NonEmptyChunk(organizationUserRowOwner.userID))
               .returningZIO(List(userDetailsRowOwner))
               .once(),
@@ -392,37 +392,54 @@ class OrganizationManagementServiceSpec
         } yield ()
       }
 
-      "fail with an UnexpectedError when a user's details are missing" in withContext { context =>
-        import context.*
+      "successfully leave out a user whose details do not come back, such as an archived user" in withContext {
+        context =>
+          import context.*
 
-        for {
-          organizationDetailsRow =
-            arbitrarySample[OrganizationDetailsRow].copy(logoImageAsset = None, isArchived = false)
-          organizationUserRowOwner = arbitrarySample[OrganizationUserRow].copy(
-            organizationID = organizationDetailsRow.organizationID,
-            userRole = OrganizationUserRole.Owner,
-          )
+          for {
+            organizationDetailsRow =
+              arbitrarySample[OrganizationDetailsRow].copy(logoImageAsset = None, isArchived = false)
+            organizationUserRowOwner = arbitrarySample[OrganizationUserRow].copy(
+              organizationID = organizationDetailsRow.organizationID,
+              userRole = OrganizationUserRole.Owner,
+            )
+            organizationUserRowArchived = arbitrarySample[OrganizationUserRow].copy(
+              organizationID = organizationDetailsRow.organizationID,
+              userRole = OrganizationUserRole.User,
+            )
+            userDetailsRowOwner = arbitrarySample[UserDetailsRow]
+              .copy(userID = organizationUserRowOwner.userID, fullName = Some(arbitrarySample[FullName]))
 
-          _ = inSequence(
-            organizationManagementRepositoryMock.getOrganization
-              .expects(organizationDetailsRow.organizationID)
-              .returningZIO(Some(OrganizationWithUsersRow(organizationDetailsRow, List(organizationUserRowOwner))))
-              .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
-              .expects(NonEmptyChunk(organizationUserRowOwner.userID))
-              .returningZIO(Nil)
-              .once(),
-          )
+            _ = inSequence(
+              organizationManagementRepositoryMock.getOrganization
+                .expects(organizationDetailsRow.organizationID)
+                .returningZIO(
+                  Some(
+                    OrganizationWithUsersRow(
+                      organizationDetailsRow,
+                      List(organizationUserRowOwner, organizationUserRowArchived),
+                    )
+                  )
+                )
+                .once(),
+              userManagementRepositoryMock.getUserDetailsByUserIDs
+                .expects(NonEmptyChunk(organizationUserRowOwner.userID, organizationUserRowArchived.userID))
+                .returningZIO(List(userDetailsRowOwner))
+                .once(),
+            )
 
-          organizationManagementOrganizationGetResult <- organizationManagementService
-            .organizationManagementOrganizationGet(organizationDetailsRow.organizationID.value)
-            .either
-          serviceError = organizationManagementOrganizationGetResult.left.value
+            response <- organizationManagementService
+              .organizationManagementOrganizationGet(organizationDetailsRow.organizationID.value)
+              .either
 
-          _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-            s"User details not found for userID: [${organizationUserRowOwner.userID}]"
-          )
-        } yield ()
+            _ = response shouldBe Right(
+              toOrganizationManagementOrganizationGetResponse(
+                organizationDetailsRow,
+                List(toOrganizationUser(organizationUserRowOwner, userDetailsRowOwner)),
+                None,
+              )
+            )
+          } yield ()
       }
 
       "fail with an UnexpectedError when a user has no full name" in withContext { context =>
@@ -443,7 +460,7 @@ class OrganizationManagementServiceSpec
               .expects(organizationDetailsRow.organizationID)
               .returningZIO(Some(OrganizationWithUsersRow(organizationDetailsRow, List(organizationUserRowOwner))))
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(NonEmptyChunk(organizationUserRowOwner.userID))
               .returningZIO(List(userDetailsRowOwner))
               .once(),
@@ -480,7 +497,7 @@ class OrganizationManagementServiceSpec
               .expects(organizationDetailsRow.organizationID)
               .returningZIO(Some(OrganizationWithUsersRow(organizationDetailsRow, List(organizationUserRowOwner))))
               .once(),
-            userDetailsRepositoryMock.getUserDetailsByUserIDs
+            userManagementRepositoryMock.getUserDetailsByUserIDs
               .expects(NonEmptyChunk(organizationUserRowOwner.userID))
               .returningZIO(List(userDetailsRowOwner))
               .once(),
@@ -531,16 +548,41 @@ class OrganizationManagementServiceSpec
           for {
             authedUser               = arbitrarySample[AuthedUser]
             organizationID           = arbitrarySample[OrganizationID]
+            userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
             organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userID = authedUser.userID, userRole = OrganizationUserRole.Owner)
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowOwner.userID,
+                userRole = OrganizationUserRole.Owner,
+              )
+            userDetailsRowUserPromoted      = arbitrarySample[UserDetailsRow]
             organizationUserRowUserPromoted = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userRole = OrganizationUserRole.User)
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowUserPromoted.userID,
+                userRole = OrganizationUserRole.User,
+              )
+            userDetailsRowAdminDemoted      = arbitrarySample[UserDetailsRow]
             organizationUserRowAdminDemoted = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userRole = OrganizationUserRole.Admin)
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowAdminDemoted.userID,
+                userRole = OrganizationUserRole.Admin,
+              )
+            userDetailsRowAdminRemoved      = arbitrarySample[UserDetailsRow]
             organizationUserRowAdminRemoved = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userRole = OrganizationUserRole.Admin)
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowAdminRemoved.userID,
+                userRole = OrganizationUserRole.Admin,
+              )
+            userDetailsRowUserRemoved      = arbitrarySample[UserDetailsRow]
             organizationUserRowUserRemoved = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userRole = OrganizationUserRole.User)
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowUserRemoved.userID,
+                userRole = OrganizationUserRole.User,
+              )
             organizationManagementOrganizationPutRequest = arbitrarySample[OrganizationManagementOrganizationPutRequest]
               .copy(
                 usersUpdate = List(
@@ -570,6 +612,26 @@ class OrganizationManagementServiceSpec
                     organizationUserRowAdminDemoted,
                     organizationUserRowAdminRemoved,
                     organizationUserRowUserRemoved,
+                  )
+                )
+                .once(),
+              userManagementRepositoryMock.getUserDetailsByUserIDs
+                .expects(
+                  NonEmptyChunk(
+                    authedUser.userID,
+                    organizationUserRowUserPromoted.userID,
+                    organizationUserRowAdminDemoted.userID,
+                    organizationUserRowAdminRemoved.userID,
+                    organizationUserRowUserRemoved.userID,
+                  )
+                )
+                .returningZIO(
+                  List(
+                    userDetailsRowOwner,
+                    userDetailsRowUserPromoted,
+                    userDetailsRowAdminDemoted,
+                    userDetailsRowAdminRemoved,
+                    userDetailsRowUserRemoved,
                   )
                 )
                 .once(),
@@ -618,12 +680,27 @@ class OrganizationManagementServiceSpec
         for {
           authedUser               = arbitrarySample[AuthedUser]
           organizationID           = arbitrarySample[OrganizationID]
+          userDetailsRowAdmin      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
           organizationUserRowAdmin = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userID = authedUser.userID, userRole = OrganizationUserRole.Admin)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowAdmin.userID,
+              userRole = OrganizationUserRole.Admin,
+            )
+          userDetailsRowUserPromoted      = arbitrarySample[UserDetailsRow]
           organizationUserRowUserPromoted = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userRole = OrganizationUserRole.User)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowUserPromoted.userID,
+              userRole = OrganizationUserRole.User,
+            )
+          userDetailsRowUserRemoved      = arbitrarySample[UserDetailsRow]
           organizationUserRowUserRemoved = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userRole = OrganizationUserRole.User)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowUserRemoved.userID,
+              userRole = OrganizationUserRole.User,
+            )
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
@@ -638,6 +715,18 @@ class OrganizationManagementServiceSpec
               )
               .returningZIO(
                 List(organizationUserRowAdmin, organizationUserRowUserPromoted, organizationUserRowUserRemoved)
+              )
+              .once(),
+            userManagementRepositoryMock.getUserDetailsByUserIDs
+              .expects(
+                NonEmptyChunk(
+                  authedUser.userID,
+                  organizationUserRowUserPromoted.userID,
+                  organizationUserRowUserRemoved.userID,
+                )
+              )
+              .returningZIO(
+                List(userDetailsRowAdmin, userDetailsRowUserPromoted, userDetailsRowUserRemoved)
               )
               .once(),
             organizationManagementRepositoryMock.updateOrganization
@@ -686,16 +775,32 @@ class OrganizationManagementServiceSpec
         for {
           authedUser               = arbitrarySample[AuthedUser]
           organizationID           = arbitrarySample[OrganizationID]
+          userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
           organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userID = authedUser.userID, userRole = OrganizationUserRole.Owner)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowOwner.userID,
+              userRole = OrganizationUserRole.Owner,
+            )
+          userDetailsRowUserRemoved      = arbitrarySample[UserDetailsRow]
           organizationUserRowUserRemoved = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userRole = OrganizationUserRole.User)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowUserRemoved.userID,
+              userRole = OrganizationUserRole.User,
+            )
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
             organizationManagementRepositoryMock.getOrganizationUsers
               .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowUserRemoved.userID))
               .returningZIO(List(organizationUserRowOwner, organizationUserRowUserRemoved))
+              .once(),
+            userManagementRepositoryMock.getUserDetailsByUserIDs
+              .expects(NonEmptyChunk(authedUser.userID, organizationUserRowUserRemoved.userID))
+              .returningZIO(
+                List(userDetailsRowOwner, userDetailsRowUserRemoved)
+              )
               .once(),
             organizationManagementRepositoryMock.updateOrganization
               .expects(
@@ -737,58 +842,6 @@ class OrganizationManagementServiceSpec
         } yield ()
       }
 
-      "successfully pass on the removal of a user outside the organization for the repository to skip" in withContext {
-        context =>
-          import context.*
-
-          for {
-            authedUser               = arbitrarySample[AuthedUser]
-            organizationID           = arbitrarySample[OrganizationID]
-            organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userID = authedUser.userID, userRole = OrganizationUserRole.Owner)
-            userIDOutsideOrganization = arbitrarySample[UserID]
-
-            _ = userIDOutsideOrganization shouldNot equal(authedUser.userID)
-
-            _ = inSequence(
-              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              organizationManagementRepositoryMock.getOrganizationUsers
-                .expects(organizationID, NonEmptyChunk(authedUser.userID, userIDOutsideOrganization))
-                .returningZIO(List(organizationUserRowOwner))
-                .once(),
-              organizationManagementRepositoryMock.updateOrganization
-                .expects(
-                  organizationID,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  Nil,
-                  List(OrganizationUserArchiveInput(userIDOutsideOrganization)),
-                )
-                .returningZIOUnit
-                .once(),
-            )
-
-            response <- organizationManagementService
-              .organizationManagementOrganizationPut(
-                organizationID.value,
-                smithy
-                  .OrganizationManagementOrganizationPutRequest(usersArchive = List(userIDOutsideOrganization.value)),
-              )
-              .either
-
-            _ = response shouldBe Right(())
-          } yield ()
-      }
-
       "fail with a ValidationError and call no repository when a field is invalid" in withContext { context =>
         import context.*
 
@@ -818,14 +871,25 @@ class OrganizationManagementServiceSpec
         for {
           authedUser               = arbitrarySample[AuthedUser]
           organizationID           = arbitrarySample[OrganizationID]
+          userDetailsRowAdmin      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
           organizationUserRowAdmin = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userID = authedUser.userID, userRole = OrganizationUserRole.Admin)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowAdmin.userID,
+              userRole = OrganizationUserRole.Admin,
+            )
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
             organizationManagementRepositoryMock.getOrganizationUsers
               .expects(organizationID, NonEmptyChunk(authedUser.userID))
               .returningZIO(List(organizationUserRowAdmin))
+              .once(),
+            userManagementRepositoryMock.getUserDetailsByUserIDs
+              .expects(NonEmptyChunk(authedUser.userID))
+              .returningZIO(
+                List(userDetailsRowAdmin)
+              )
               .once(),
           )
 
@@ -853,8 +917,13 @@ class OrganizationManagementServiceSpec
         for {
           authedUser               = arbitrarySample[AuthedUser]
           organizationID           = arbitrarySample[OrganizationID]
+          userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
           organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userID = authedUser.userID, userRole = OrganizationUserRole.Owner)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowOwner.userID,
+              userRole = OrganizationUserRole.Owner,
+            )
           userIDOutsideOrganization = arbitrarySample[UserID]
 
           _ = userIDOutsideOrganization shouldNot equal(authedUser.userID)
@@ -864,6 +933,12 @@ class OrganizationManagementServiceSpec
             organizationManagementRepositoryMock.getOrganizationUsers
               .expects(organizationID, NonEmptyChunk(authedUser.userID, userIDOutsideOrganization))
               .returningZIO(List(organizationUserRowOwner))
+              .once(),
+            userManagementRepositoryMock.getUserDetailsByUserIDs
+              .expects(NonEmptyChunk(authedUser.userID, userIDOutsideOrganization))
+              .returningZIO(
+                List(userDetailsRowOwner)
+              )
               .once(),
           )
 
@@ -881,7 +956,57 @@ class OrganizationManagementServiceSpec
 
           _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
             "updateOrganization",
-            s"User [$userIDOutsideOrganization] is not a current user of organization [$organizationID]",
+            s"User [$userIDOutsideOrganization] is not a current user of organization [$organizationID] or the user is archived",
+          )
+        } yield ()
+      }
+
+      "fail with a ForbiddenError when the role list names a member who is archived" in withContext { context =>
+        import context.*
+
+        for {
+          authedUser               = arbitrarySample[AuthedUser]
+          organizationID           = arbitrarySample[OrganizationID]
+          userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+          organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowOwner.userID,
+              userRole = OrganizationUserRole.Owner,
+            )
+          organizationUserRowArchived = arbitrarySample[OrganizationUserRow]
+            .copy(organizationID = organizationID, userRole = OrganizationUserRole.User)
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            organizationManagementRepositoryMock.getOrganizationUsers
+              .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowArchived.userID))
+              .returningZIO(List(organizationUserRowOwner, organizationUserRowArchived))
+              .once(),
+            userManagementRepositoryMock.getUserDetailsByUserIDs
+              .expects(NonEmptyChunk(authedUser.userID, organizationUserRowArchived.userID))
+              .returningZIO(List(userDetailsRowOwner))
+              .once(),
+          )
+
+          organizationManagementOrganizationPutResult <- organizationManagementService
+            .organizationManagementOrganizationPut(
+              organizationID.value,
+              smithy.OrganizationManagementOrganizationPutRequest(
+                usersUpdate = List(
+                  smithy.OrganizationUserUpdate(
+                    organizationUserRowArchived.userID.value,
+                    smithy.OrganizationUserRole.Admin,
+                  )
+                )
+              ),
+            )
+            .either
+          serviceError = organizationManagementOrganizationPutResult.left.value
+
+          _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
+            "updateOrganization",
+            s"User [${organizationUserRowArchived.userID}] is not a current user of organization [$organizationID] or the user is archived",
           )
         } yield ()
       }
@@ -892,16 +1017,32 @@ class OrganizationManagementServiceSpec
         for {
           authedUser               = arbitrarySample[AuthedUser]
           organizationID           = arbitrarySample[OrganizationID]
+          userDetailsRowAdmin      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
           organizationUserRowAdmin = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userID = authedUser.userID, userRole = OrganizationUserRole.Admin)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowAdmin.userID,
+              userRole = OrganizationUserRole.Admin,
+            )
+          userDetailsRowOwner      = arbitrarySample[UserDetailsRow]
           organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userRole = OrganizationUserRole.Owner)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowOwner.userID,
+              userRole = OrganizationUserRole.Owner,
+            )
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
             organizationManagementRepositoryMock.getOrganizationUsers
               .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowOwner.userID))
               .returningZIO(List(organizationUserRowAdmin, organizationUserRowOwner))
+              .once(),
+            userManagementRepositoryMock.getUserDetailsByUserIDs
+              .expects(NonEmptyChunk(authedUser.userID, organizationUserRowOwner.userID))
+              .returningZIO(
+                List(userDetailsRowAdmin, userDetailsRowOwner)
+              )
               .once(),
           )
 
@@ -930,10 +1071,20 @@ class OrganizationManagementServiceSpec
         for {
           authedUser               = arbitrarySample[AuthedUser]
           organizationID           = arbitrarySample[OrganizationID]
+          userDetailsRowAdmin      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
           organizationUserRowAdmin = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userID = authedUser.userID, userRole = OrganizationUserRole.Admin)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowAdmin.userID,
+              userRole = OrganizationUserRole.Admin,
+            )
+          userDetailsRowAdminOther      = arbitrarySample[UserDetailsRow]
           organizationUserRowAdminOther = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userRole = OrganizationUserRole.Admin)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowAdminOther.userID,
+              userRole = OrganizationUserRole.Admin,
+            )
           organizationUserRoleNew =
             arbitrarySample(
               Gen.oneOf(OrganizationUserRole.values.filterNot(_ == OrganizationUserRole.Owner).toIndexedSeq)
@@ -944,6 +1095,12 @@ class OrganizationManagementServiceSpec
             organizationManagementRepositoryMock.getOrganizationUsers
               .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowAdminOther.userID))
               .returningZIO(List(organizationUserRowAdmin, organizationUserRowAdminOther))
+              .once(),
+            userManagementRepositoryMock.getUserDetailsByUserIDs
+              .expects(NonEmptyChunk(authedUser.userID, organizationUserRowAdminOther.userID))
+              .returningZIO(
+                List(userDetailsRowAdmin, userDetailsRowAdminOther)
+              )
               .once(),
           )
 
@@ -976,16 +1133,32 @@ class OrganizationManagementServiceSpec
           for {
             authedUser               = arbitrarySample[AuthedUser]
             organizationID           = arbitrarySample[OrganizationID]
+            userDetailsRowAdmin      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
             organizationUserRowAdmin = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userID = authedUser.userID, userRole = OrganizationUserRole.Admin)
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowAdmin.userID,
+                userRole = OrganizationUserRole.Admin,
+              )
+            userDetailsRowAdminOther      = arbitrarySample[UserDetailsRow]
             organizationUserRowAdminOther = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userRole = OrganizationUserRole.Admin)
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowAdminOther.userID,
+                userRole = OrganizationUserRole.Admin,
+              )
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
               organizationManagementRepositoryMock.getOrganizationUsers
                 .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowAdminOther.userID))
                 .returningZIO(List(organizationUserRowAdmin, organizationUserRowAdminOther))
+                .once(),
+              userManagementRepositoryMock.getUserDetailsByUserIDs
+                .expects(NonEmptyChunk(authedUser.userID, organizationUserRowAdminOther.userID))
+                .returningZIO(
+                  List(userDetailsRowAdmin, userDetailsRowAdminOther)
+                )
                 .once(),
             )
 
@@ -1011,22 +1184,132 @@ class OrganizationManagementServiceSpec
           } yield ()
       }
 
+      "fail with a ForbiddenError and call no repository write when the removal list names a user outside the organization" in withContext {
+        context =>
+          import context.*
+
+          for {
+            authedUser               = arbitrarySample[AuthedUser]
+            organizationID           = arbitrarySample[OrganizationID]
+            userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+            organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowOwner.userID,
+                userRole = OrganizationUserRole.Owner,
+              )
+            userIDOutsideOrganization = arbitrarySample[UserID]
+
+            _ = userIDOutsideOrganization shouldNot equal(authedUser.userID)
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              organizationManagementRepositoryMock.getOrganizationUsers
+                .expects(organizationID, NonEmptyChunk(authedUser.userID, userIDOutsideOrganization))
+                .returningZIO(List(organizationUserRowOwner))
+                .once(),
+              userManagementRepositoryMock.getUserDetailsByUserIDs
+                .expects(NonEmptyChunk(authedUser.userID, userIDOutsideOrganization))
+                .returningZIO(
+                  List(userDetailsRowOwner)
+                )
+                .once(),
+            )
+
+            response <- organizationManagementService
+              .organizationManagementOrganizationPut(
+                organizationID.value,
+                smithy
+                  .OrganizationManagementOrganizationPutRequest(usersArchive = List(userIDOutsideOrganization.value)),
+              )
+              .either
+            serviceError = response.left.value
+
+            _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
+              "updateOrganization",
+              s"User [$userIDOutsideOrganization] is not a current user of organization [$organizationID] or the user is archived",
+            )
+          } yield ()
+      }
+
+      "fail with a ForbiddenError and call no repository write when the removal list names a member who is archived" in withContext {
+        context =>
+          import context.*
+
+          for {
+            authedUser               = arbitrarySample[AuthedUser]
+            organizationID           = arbitrarySample[OrganizationID]
+            userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+            organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowOwner.userID,
+                userRole = OrganizationUserRole.Owner,
+              )
+            organizationUserRowArchived = arbitrarySample[OrganizationUserRow]
+              .copy(organizationID = organizationID, userRole = OrganizationUserRole.User)
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              organizationManagementRepositoryMock.getOrganizationUsers
+                .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowArchived.userID))
+                .returningZIO(List(organizationUserRowOwner, organizationUserRowArchived))
+                .once(),
+              userManagementRepositoryMock.getUserDetailsByUserIDs
+                .expects(NonEmptyChunk(authedUser.userID, organizationUserRowArchived.userID))
+                .returningZIO(List(userDetailsRowOwner))
+                .once(),
+            )
+
+            response <- organizationManagementService
+              .organizationManagementOrganizationPut(
+                organizationID.value,
+                smithy.OrganizationManagementOrganizationPutRequest(
+                  usersArchive = List(organizationUserRowArchived.userID.value)
+                ),
+              )
+              .either
+            serviceError = response.left.value
+
+            _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
+              "updateOrganization",
+              s"User [${organizationUserRowArchived.userID}] is not a current user of organization [$organizationID] or the user is archived",
+            )
+          } yield ()
+      }
+
       "fail with a ForbiddenError when the removal list names the owner" in withContext { context =>
         import context.*
 
         for {
           authedUser               = arbitrarySample[AuthedUser]
           organizationID           = arbitrarySample[OrganizationID]
+          userDetailsRowAdmin      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
           organizationUserRowAdmin = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userID = authedUser.userID, userRole = OrganizationUserRole.Admin)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowAdmin.userID,
+              userRole = OrganizationUserRole.Admin,
+            )
+          userDetailsRowOwner      = arbitrarySample[UserDetailsRow]
           organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userRole = OrganizationUserRole.Owner)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowOwner.userID,
+              userRole = OrganizationUserRole.Owner,
+            )
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
             organizationManagementRepositoryMock.getOrganizationUsers
               .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowOwner.userID))
               .returningZIO(List(organizationUserRowAdmin, organizationUserRowOwner))
+              .once(),
+            userManagementRepositoryMock.getUserDetailsByUserIDs
+              .expects(NonEmptyChunk(authedUser.userID, organizationUserRowOwner.userID))
+              .returningZIO(
+                List(userDetailsRowAdmin, userDetailsRowOwner)
+              )
               .once(),
           )
 
@@ -1054,16 +1337,32 @@ class OrganizationManagementServiceSpec
         for {
           authedUser               = arbitrarySample[AuthedUser]
           organizationID           = arbitrarySample[OrganizationID]
+          userDetailsRowAdmin      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
           organizationUserRowAdmin = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userID = authedUser.userID, userRole = OrganizationUserRole.Admin)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowAdmin.userID,
+              userRole = OrganizationUserRole.Admin,
+            )
+          userDetailsRowAdminOther      = arbitrarySample[UserDetailsRow]
           organizationUserRowAdminOther = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userRole = OrganizationUserRole.Admin)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowAdminOther.userID,
+              userRole = OrganizationUserRole.Admin,
+            )
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
             organizationManagementRepositoryMock.getOrganizationUsers
               .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowAdminOther.userID))
               .returningZIO(List(organizationUserRowAdmin, organizationUserRowAdminOther))
+              .once(),
+            userManagementRepositoryMock.getUserDetailsByUserIDs
+              .expects(NonEmptyChunk(authedUser.userID, organizationUserRowAdminOther.userID))
+              .returningZIO(
+                List(userDetailsRowAdmin, userDetailsRowAdminOther)
+              )
               .once(),
           )
 
@@ -1091,14 +1390,34 @@ class OrganizationManagementServiceSpec
           for {
             authedUser               = arbitrarySample[AuthedUser]
             organizationID           = arbitrarySample[OrganizationID]
+            userDetailsRowAdmin      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
             organizationUserRowAdmin = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userID = authedUser.userID, userRole = OrganizationUserRole.Admin)
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowAdmin.userID,
+                userRole = OrganizationUserRole.Admin,
+              )
+            userDetailsRowUser      = arbitrarySample[UserDetailsRow]
             organizationUserRowUser = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userRole = OrganizationUserRole.User)
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowUser.userID,
+                userRole = OrganizationUserRole.User,
+              )
+            userDetailsRowAdminOther      = arbitrarySample[UserDetailsRow]
             organizationUserRowAdminOther = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userRole = OrganizationUserRole.Admin)
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowAdminOther.userID,
+                userRole = OrganizationUserRole.Admin,
+              )
+            userDetailsRowOwner      = arbitrarySample[UserDetailsRow]
             organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userRole = OrganizationUserRole.Owner)
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowOwner.userID,
+                userRole = OrganizationUserRole.Owner,
+              )
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
@@ -1119,6 +1438,19 @@ class OrganizationManagementServiceSpec
                     organizationUserRowAdminOther,
                     organizationUserRowOwner,
                   )
+                )
+                .once(),
+              userManagementRepositoryMock.getUserDetailsByUserIDs
+                .expects(
+                  NonEmptyChunk(
+                    authedUser.userID,
+                    organizationUserRowUser.userID,
+                    organizationUserRowAdminOther.userID,
+                    organizationUserRowOwner.userID,
+                  )
+                )
+                .returningZIO(
+                  List(userDetailsRowAdmin, userDetailsRowUser, userDetailsRowAdminOther, userDetailsRowOwner)
                 )
                 .once(),
             )
@@ -1153,14 +1485,19 @@ class OrganizationManagementServiceSpec
           import context.*
 
           for {
-            authedUser     = arbitrarySample[AuthedUser]
-            organizationID = arbitrarySample[OrganizationID]
+            authedUser               = arbitrarySample[AuthedUser]
+            organizationID           = arbitrarySample[OrganizationID]
+            userDetailsRowRequesting = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
 
             _ = inSequence(
               (() => authStateMock.get).expects().returningZIO(authedUser).once(),
               organizationManagementRepositoryMock.getOrganizationUsers
                 .expects(organizationID, NonEmptyChunk(authedUser.userID))
                 .returningZIO(Nil)
+                .once(),
+              userManagementRepositoryMock.getUserDetailsByUserIDs
+                .expects(NonEmptyChunk(authedUser.userID))
+                .returningZIO(List(userDetailsRowRequesting))
                 .once(),
             )
 
@@ -1174,7 +1511,7 @@ class OrganizationManagementServiceSpec
             serviceError = organizationManagementOrganizationPutResult.left.value
 
             _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-              s"Organization user not found for organization ID: [$organizationID] and user ID: [${authedUser.userID}]"
+              s"Organization user not found for organization ID: [$organizationID] and user ID: [${authedUser.userID}] or the user is archived"
             )
           } yield ()
       }
@@ -1185,8 +1522,13 @@ class OrganizationManagementServiceSpec
         for {
           authedUser               = arbitrarySample[AuthedUser]
           organizationID           = arbitrarySample[OrganizationID]
+          userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
           organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
-            .copy(organizationID = organizationID, userID = authedUser.userID, userRole = OrganizationUserRole.Owner)
+            .copy(
+              organizationID = organizationID,
+              userID = userDetailsRowOwner.userID,
+              userRole = OrganizationUserRole.Owner,
+            )
           organizationName     = arbitrarySample[OrganizationName]
           serviceErrorExpected = ServiceError.ConflictError.UniqueConstraintViolation(
             "An organization with the given slug already exists",
@@ -1198,6 +1540,12 @@ class OrganizationManagementServiceSpec
             organizationManagementRepositoryMock.getOrganizationUsers
               .expects(organizationID, NonEmptyChunk(authedUser.userID))
               .returningZIO(List(organizationUserRowOwner))
+              .once(),
+            userManagementRepositoryMock.getUserDetailsByUserIDs
+              .expects(NonEmptyChunk(authedUser.userID))
+              .returningZIO(
+                List(userDetailsRowOwner)
+              )
               .once(),
             organizationManagementRepositoryMock.updateOrganization
               .expects(
@@ -1318,14 +1666,19 @@ class OrganizationManagementServiceSpec
         import context.*
 
         for {
-          authedUser     = arbitrarySample[AuthedUser]
-          organizationID = arbitrarySample[OrganizationID]
-          userIDOwnerNew = arbitrarySample[UserID]
+          authedUser             = arbitrarySample[AuthedUser]
+          organizationID         = arbitrarySample[OrganizationID]
+          userIDOwnerNew         = arbitrarySample[UserID]
+          userDetailsRowOwnerNew = arbitrarySample[UserDetailsRow].copy(userID = userIDOwnerNew)
 
           _ = userIDOwnerNew shouldNot equal(authedUser.userID)
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userManagementRepositoryMock.getUserDetails
+              .expects(userIDOwnerNew)
+              .returningZIO(Some(userDetailsRowOwnerNew))
+              .once(),
             organizationManagementRepositoryMock.updateOrganizationOwner
               .expects(organizationID, authedUser.userID, userIDOwnerNew)
               .returningZIOUnit
@@ -1374,14 +1727,47 @@ class OrganizationManagementServiceSpec
         } yield ()
       }
 
+      "fail with a ForbiddenError and call no repository write when the named user is archived" in withContext {
+        context =>
+          import context.*
+
+          for {
+            authedUser     = arbitrarySample[AuthedUser]
+            organizationID = arbitrarySample[OrganizationID]
+            userIDOwnerNew = arbitrarySample[UserID]
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userManagementRepositoryMock.getUserDetails
+                .expects(userIDOwnerNew)
+                .returningZIO(None)
+                .once(),
+            )
+
+            organizationManagementOrganizationOwnerPutResult <- organizationManagementService
+              .organizationManagementOrganizationOwnerPut(
+                organizationID.value,
+                smithy.OrganizationManagementOrganizationOwnerPutRequest(userIDOwnerNew.value),
+              )
+              .either
+            serviceError = organizationManagementOrganizationOwnerPutResult.left.value
+
+            _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
+              "updateOrganizationOwner",
+              s"User [$userIDOwnerNew] is not a current user of organization [$organizationID] or the user is archived",
+            )
+          } yield ()
+      }
+
       "fail with the repository error when the handover is refused" in withContext { context =>
         import context.*
 
         for {
-          authedUser           = arbitrarySample[AuthedUser]
-          organizationID       = arbitrarySample[OrganizationID]
-          userIDOwnerNew       = arbitrarySample[UserID]
-          serviceErrorExpected = ServiceError.ForbiddenError.InvalidAction(
+          authedUser             = arbitrarySample[AuthedUser]
+          organizationID         = arbitrarySample[OrganizationID]
+          userIDOwnerNew         = arbitrarySample[UserID]
+          userDetailsRowOwnerNew = arbitrarySample[UserDetailsRow].copy(userID = userIDOwnerNew)
+          serviceErrorExpected   = ServiceError.ForbiddenError.InvalidAction(
             "updateOrganizationOwner",
             s"User [$userIDOwnerNew] is not a current user of organization [$organizationID]",
           )
@@ -1390,6 +1776,10 @@ class OrganizationManagementServiceSpec
 
           _ = inSequence(
             (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userManagementRepositoryMock.getUserDetails
+              .expects(userIDOwnerNew)
+              .returningZIO(Some(userDetailsRowOwnerNew))
+              .once(),
             organizationManagementRepositoryMock.updateOrganizationOwner
               .expects(organizationID, authedUser.userID, userIDOwnerNew)
               .failingZIO(serviceErrorExpected)
@@ -1519,7 +1909,7 @@ class OrganizationManagementServiceSpec
   private final case class Context(
       organizationManagementConfig: OrganizationManagementConfig,
       authStateMock: AuthState,
-      userDetailsRepositoryMock: UserDetailsRepository,
+      userManagementRepositoryMock: UserManagementRepository,
       organizationManagementRepositoryMock: OrganizationManagementRepository,
       emailClientMock: EmailClient,
       s3ClientOrganizationMediaMock: S3ClientOrganizationMedia,
@@ -1539,7 +1929,7 @@ class OrganizationManagementServiceSpec
         ),
         ZLayer.succeed(PhoneNumberValidatorConfig(supportedPhoneRegions = Set("GB", "CY"))),
         ZLayer.succeed(mock[AuthState]),
-        ZLayer.succeed(mock[UserDetailsRepository]),
+        ZLayer.succeed(mock[UserManagementRepository]),
         ZLayer.succeed(mock[OrganizationManagementRepository]),
         ZLayer.succeed(mock[EmailClient]),
         ZLayer.succeed(mock[S3ClientOrganizationMedia]),

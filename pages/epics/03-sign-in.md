@@ -14,6 +14,7 @@ Someone who already has an account gets back into it with their email address an
 - **Related** — [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}). Where someone goes when they cannot remember the password.
 - **Related** — [Organization Onboarding]({{ site.baseurl }}{% link epics/04-organization-onboarding.md %}). The answer lists every organization the account belongs to. That epic explains organizations and roles, and holds [an open question about whether an account may belong to more than one]({{ site.baseurl }}{% link epics/04-organization-onboarding.md %}#5-one-person-can-create-unlimited-organizations). This epic does not answer it; it only reports the memberships that exist.
 - **Out of scope** — Keeping a session alive once it has started. Renewing an expired session is its own journey.
+- **Related** — Archived accounts, from [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %}#6-user-verifies-archiving-their-account). Signing in to an archived account is refused exactly like an email address with no account. Archiving ends its sessions: renewing one is refused as not signed in, and a session that is still valid gets a server error, as for an account that does not exist, until it expires within 15 minutes. This is built.
 - **Not built yet** — No "remember this device", no list of active sessions, and no way to sign out somewhere else. Signing in starts one session and ends every other.
 
 ### Requirements across the epic

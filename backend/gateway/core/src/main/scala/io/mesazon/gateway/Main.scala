@@ -65,6 +65,7 @@ object Main extends ZIOAppDefault {
       OrganizationManagementService.live,
       CustomerBookService.live,
       CatalogueService.live,
+      UserManagementService.live,
 
       // Repository
       PostgresTransactor.live,
@@ -72,7 +73,7 @@ object Main extends ZIOAppDefault {
       WahaRepository.live,
       UserOtpRepository.live,
       UserTokenRepository.live,
-      UserDetailsRepository.live,
+      UserManagementRepository.live,
       UserCredentialsRepository.live,
       UserActionAttemptRepository.live,
       OrganizationManagementRepository.live,
@@ -84,7 +85,7 @@ object Main extends ZIOAppDefault {
       WahaQueries.live,
       UserOtpQueries.live,
       UserTokenQueries.live,
-      UserDetailsQueries.live,
+      UserManagementQueries.live,
       UserCredentialsQueries.live,
       UserActionAttemptQueries.live,
       OrganizationManagementQueries.live,
@@ -121,6 +122,7 @@ object Main extends ZIOAppDefault {
       OrganizationManagementFileServiceConfig.live,
       CatalogueFileServiceConfig.live,
       CustomerBookFileServiceConfig.live,
+      UserManagementConfig.live,
 
       // Domain validators
       EmailValidator.live,
@@ -139,6 +141,7 @@ object Main extends ZIOAppDefault {
       OrganizationManagementRequestValidator.live,
       CustomerBookRequestValidator.live,
       CatalogueRequestValidator.live,
+      UserManagementRequestValidator.live,
 
       // Clients
       SttpBackend.live,

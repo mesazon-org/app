@@ -47,7 +47,7 @@ Tapir mirrors stage/role markers: global stage marker in each file-service endpo
 
 Base: `ValidationError`, `Unauthorized`, `InternalServerError`. Add `BadRequest`, `Forbidden`, `Conflict`, `ServiceUnavailable` when the declared flow can produce them.
 
-Canonical order: `BadRequest`(400), `ValidationError`(400), `Unauthorized`(401), `Forbidden`(403), `Conflict`(409), `InternalServerError`(500), `ServiceUnavailable`(503). Same-status ties alphabetical.
+Canonical order: `BadRequest`(400), `ValidationError`(400), `Unauthorized`(401), `Forbidden`(403), `Conflict`(409), `TooManyRequests`(429), `InternalServerError`(500), `ServiceUnavailable`(503). Same-status ties alphabetical.
 
 `Forbidden` is required for `@organizationUserRolesAllowed`, `@completedOnboardStage`, or in-handler `verifyOnboardStage`. Any `ServiceError` addition/status change updates every affected operation in the same PR.
 

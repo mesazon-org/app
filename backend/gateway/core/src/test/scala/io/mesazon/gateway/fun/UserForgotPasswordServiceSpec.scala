@@ -39,11 +39,12 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(userForgotPasswordConfig.otpExpiresAtOffset.toSeconds)),
           )
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -54,7 +55,7 @@ class UserForgotPasswordServiceSpec
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
           userOtpRepositoryMock.upsertUserOtp
-            .expects(userDetailsRow.userID, OtpType.ForgotPassword, userOtpRow.otp, userOtpRow.expiresAt)
+            .expects(userDetailsRow.userID, OtpType.ForgotPassword, userOtpRow.otp, userOtpRow.expiresAt, None)
             .returningZIO(userOtpRow)
             .once(),
           userActionAttemptRepositoryMock.deleteUserActionAttempt
@@ -85,6 +86,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(
                 userForgotPasswordConfig.otpResendCooldown.toSeconds + userOtpExpiresAtBufferSeconds
@@ -100,7 +102,7 @@ class UserForgotPasswordServiceSpec
           )
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -145,6 +147,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(
                 userForgotPasswordConfig.otpResendCooldown.toSeconds + userOtpExpiresAtBufferSeconds
@@ -160,7 +163,7 @@ class UserForgotPasswordServiceSpec
           )
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -205,6 +208,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(
                 userForgotPasswordConfig.otpResendCooldown.toSeconds + userOtpExpiresAtBufferSeconds
@@ -220,7 +224,7 @@ class UserForgotPasswordServiceSpec
           )
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -257,6 +261,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(
                 userForgotPasswordConfig.otpResendCooldown.toSeconds - userOtpExpiresAtBufferSeconds
@@ -265,7 +270,7 @@ class UserForgotPasswordServiceSpec
           )
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -281,6 +286,7 @@ class UserForgotPasswordServiceSpec
               OtpType.ForgotPassword,
               userOtpRow.otp,
               ExpiresAt(instantNow.plusSeconds(userForgotPasswordConfig.otpExpiresAtOffset.toSeconds)),
+              None,
             )
             .returningZIO(userOtpRow)
             .once(),
@@ -313,6 +319,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(
               instantNow.plusSeconds(
                 userForgotPasswordConfig.otpResendCooldown.toSeconds - userOtpExpiresAtBufferSeconds
@@ -331,7 +338,7 @@ class UserForgotPasswordServiceSpec
           )
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -347,6 +354,7 @@ class UserForgotPasswordServiceSpec
               OtpType.ForgotPassword,
               userOtpRow.otp,
               ExpiresAt(instantNow.plusSeconds(userForgotPasswordConfig.otpExpiresAtOffset.toSeconds)),
+              None,
             )
             .returningZIO(userOtpRow)
             .once(),
@@ -377,7 +385,7 @@ class UserForgotPasswordServiceSpec
         val otpID = arbitrarySample[OtpID]
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(email)
             .returningZIO(None)
             .once(),
@@ -422,7 +430,7 @@ class UserForgotPasswordServiceSpec
           .copy(onboardStage = onboardStage)
 
         inSequence(
-          userDetailsRepositoryMock.getUserDetailsByEmail
+          userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
             .returningZIO(Some(userDetailsRow))
             .once()
@@ -456,6 +464,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(userOtpExpiresAtBuffer)),
           )
 
@@ -473,7 +482,10 @@ class UserForgotPasswordServiceSpec
             .expects(userOtpRow.otpID, OtpType.ForgotPassword)
             .returnsZIO(Some(userOtpRow))
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(Some(userDetailsRow)).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(userOtpRow.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
             .expects(userOtpRow.userID, ActionAttemptType.ForgotPasswordVerifyOTP)
             .returningZIO(userActionAttemptRow)
@@ -535,6 +547,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(userOtpExpiresAtBuffer)),
           )
 
@@ -552,7 +565,10 @@ class UserForgotPasswordServiceSpec
             .expects(userOtpRow.otpID, OtpType.ForgotPassword)
             .returnsZIO(Some(userOtpRow))
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(Some(userDetailsRow)).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(userOtpRow.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
             .expects(userOtpRow.userID, ActionAttemptType.ForgotPasswordVerifyOTP)
             .returningZIO(userActionAttemptRow)
@@ -661,14 +677,14 @@ class UserForgotPasswordServiceSpec
 
       "fail with UnexpectedError when user details is missing for the user otp" in new TestContext {
         val userOtpRow = arbitrarySample[UserOtpRow]
-          .copy(otpType = OtpType.ForgotPassword)
+          .copy(otpType = OtpType.ForgotPassword, data = None)
 
         inSequence(
           userOtpRepositoryMock.getUserOtpByOtpID
             .expects(userOtpRow.otpID, OtpType.ForgotPassword)
             .returnsZIO(Some(userOtpRow))
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(None).once(),
+          userManagementRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(None).once(),
         )
 
         val userForgotPasswordService = buildUserForgotPasswordService()
@@ -685,7 +701,7 @@ class UserForgotPasswordServiceSpec
         serviceError
           .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
           .UnexpectedError(
-            s"No user details found for userID: [${userOtpRow.userID}] and otpID: [${userOtpRow.otpID}]"
+            s"No user details found for userID: [${userOtpRow.userID}] and otpID: [${userOtpRow.otpID}] or the user is archived"
           )
       }
 
@@ -699,6 +715,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
           )
 
         inSequence(
@@ -706,7 +723,10 @@ class UserForgotPasswordServiceSpec
             .expects(userOtpRow.otpID, OtpType.ForgotPassword)
             .returnsZIO(Some(userOtpRow))
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(Some(userDetailsRow)).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(userOtpRow.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
         )
 
         val userForgotPasswordService = buildUserForgotPasswordService()
@@ -739,6 +759,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(userOtpExpiresAtBuffer)),
           )
 
@@ -754,7 +775,10 @@ class UserForgotPasswordServiceSpec
             .expects(userOtpRow.otpID, OtpType.ForgotPassword)
             .returnsZIO(Some(userOtpRow))
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(Some(userDetailsRow)).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(userOtpRow.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
             .expects(userOtpRow.userID, ActionAttemptType.ForgotPasswordVerifyOTP)
             .returningZIO(userActionAttemptRow)
@@ -792,6 +816,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(instantNow.minusSeconds(userOtpExpiresAtBuffer)),
           )
 
@@ -807,7 +832,10 @@ class UserForgotPasswordServiceSpec
             .expects(userOtpRow.otpID, OtpType.ForgotPassword)
             .returnsZIO(Some(userOtpRow))
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(Some(userDetailsRow)).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(userOtpRow.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
             .expects(userOtpRow.userID, ActionAttemptType.ForgotPasswordVerifyOTP)
             .returningZIO(userActionAttemptRow)
@@ -847,6 +875,7 @@ class UserForgotPasswordServiceSpec
           .copy(
             userID = userDetailsRow.userID,
             otpType = OtpType.ForgotPassword,
+            data = None,
             expiresAt = ExpiresAt(instantNow.plusSeconds(userOtpExpiresAtBuffer)),
           )
 
@@ -862,7 +891,10 @@ class UserForgotPasswordServiceSpec
             .expects(userOtpRow.otpID, OtpType.ForgotPassword)
             .returnsZIO(Some(userOtpRow))
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(userOtpRow.userID).returningZIO(Some(userDetailsRow)).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(userOtpRow.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
             .expects(userOtpRow.userID, ActionAttemptType.ForgotPasswordVerifyOTP)
             .returningZIO(userActionAttemptRow)
@@ -918,7 +950,7 @@ class UserForgotPasswordServiceSpec
             .expects(resetPasswordToken)
             .returningZIO(authedUserResetPassword)
             .once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(userDetailsRow.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -972,7 +1004,7 @@ class UserForgotPasswordServiceSpec
             .expects(resetPasswordToken)
             .returningZIO(authedUserResetPassword)
             .once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(userDetailsRow.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -1061,7 +1093,7 @@ class UserForgotPasswordServiceSpec
             .expects(resetPasswordToken)
             .returningZIO(authedUserResetPassword)
             .once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(userDetailsRow.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -1097,7 +1129,7 @@ class UserForgotPasswordServiceSpec
             .expects(resetPasswordToken)
             .returningZIO(authedUserResetPassword)
             .once(),
-          userDetailsRepositoryMock.getUserDetails.expects(authedUserResetPassword.userID).returningZIO(None).once(),
+          userManagementRepositoryMock.getUserDetails.expects(authedUserResetPassword.userID).returningZIO(None).once(),
         )
 
         val userForgotPasswordService = buildUserForgotPasswordService()
@@ -1111,7 +1143,9 @@ class UserForgotPasswordServiceSpec
         serviceError shouldBe a[ServiceError.InternalServerError.UnexpectedError]
         serviceError
           .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
-          .UnexpectedError(s"No user details found for userID: [${authedUserResetPassword.userID.value}]")
+          .UnexpectedError(
+            s"No user details found for userID: [${authedUserResetPassword.userID.value}] or the user is archived"
+          )
       }
 
       "fail with InvalidOnboardStage when user is not in allowed onboard stage" in new TestContext {
@@ -1130,7 +1164,7 @@ class UserForgotPasswordServiceSpec
             .expects(resetPasswordToken)
             .returningZIO(authedUserResetPassword)
             .once(),
-          userDetailsRepositoryMock.getUserDetails
+          userManagementRepositoryMock.getUserDetails
             .expects(userDetailsRow.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
@@ -1176,7 +1210,7 @@ class UserForgotPasswordServiceSpec
     val userTokenRepositoryMock         = mock[UserTokenRepository]
     val timeProviderMock                = mock[TimeProvider]
     val jwtServiceMock                  = mock[JwtService]
-    val userDetailsRepositoryMock       = mock[UserDetailsRepository]
+    val userManagementRepositoryMock    = mock[UserManagementRepository]
     val userActionAttemptRepositoryMock = mock[UserActionAttemptRepository]
     val userOtpRepositoryMock           = mock[UserOtpRepository]
     val userCredentialsRepositoryMock   = mock[UserCredentialsRepository]
@@ -1195,7 +1229,7 @@ class UserForgotPasswordServiceSpec
         ZLayer.succeed(userTokenRepositoryMock),
         ZLayer.succeed(timeProviderMock),
         ZLayer.succeed(jwtServiceMock),
-        ZLayer.succeed(userDetailsRepositoryMock),
+        ZLayer.succeed(userManagementRepositoryMock),
         ZLayer.succeed(userActionAttemptRepositoryMock),
         ZLayer.succeed(userOtpRepositoryMock),
         ZLayer.succeed(userCredentialsRepositoryMock),
