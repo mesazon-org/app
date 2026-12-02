@@ -81,8 +81,7 @@ object ServiceError {
     case class TokenFailedAuthorization(error: String, throwable: Option[Throwable] = None)
         extends UnauthorizedError(error, throwable)
 
-    case object AuthenticationEmailNotFound
-        extends UnauthorizedError("Authentication email not found or their account is archived")
+    case object AuthenticationEmailNotFound extends UnauthorizedError("Authentication email not found")
 
     case object AuthenticationInvalidCredentials extends UnauthorizedError("invalid credentials")
 

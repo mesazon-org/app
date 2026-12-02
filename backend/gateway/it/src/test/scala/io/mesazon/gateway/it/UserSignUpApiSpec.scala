@@ -114,6 +114,18 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = userOtpRowsAll1 should have size 1
 
+            // Move the stored row's createdAt into the past, so the fresh createdAt issued below can never equal it
+            userOtpRowBackdated = userOtpRowsAll1.head.copy(
+              createdAt = CreatedAt(userOtpRowsAll1.head.createdAt.value.minusSeconds(60))
+            )
+
+            _ <- postgresClient.executeQuery(
+              for {
+                _ <- userOtpQueries.deleteUserOtp(userOtpRowBackdated.userID, userOtpRowBackdated.otpType)
+                _ <- userOtpQueries.insertUserOtp(userOtpRowBackdated)
+              } yield ()
+            )
+
             // Must survive the resend below, because the OTP is reused rather than genuinely new
             userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
               .copy(
@@ -159,7 +171,7 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
             // Reusing an OTP that is not about to expire and is under its resend-attempts limit keeps the code
             // unchanged, but upsertUserOtp always issues a fresh id and createdAt, even on reuse.
             _ = userOtpRowsAll2.head.otpID should not be userOtpRowsAll1.head.otpID
-            _ = userOtpRowsAll2.head.createdAt should not be userOtpRowsAll1.head.createdAt
+            _ = userOtpRowsAll2.head.createdAt should not be userOtpRowBackdated.createdAt
             _ = userOtpRowsAll2 should contain theSameElementsAs List(
               UserOtpRow(
                 otpID = OtpID.assume(signUpEmailPostResponse2.body.value.otpID),
