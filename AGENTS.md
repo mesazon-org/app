@@ -91,6 +91,7 @@ Read every standard whose trigger matches the task:
 | [PostgreSQL](agent-docs/standards/postgres.md) | Adding/changing migrations, tables, columns, types, constraints, indexes, or stored-data lifecycle |
 | [Doobie](agent-docs/standards/doobie.md) | Adding/changing SQL queries, fragments, row codecs, repository DB effects, transactions, or pool wiring |
 | [sbt](agent-docs/standards/sbt.md) | Adding/changing dependencies, modules, build settings/tasks/plugins, Scala/JDK versions, Docker build wiring, or CI commands |
+| [Security](agent-docs/standards/security.md) | Every change touching endpoints, authentication or authorization, stored user data, passcodes, tokens, logging or concurrency: our rules, the verified baseline, and the review checklist to report |
 
 ### Agent configuration ownership
 
@@ -105,7 +106,8 @@ Apply only the checks relevant to the change; CI gates remain unchanged.
 3. **Relevant proof** — run the affected slice's applicable checks in the same PR; combining slices does not remove or defer their required proof. Reuse existing coverage when sufficient; add/update meaningful tests for changed behavior and uncovered risk. Existing coverage means tests can be reused, not that running the relevant tests can be skipped after changing their code paths. Do not create tests for prose edits or mechanical changes merely to satisfy a quota. Unit checks cover pure logic, functional checks cover service branches, integration checks cover real repositories/clients, and acceptance checks cover gateway HTTP behavior. Required security, data-integrity, and boundary coverage remains mandatory.
 4. **Lint and scope** — run `sbt "runLint"` for Scala/Smithy/build changes. For docs or agent-configuration-only changes, use diff checks and relevant link/config parsing; skip sbt and application suites. Site templates/assets/config changes need the relevant site build/render checks. `checkLint` remains the CI gate.
 5. **No duplicate verification** — after passing checks, rerun only what subsequent changes, failures, or unresolved risks affect. Report actual results and unrun required checks; do not claim verification from a successful command that ran no relevant checks.
-6. **User corrections** — whenever the user corrects a choice (naming, pattern, design, process), check whether the owning `agent-docs/` guide or standard already states the rule; if not, add it or tighten the existing rule. The Lead applies corrections during the slice; once the user has committed the whole slice, EM reviews the committed code against the written rules (findings only, no code edits) and writes down every correction from that slice that is not yet a rule.
+6. **Security** — for every change in the Security standard's scope, run the [review checklist](agent-docs/standards/security.md#review-checklist) and report its result in the slice report and in EM's review. The checklist is reported, not a gate: every "no" is either fixed or accepted by the user and written down, and none is left unexplained (user answers 19a and 20a, issue 607).
+7. **User corrections** — whenever the user corrects a choice (naming, pattern, design, process), check whether the owning `agent-docs/` guide or standard already states the rule; if not, add it or tighten the existing rule. The Lead applies corrections during the slice; once the user has committed the whole slice, EM reviews the committed code against the written rules (findings only, no code edits) and writes down every correction from that slice that is not yet a rule.
 
 ## Project structure
 

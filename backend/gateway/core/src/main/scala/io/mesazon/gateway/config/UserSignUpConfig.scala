@@ -5,8 +5,10 @@ import zio.*
 case class UserSignUpConfig(
     isDev: Boolean,
     otpEmailVerificationExpiresAtOffset: Duration,
-    otpEmailVerificationResendCooldown: Duration,
-    otpEmailVerificationResendAttemptsMaxRetries: Int,
+    otpEmailVerificationResendAtOffset: Duration,
+    emailVerificationRequestMaxAttempts: Int,
+    emailVerificationRequestAttemptsWindow: Duration,
+    emailVerificationRequestMinResponseTime: Duration,
     sendEmailVerificationEmailMaxRetries: Int,
     sendEmailVerificationEmailRetryDelay: Duration,
     otpVerifyAttemptsMaxRetries: Int,

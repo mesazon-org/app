@@ -6,6 +6,7 @@ case class UserManagementConfig(
     isDev: Boolean,
     otpPhoneNumberChangeExpiresAtOffset: Duration,
     otpPhoneNumberChangeResendAtOffset: Duration,
+    otpPhoneNumberChangeExpiryMargin: Duration,
     sendPhoneNumberChangeOtpMaxRetries: Int,
     sendPhoneNumberChangeOtpRetryDelay: Duration,
     otpVerifyAttemptsMaxRetries: Int,

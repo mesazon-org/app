@@ -21,5 +21,21 @@ class OtpGeneratorSpec extends ZWordSpecBase {
         s"Expected Otp to contain only uppercase letters and digits, but got ${otp.value}",
       )
     }
+
+    "generate passcodes from its own secure random source, never from ZIO's seedable default Random" in {
+      val otpGenerator = ZIO
+        .service[OtpGenerator]
+        .provide(OtpGenerator.live)
+        .zioValue
+
+      val randomSeed = 42L
+
+      val otpFirst =
+        ZIO.withRandom(Random.RandomScala(new scala.util.Random(randomSeed)))(otpGenerator.generateOtp).zioValue
+      val otpSecond =
+        ZIO.withRandom(Random.RandomScala(new scala.util.Random(randomSeed)))(otpGenerator.generateOtp).zioValue
+
+      otpFirst shouldNot equal(otpSecond)
+    }
   }
 }

@@ -277,7 +277,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           for {
             instantNow                                 = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            otpPhoneNumberChangeExpiresAtOffsetSeconds = 45L
+            otpPhoneNumberChangeExpiresAtOffsetSeconds = 300L
             otpPhoneNumberChangeResendAtOffsetSeconds  = 30L
             phoneNumber                                = PhoneNumber(
               PhoneRegion.assume("CY"),
@@ -365,7 +365,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           for {
             instantNow                                 = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            otpPhoneNumberChangeExpiresAtOffsetSeconds = 45L
+            otpPhoneNumberChangeExpiresAtOffsetSeconds = 300L
             otpPhoneNumberChangeResendAtOffsetSeconds  = 30L
             phoneNumber                                = PhoneNumber(
               PhoneRegion.assume("CY"),
@@ -474,13 +474,130 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
+      "successfully text a new passcode for a different number before the resend timer runs out when the pending passcode is nearly expired, replacing the pending change and resetting the wrong-try counter" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow                                 = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            otpPhoneNumberChangeExpiresAtOffsetSeconds = 300L
+            otpPhoneNumberChangeResendAtOffsetSeconds  = 30L
+            otpResendElapsedSeconds                    = 10L
+            otpExpiresInSecondsNearlyExpired           = 20L
+            phoneNumber                                = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberPending = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("96123456"),
+              PhoneNumberE164.assume("+35796123456"),
+            )
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              fullName = Some(FullName.assume("Full Name")),
+              phoneNumber = Some(phoneNumber),
+              onboardStage = OnboardStage.PhoneVerified,
+            )
+            createdAtPending = instantNow.minusSeconds(otpResendElapsedSeconds)
+            userOtpRow       = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRow.userID,
+              otpType = OtpType.PhoneNumberChange,
+              data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
+              createdAt = CreatedAt(createdAtPending),
+              updatedAt = UpdatedAt(createdAtPending),
+              expiresAt = ExpiresAt(instantNow.plusSeconds(otpExpiresInSecondsNearlyExpired)),
+            )
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.PhoneNumberChangeVerifyOTP,
+              attempts = Attempts.assume(3),
+            )
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(
+              userOtpQueries.insertUserOtp(userOtpRow)
+            )
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+            )
+
+            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
+              phoneNumber = smithy.PhoneNumberRequest(
+                phoneNationalNumber = phoneNumberNew.phoneNationalNumber.value,
+                phoneCountryCode = phoneNumberNew.phoneCountryCode.value,
+              )
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserPhoneNumberPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberPut[smithy.InternalServerError](
+                userManagementUserPhoneNumberPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
+              userOtpQueries.getAllUserOtpsTesting
+            )
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Ok
+            _ = userManagementUserPhoneNumberPutResponse.body.value shouldBe
+              smithy.UserManagementUserPhoneNumberPutResponse(
+                otpID = userOtpRowsAll.head.otpID.value,
+                otpExpiresInSeconds = otpPhoneNumberChangeExpiresAtOffsetSeconds,
+                otpResendInSeconds = otpPhoneNumberChangeResendAtOffsetSeconds,
+              )
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll should have size 1
+            _ = userOtpRowsAll.head shouldBe UserOtpRow(
+              userID = userDetailsRow.userID,
+              otpID = userOtpRowsAll.head.otpID,
+              otp = userOtpRowsAll.head.otp,
+              otpType = OtpType.PhoneNumberChange,
+              data = Some(UserOtpData.PhoneNumberChange(phoneNumberNew)),
+              createdAt = userOtpRowsAll.head.createdAt,
+              updatedAt = UpdatedAt(userOtpRowsAll.head.createdAt.value),
+              expiresAt = userOtpRowsAll.head.expiresAt,
+            )
+            _ = userOtpRowsAll.head.otpID shouldNot equal(userOtpRow.otpID)
+            _ = userOtpRowsAll.head.createdAt shouldNot equal(userOtpRow.createdAt)
+            _ = ChronoUnit.SECONDS.between(
+              userOtpRowsAll.head.createdAt.value,
+              userOtpRowsAll.head.expiresAt.value,
+            ) shouldBe (otpPhoneNumberChangeExpiresAtOffsetSeconds +- 1L)
+            _ = userActionAttemptRowsAll should have size 1
+            _ = userActionAttemptRowsAll.head shouldBe UserActionAttemptRow(
+              actionAttemptID = userActionAttemptRowsAll.head.actionAttemptID,
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.PhoneNumberChangeRequest,
+              attempts = Attempts.assume(2),
+              createdAt = userActionAttemptRowsAll.head.createdAt,
+              updatedAt = UpdatedAt(userActionAttemptRowsAll.head.createdAt.value),
+            )
+            _ = userActionAttemptRowsAll.head.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
+          } yield ()
+      }
+
       "successfully text a new passcode once the pending passcode has expired, replacing the pending change" in withContext {
         context =>
           import context.*
 
           for {
             instantNow                                 = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            otpPhoneNumberChangeExpiresAtOffsetSeconds = 45L
+            otpPhoneNumberChangeExpiresAtOffsetSeconds = 300L
             otpPhoneNumberChangeResendAtOffsetSeconds  = 30L
             phoneNumber                                = PhoneNumber(
               PhoneRegion.assume("CY"),
@@ -646,7 +763,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           for {
             instantNow                                 = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            otpPhoneNumberChangeExpiresAtOffsetSeconds = 45L
+            otpPhoneNumberChangeExpiresAtOffsetSeconds = 300L
             otpPhoneNumberChangeResendAtOffsetSeconds  = 30L
             phoneNumber                                = PhoneNumber(
               PhoneRegion.assume("CY"),
@@ -872,6 +989,86 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
         } yield ()
       }
 
+      "successfully text a passcode while the phone number onboard request counter is over its limit, leaving that counter untouched" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow                                 = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            otpPhoneNumberChangeExpiresAtOffsetSeconds = 300L
+            otpPhoneNumberChangeResendAtOffsetSeconds  = 30L
+            phoneNumber                                = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              fullName = Some(FullName.assume("Full Name")),
+              phoneNumber = Some(phoneNumber),
+              onboardStage = OnboardStage.PhoneVerified,
+            )
+            phoneNumberOnboardRequestMaxAttempts = 4 // application.conf phone-number-onboard-request-max-attempts
+            userActionAttemptRowPhoneNumberOnboardRequest = arbitrarySample[UserActionAttemptRow].copy(
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.PhoneNumberOnboardRequest,
+              attempts = Attempts.assume(
+                phoneNumberOnboardRequestMaxAttempts + 1
+              ), // stored one ahead: an onboarding request would be over its limit
+              createdAt = CreatedAt(instantNow.minusSeconds(3600)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(3600)),
+            )
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowPhoneNumberOnboardRequest)
+            )
+
+            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
+              phoneNumber = smithy.PhoneNumberRequest(
+                phoneNationalNumber = phoneNumberNew.phoneNationalNumber.value,
+                phoneCountryCode = phoneNumberNew.phoneCountryCode.value,
+              )
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserPhoneNumberPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberPut[smithy.InternalServerError](
+                userManagementUserPhoneNumberPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Ok
+            _ = userManagementUserPhoneNumberPutResponse.body.value shouldBe
+              smithy.UserManagementUserPhoneNumberPutResponse(
+                otpID = userOtpRowsAll.head.otpID.value,
+                otpExpiresInSeconds = otpPhoneNumberChangeExpiresAtOffsetSeconds,
+                otpResendInSeconds = otpPhoneNumberChangeResendAtOffsetSeconds,
+              )
+            _ = userOtpRowsAll should have size 1
+            _ = userOtpRowsAll.head.data shouldBe Some(UserOtpData.PhoneNumberChange(phoneNumberNew))
+            _ = userActionAttemptRowsAll should have size 2
+            _ = userActionAttemptRowsAll.filter(
+              _.actionAttemptType == ActionAttemptType.PhoneNumberOnboardRequest
+            ) shouldBe List(userActionAttemptRowPhoneNumberOnboardRequest)
+            _ = userActionAttemptRowsAll
+              .filter(_.actionAttemptType == ActionAttemptType.PhoneNumberChangeRequest)
+              .map(_.attempts) shouldBe List(Attempts.assume(2)) // stored one ahead: the next request's number
+          } yield ()
+      }
+
       "fail with a ValidationError when the phone number is invalid, storing nothing" in withContext { context =>
         import context.*
 
@@ -1037,7 +1234,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           for {
             instantNow                                 = Instant.now.truncatedTo(ChronoUnit.MILLIS)
-            otpPhoneNumberChangeExpiresAtOffsetSeconds = 45L
+            otpPhoneNumberChangeExpiresAtOffsetSeconds = 300L
             phoneNumber                                = PhoneNumber(
               PhoneRegion.assume("CY"),
               PhoneCountryCode.assume("+357"),
@@ -1115,6 +1312,85 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userActionAttemptRowsAll shouldBe List(userActionAttemptRow)
           } yield ()
       }
+
+      "fail with a TooManyRequests when asked again for the same number before the resend timer runs out, changing nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow                                 = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            otpPhoneNumberChangeExpiresAtOffsetSeconds = 300L
+            phoneNumber                                = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberPending = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              fullName = Some(FullName.assume("Full Name")),
+              phoneNumber = Some(phoneNumber),
+              onboardStage = OnboardStage.PhoneVerified,
+            )
+            createdAtPending = instantNow.minusSeconds(10)
+            userOtpRow       = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRow.userID,
+              otpType = OtpType.PhoneNumberChange,
+              data = Some(UserOtpData.PhoneNumberChange(phoneNumberPending)),
+              createdAt = CreatedAt(createdAtPending),
+              updatedAt = UpdatedAt(createdAtPending),
+              expiresAt = ExpiresAt(createdAtPending.plusSeconds(otpPhoneNumberChangeExpiresAtOffsetSeconds)),
+            )
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.PhoneNumberChangeVerifyOTP,
+              attempts = Attempts.assume(3),
+            )
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(
+              userOtpQueries.insertUserOtp(userOtpRow)
+            )
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+            )
+
+            userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
+              phoneNumber = smithy.PhoneNumberRequest(
+                phoneNationalNumber = phoneNumberPending.phoneNationalNumber.value,
+                phoneCountryCode = phoneNumberPending.phoneCountryCode.value,
+              )
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserPhoneNumberPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberPut[smithy.TooManyRequests](
+                userManagementUserPhoneNumberPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.TooManyRequests
+            _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.TooManyRequests()
+
+            userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
+              userOtpQueries.getAllUserOtpsTesting
+            )
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe List(userOtpRow)
+            _ = userActionAttemptRowsAll shouldBe List(userActionAttemptRow)
+          } yield ()
+      }
     }
 
     "PUT /user-management/user/phone-number/verify" should {
@@ -1148,6 +1424,87 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               createdAt = CreatedAt(instantNow.minusSeconds(10)),
               updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
               expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
+            )
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.PhoneNumberChangeVerifyOTP,
+              attempts = Attempts.assume(2),
+            )
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(
+              userOtpQueries.insertUserOtp(userOtpRow)
+            )
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+            )
+
+            userManagementUserPhoneNumberVerifyPutRequest =
+              smithy.UserManagementUserPhoneNumberVerifyPutRequest(
+                otpID = userOtpRow.otpID.value,
+                otp = userOtpRow.otp.value,
+              )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
+              .userManagementUserPhoneNumberVerifyPut[smithy.InternalServerError](
+                userManagementUserPhoneNumberVerifyPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.NoContent
+
+            userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
+              userOtpQueries.getAllUserOtpsTesting
+            )
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+
+            _ = userDetailsRowsAll should have size 1
+            _ = userDetailsRowsAll.head shouldBe userDetailsRow.copy(
+              phoneNumber = Some(phoneNumberNew),
+              updatedAt = userDetailsRowsAll.head.updatedAt,
+            )
+            _ = userOtpRowsAll shouldBe empty
+            _ = userActionAttemptRowsAll shouldBe empty
+          } yield ()
+      }
+
+      "successfully switch the user to the new number with a nearly expired passcode, 30 seconds or less left" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow                       = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            otpExpiresInSecondsNearlyExpired = 20L
+            otpCreatedSecondsAgo             = 280L
+            phoneNumber                      = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              fullName = Some(FullName.assume("Full Name")),
+              phoneNumber = Some(phoneNumber),
+              onboardStage = OnboardStage.PhoneVerified,
+            )
+            userOtpRow = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRow.userID,
+              otpType = OtpType.PhoneNumberChange,
+              data = Some(UserOtpData.PhoneNumberChange(phoneNumberNew)),
+              createdAt = CreatedAt(instantNow.minusSeconds(otpCreatedSecondsAgo)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(otpCreatedSecondsAgo)),
+              expiresAt = ExpiresAt(instantNow.plusSeconds(otpExpiresInSecondsNearlyExpired)),
             )
             userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
               userID = userDetailsRow.userID,
@@ -2386,6 +2743,49 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
+      "fail with a TooManyRequests when asked again before the resend timer runs out, even with 30 seconds or less left on the pending passcode, sending and changing nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow                       = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            otpResendElapsedSeconds          = 10L
+            otpExpiresInSecondsNearlyExpired = 20L
+            userDetailsRow    = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+            userOtpRowPending = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRow.userID,
+              otpType = OtpType.UserArchive,
+              data = None,
+              createdAt = CreatedAt(instantNow.minusSeconds(otpResendElapsedSeconds)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(otpResendElapsedSeconds)),
+              expiresAt = ExpiresAt(instantNow.plusSeconds(otpExpiresInSecondsNearlyExpired)),
+            )
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowPending))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserArchivePutResponse <- gatewayClient
+              .userManagementUserArchivePut[smithy.TooManyRequests](Some(accessJwt.accessToken))
+
+            _ = userManagementUserArchivePutResponse.code shouldBe StatusCode.TooManyRequests
+            _ = userManagementUserArchivePutResponse.body.left.value shouldBe smithy.TooManyRequests()
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe List(userOtpRowPending)
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+
     }
 
     "PUT /user-management/user/archive/verify" should {
@@ -3145,6 +3545,148 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = userOtpRowsAll shouldBe empty
           _ = userActionAttemptRowsAll shouldBe empty
         } yield ()
+      }
+
+      "fail with an Unauthorized when a stored refresh token is sent as the access token on every endpoint" in withContext {
+        context =>
+          import context.*
+
+          for {
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+
+            refreshJwt <- jwtService.generateRefreshToken(userDetailsRow.userID)
+
+            userTokenRow = arbitrarySample[UserTokenRow].copy(
+              tokenID = refreshJwt.tokenID,
+              userID = userDetailsRow.userID,
+              tokenType = TokenType.RefreshToken,
+              expiresAt = refreshJwt.expiresAt,
+            )
+
+            _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRow))
+
+            userManagementUserPutRequest            = smithy.UserManagementUserPutRequest(fullName = "Full Name")
+            userManagementUserPhoneNumberPutRequest =
+              arbitrarySample[smithy.UserManagementUserPhoneNumberPutRequest]
+            userManagementUserPhoneNumberVerifyPutRequest =
+              arbitrarySample[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
+            userManagementUserArchiveVerifyPutRequest =
+              arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
+            accessTokenRefresh = AccessToken.assume(refreshJwt.refreshToken.value)
+
+            responses <- ZIO.collectAllPar(
+              List(
+                gatewayClient.userManagementUserGet[smithy.Unauthorized](Some(accessTokenRefresh)),
+                gatewayClient.userManagementUserPut[smithy.Unauthorized](
+                  userManagementUserPutRequest,
+                  Some(accessTokenRefresh),
+                ),
+                gatewayClient.userManagementUserPhoneNumberPut[smithy.Unauthorized](
+                  userManagementUserPhoneNumberPutRequest,
+                  Some(accessTokenRefresh),
+                ),
+                gatewayClient.userManagementUserPhoneNumberVerifyPut[smithy.Unauthorized](
+                  userManagementUserPhoneNumberVerifyPutRequest,
+                  Some(accessTokenRefresh),
+                ),
+                gatewayClient.userManagementUserArchivePut[smithy.Unauthorized](Some(accessTokenRefresh)),
+                gatewayClient.userManagementUserArchiveVerifyPut[smithy.Unauthorized](
+                  userManagementUserArchiveVerifyPutRequest,
+                  Some(accessTokenRefresh),
+                ),
+              )
+            )
+
+            _ = responses.map(_.code) shouldBe List.fill(6)(StatusCode.Unauthorized)
+            _ = responses.map(_.body.left.toOption) shouldBe List.fill(6)(Some(smithy.Unauthorized()))
+
+            userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
+              userOtpQueries.getAllUserOtpsTesting
+            )
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe empty
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = userTokenRowsAll shouldBe List(userTokenRow)
+          } yield ()
+      }
+
+      "fail with an Unauthorized when a stored reset password token is sent as the access token on every endpoint" in withContext {
+        context =>
+          import context.*
+
+          for {
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+
+            resetPasswordJwt <- jwtService.generateResetPasswordToken(userDetailsRow.userID)
+
+            userTokenRow = arbitrarySample[UserTokenRow].copy(
+              tokenID = resetPasswordJwt.tokenID,
+              userID = userDetailsRow.userID,
+              tokenType = TokenType.ResetPasswordToken,
+              expiresAt = resetPasswordJwt.expiresAt,
+            )
+
+            _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRow))
+
+            userManagementUserPutRequest            = smithy.UserManagementUserPutRequest(fullName = "Full Name")
+            userManagementUserPhoneNumberPutRequest =
+              arbitrarySample[smithy.UserManagementUserPhoneNumberPutRequest]
+            userManagementUserPhoneNumberVerifyPutRequest =
+              arbitrarySample[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
+            userManagementUserArchiveVerifyPutRequest =
+              arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
+            accessTokenResetPassword = AccessToken.assume(resetPasswordJwt.resetPasswordToken.value)
+
+            responses <- ZIO.collectAllPar(
+              List(
+                gatewayClient.userManagementUserGet[smithy.Unauthorized](Some(accessTokenResetPassword)),
+                gatewayClient.userManagementUserPut[smithy.Unauthorized](
+                  userManagementUserPutRequest,
+                  Some(accessTokenResetPassword),
+                ),
+                gatewayClient.userManagementUserPhoneNumberPut[smithy.Unauthorized](
+                  userManagementUserPhoneNumberPutRequest,
+                  Some(accessTokenResetPassword),
+                ),
+                gatewayClient.userManagementUserPhoneNumberVerifyPut[smithy.Unauthorized](
+                  userManagementUserPhoneNumberVerifyPutRequest,
+                  Some(accessTokenResetPassword),
+                ),
+                gatewayClient.userManagementUserArchivePut[smithy.Unauthorized](Some(accessTokenResetPassword)),
+                gatewayClient.userManagementUserArchiveVerifyPut[smithy.Unauthorized](
+                  userManagementUserArchiveVerifyPutRequest,
+                  Some(accessTokenResetPassword),
+                ),
+              )
+            )
+
+            _ = responses.map(_.code) shouldBe List.fill(6)(StatusCode.Unauthorized)
+            _ = responses.map(_.body.left.toOption) shouldBe List.fill(6)(Some(smithy.Unauthorized()))
+
+            userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
+            userOtpRowsAll     <- postgresClient.executeQuery(
+              userOtpQueries.getAllUserOtpsTesting
+            )
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe empty
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = userTokenRowsAll shouldBe List(userTokenRow)
+          } yield ()
       }
 
       "fail with a Forbidden when the user has not finished onboarding on every endpoint" in withContext { context =>

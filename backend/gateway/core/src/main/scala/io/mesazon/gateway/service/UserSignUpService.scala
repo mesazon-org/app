@@ -8,7 +8,6 @@ import io.mesazon.gateway.repository.*
 import io.mesazon.gateway.utils.*
 import io.mesazon.gateway.validation.service.*
 import io.mesazon.gateway.{smithy, HttpErrorHandler}
-import io.mesazon.generator.IDGenerator
 import zio.*
 
 object UserSignUpService {
@@ -23,9 +22,10 @@ object UserSignUpService {
       timeProvider: TimeProvider,
       emailClient: EmailClient,
       otpGenerator: OtpGenerator,
-      idGenerator: IDGenerator,
       userSignUpRequestValidator: UserSignUpRequestValidator,
   ) extends smithy.UserSignUpService[ServiceTask] {
+
+    private inline val OtpResendInSecondsMinimum = 0L
 
     /** HTTP POST /signup/email */
     override def signUpEmailPost(
@@ -36,119 +36,102 @@ object UserSignUpService {
         signUpEmailPostRequest <- userSignUpRequestValidator.validatedSignUpEmailPostRequest(
           signUpEmailPostRequestSmithy
         )
-        userDetailsRowOpt <- userManagementRepository.getUserDetailsByEmail(signUpEmailPostRequest.email)
-        userOtpRowOpt     <- ZIO
-          .foreach(userDetailsRowOpt)(userDetailsRow =>
-            userOtpRepository.getUserOtpByUserID(
-              userDetailsRow.userID,
-              OtpType.EmailVerification,
-            )
+        email       = signUpEmailPostRequest.email
+        userIDEmail = userIDFromEmail(email)
+        userOtpRowOpt <- userOtpRepository.getUserOtpByUserID(userIDEmail, OtpType.EmailVerification)
+        instantNow    <- timeProvider.instantNow
+        userOtpRowWaitingOpt = userOtpRowOpt.filter(userOtpRow =>
+          instantNow.isBefore(
+            userOtpRow.createdAt.value.plusSeconds(userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds)
           )
-          .map(_.flatten)
-        otpID <- userDetailsRowOpt match {
-          case Some(userDetailsRowExisting)
-              if OnboardStage.signUpEmailStages.contains(userDetailsRowExisting.onboardStage) =>
+        )
+        signUpEmailPostResponse <- userOtpRowWaitingOpt match {
+          case Some(userOtpRowWaiting) =>
+            ZIO.succeed(
+              smithy.SignUpEmailPostResponse(
+                otpID = userOtpRowWaiting.otpID.value,
+                otpExpiresInSeconds = userOtpRowWaiting.expiresAt.value.getEpochSecond - instantNow.getEpochSecond,
+                otpResendInSeconds = math.max(
+                  OtpResendInSecondsMinimum,
+                  userOtpRowWaiting.createdAt.value
+                    .plusSeconds(userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds)
+                    .getEpochSecond - instantNow.getEpochSecond,
+                ),
+              )
+            )
+          case None =>
             for {
-              instantNow <- timeProvider.instantNow
-              isEmptyOrExpiredOrExpiringSoon = userOtpRowOpt.forall(
-                _.expiresAt.value
-                  .minusSeconds(userSignUpConfig.otpEmailVerificationResendCooldown.toSeconds)
-                  .isBefore(instantNow)
+              userActionAttemptRowRequestCounted <- userActionAttemptRepository.getAndIncreaseUserActionAttempt(
+                userIDEmail,
+                ActionAttemptType.EmailVerificationRequest,
               )
-              userActionAttemptRowOpt <-
-                if (isEmptyOrExpiredOrExpiringSoon)
-                  userActionAttemptRepository
-                    .deleteUserActionAttempt(
-                      userDetailsRowExisting.userID,
-                      ActionAttemptType.EmailVerificationOtpLifetime,
-                    )
-                    .as(Option.empty)
+              userActionAttemptRowRequest <-
+                if (
+                  instantNow.isBefore(
+                    userActionAttemptRowRequestCounted.createdAt.value
+                      .plusSeconds(userSignUpConfig.emailVerificationRequestAttemptsWindow.toSeconds)
+                  )
+                ) ZIO.succeed(userActionAttemptRowRequestCounted)
                 else
-                  userActionAttemptRepository
-                    .getAndIncreaseUserActionAttempt(
-                      userDetailsRowExisting.userID,
-                      ActionAttemptType.EmailVerificationOtpLifetime,
-                    )
-                    .map(Option.apply)
-              isOtpResendAttemptsExceeded = userActionAttemptRowOpt.exists(
-                _.attempts.value > userSignUpConfig.otpEmailVerificationResendAttemptsMaxRetries
-              )
-              _ <- ZIO.whenDiscard(isOtpResendAttemptsExceeded)(
-                userActionAttemptRepository.deleteUserActionAttempt(
-                  userDetailsRowExisting.userID,
-                  ActionAttemptType.EmailVerificationOtpLifetime,
+                  userActionAttemptRepository.resetUserActionAttempt(
+                    userActionAttemptRowRequestCounted.actionAttemptID,
+                    userIDEmail,
+                    ActionAttemptType.EmailVerificationRequest,
+                  )
+              _ <- ZIO.when(
+                userActionAttemptRowRequest.attempts.value > userSignUpConfig.emailVerificationRequestMaxAttempts
+              )(
+                ZIO.fail(
+                  ServiceError.TooManyRequestsError.EmailOtpRequestLimitReachedError(
+                    email,
+                    OtpType.EmailVerification,
+                    userSignUpConfig.emailVerificationRequestMaxAttempts,
+                    userActionAttemptRowRequest.createdAt.value
+                      .plusSeconds(userSignUpConfig.emailVerificationRequestAttemptsWindow.toSeconds),
+                  )
                 )
               )
-              treatAsGenuinelyNewOtp = isEmptyOrExpiredOrExpiringSoon || isOtpResendAttemptsExceeded
-              _ <- ZIO.whenDiscard(treatAsGenuinelyNewOtp)(
-                userActionAttemptRepository.deleteUserActionAttempt(
-                  userDetailsRowExisting.userID,
-                  ActionAttemptType.EmailVerificationVerifyOTP,
-                )
+              otp               <- otpGenerator.generateOtp
+              userDetailsRowOpt <- userManagementRepository.getUserDetailsByEmail(email)
+              isOtpEmailAllowed = userDetailsRowOpt.forall(userDetailsRow =>
+                OnboardStage.signUpEmailStages.contains(userDetailsRow.onboardStage)
               )
-              _ <- userManagementRepository.updateUserDetails(
-                userDetailsRowExisting.userID,
-                OnboardStage.EmailVerification,
-              )
-              otpNew <-
-                if (treatAsGenuinelyNewOtp) otpGenerator.generateOtp
-                else userOtpRowOpt.map(_.otp).fold(otpGenerator.generateOtp)(ZIO.succeed(_))
-              expiresAtNew <-
-                timeProvider.instantNow
-                  .map(_.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds))
-                  .map(ExpiresAt.assume)
-              userOtpRowNew <- userOtpRepository.upsertUserOtp(
-                userDetailsRowExisting.userID,
-                OtpType.EmailVerification,
-                otpNew,
-                expiresAtNew,
-                None,
-              )
-              _ <- ZIO.whenDiscard(treatAsGenuinelyNewOtp)(
+              _ <- ZIO.whenDiscard(isOtpEmailAllowed)(
                 emailClient
-                  .sendEmailVerificationEmail(userDetailsRowExisting.email, userOtpRowNew.otp)
+                  .sendEmailVerificationEmail(email, otp)
                   .retry(
                     Schedule.recurs(userSignUpConfig.sendEmailVerificationEmailMaxRetries) && Schedule
                       .exponential(userSignUpConfig.sendEmailVerificationEmailRetryDelay)
                   )
-              )
-            } yield userOtpRowNew.otpID
-          case None =>
-            for {
-              userDetailsRowNewOpt <- userManagementRepository
-                .insertUserDetails(signUpEmailPostRequest.email, OnboardStage.EmailVerification)
-                .map(Option.apply)
-                .catchSome { case _: ServiceError.ConflictError.UniqueConstraintViolation => ZIO.none }
-              otpID <- userDetailsRowNewOpt match {
-                case Some(userDetailsRowNew) =>
-                  for {
-                    expiresAtNew <- timeProvider.instantNow
-                      .map(_.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds))
-                      .map(ExpiresAt.assume)
-                    otpNew        <- otpGenerator.generateOtp
-                    userOtpRowNew <- userOtpRepository.upsertUserOtp(
-                      userDetailsRowNew.userID,
-                      OtpType.EmailVerification,
-                      otpNew,
-                      expiresAtNew,
-                      None,
-                    )
-                    _ <- emailClient
-                      .sendEmailVerificationEmail(userDetailsRowNew.email, otpNew)
-                      .retry(
-                        Schedule.recurs(userSignUpConfig.sendEmailVerificationEmailMaxRetries) && Schedule
-                          .exponential(userSignUpConfig.sendEmailVerificationEmailRetryDelay)
+                  .tapError(_ =>
+                    userActionAttemptRepository
+                      .decreaseUserActionAttempt(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+                      .catchAllCause(cause =>
+                        ZIO.logErrorCause(
+                          s"Failed to decrease email verification request attempts after a failed send for email: [$email]",
+                          cause,
+                        )
                       )
-                  } yield userOtpRowNew.otpID
-                case None => idGenerator.generateID.map(OtpID.assume)
-              }
-            } yield otpID
-          case _ => idGenerator.generateID.map(OtpID.assume)
+                  )
+              )
+              _ <- userActionAttemptRepository.deleteUserActionAttempt(
+                userIDEmail,
+                ActionAttemptType.EmailVerificationVerifyOTP,
+              )
+              userOtpRow <- userOtpRepository.upsertUserOtp(
+                userIDEmail,
+                OtpType.EmailVerification,
+                otp,
+                ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+                Some(UserOtpData.EmailVerification(email)),
+              )
+            } yield smithy.SignUpEmailPostResponse(
+              otpID = userOtpRow.otpID.value,
+              otpExpiresInSeconds = userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
+              otpResendInSeconds = userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds,
+            )
         }
-      } yield smithy.SignUpEmailPostResponse(
-        otpID.value,
-        userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
-      )
+      } yield signUpEmailPostResponse
 
     /** HTTP POST /signup/verify/email */
     override def signUpVerifyEmailPost(
@@ -166,68 +149,80 @@ object UserSignUpService {
               s"No otp found for otpID: [${signUpVerifyEmailPostRequest.otpID}] and otpType: [${OtpType.EmailVerification}]"
             )
           )
-        userDetailsRow <- userManagementRepository
-          .getUserDetails(userOtpRow.userID)
-          .someOrFail(
-            ServiceError.InternalServerError.UnexpectedError(
-              s"No user details found for userID: [${userOtpRow.userID}] and otpID: [${userOtpRow.otpID}]"
-            )
-          )
-        _ <- verifyOnboardStage(
-          userID = userDetailsRow.userID,
-          onboardStageUser = userDetailsRow.onboardStage,
-          onboardStagesAllowed = OnboardStage.signUpVerifyEmailStages,
-        )
         userActionAttemptRow <- userActionAttemptRepository.getAndIncreaseUserActionAttempt(
           userID = userOtpRow.userID,
           actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
         )
-        _ <-
-          if (userActionAttemptRow.attempts.value > userSignUpConfig.otpVerifyAttemptsMaxRetries)
-            userOtpRepository
-              .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType) *> ZIO.fail(
-              ServiceError.BadRequestError.OtpVerifyError(
-                s"OTP validation attempts exceeded for otpID: [${userOtpRow.otpID}]: attempts [${userActionAttemptRow.attempts.value}] reached max [${userSignUpConfig.otpVerifyAttemptsMaxRetries}]"
-              )
-            )
-          else ZIO.unit
-        instantNow <- timeProvider.instantNow
-        _          <-
-          if (userOtpRow.expiresAt.value.isBefore(instantNow))
-            userOtpRepository
-              .deleteUserOtp(
-                userOtpRow.otpID,
-                userOtpRow.userID,
-                userOtpRow.otpType,
-              ) *> ZIO.fail(
-              ServiceError.BadRequestError.OtpVerifyError(
-                s"Expired OTP provided for otpID: [${userOtpRow.otpID}]"
-              )
-            )
-          else if (
-            userOtpRow.otp == signUpVerifyEmailPostRequest.otp || verifyOtpInDev(
-              signUpVerifyEmailPostRequest.otp,
-              userSignUpConfig.isDev,
+        _ <- ZIO.when(userActionAttemptRow.attempts.value > userSignUpConfig.otpVerifyAttemptsMaxRetries)(
+          userOtpRepository
+            .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType)
+            .catchAllCause(cause =>
+              ZIO.logErrorCause(s"Failed to delete email verification OTP for otpID: [${userOtpRow.otpID}]", cause)
+            ) *> ZIO.fail(
+            ServiceError.BadRequestError.OtpVerifyError(
+              s"OTP validation attempts exceeded for otpID: [${userOtpRow.otpID}]: attempts [${userActionAttemptRow.attempts.value}] reached max [${userSignUpConfig.otpVerifyAttemptsMaxRetries}]"
             )
           )
-            userManagementRepository
-              .updateUserDetails(
-                userDetailsRow.userID,
-                OnboardStage.EmailVerified,
-              ) *> userOtpRepository.deleteUserOtp(
-              userOtpRow.otpID,
-              userDetailsRow.userID,
-              userOtpRow.otpType,
-            ) *> userActionAttemptRepository.deleteUserActionAttempt(
-              userDetailsRow.userID,
-              ActionAttemptType.EmailVerificationVerifyOTP,
+        )
+        instantNow <- timeProvider.instantNow
+        _          <- ZIO.when(userOtpRow.expiresAt.value.isBefore(instantNow))(
+          userOtpRepository
+            .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType)
+            .catchAllCause(cause =>
+              ZIO.logErrorCause(s"Failed to delete email verification OTP for otpID: [${userOtpRow.otpID}]", cause)
+            ) *> ZIO.fail(
+            ServiceError.BadRequestError.OtpVerifyError(s"Expired OTP provided for otpID: [${userOtpRow.otpID}]")
+          )
+        )
+        _ <- ZIO.unless(
+          userOtpRow.otp == signUpVerifyEmailPostRequest.otp || verifyOtpInDev(
+            signUpVerifyEmailPostRequest.otp,
+            userSignUpConfig.isDev,
+          )
+        )(
+          ZIO.fail(ServiceError.BadRequestError.OtpVerifyError(s"Wrong OTP provided for otpID: [${userOtpRow.otpID}]"))
+        )
+        email <- ZIO
+          .fromOption(userOtpRow.data.collect { case UserOtpData.EmailVerification(email) => email })
+          .orElseFail(
+            ServiceError.InternalServerError.UnexpectedError(
+              s"Email verification OTP has no email for otpID: [${userOtpRow.otpID}]"
             )
-          else
+          )
+        userDetailsRowOpt <- userManagementRepository.getUserDetailsByEmail(email)
+        userDetailsRow    <- userDetailsRowOpt match {
+          case Some(userDetailsRowExisting)
+              if OnboardStage.signUpEmailStages.contains(userDetailsRowExisting.onboardStage) =>
+            ZIO.succeed(userDetailsRowExisting)
+          case Some(_) =>
             ZIO.fail(
               ServiceError.BadRequestError.OtpVerifyError(
-                s"Wrong OTP provided for otpID: [${userOtpRow.otpID}]"
+                s"Email is registered for email verification otpID: [${userOtpRow.otpID}]"
               )
             )
+          case None =>
+            userManagementRepository
+              .insertUserDetails(email, OnboardStage.EmailVerified)
+              .catchSome { case uniqueConstraintViolation: ServiceError.ConflictError.UniqueConstraintViolation =>
+                val otpVerifyErrorMessage =
+                  s"Email is held by an archived user or was signed up by a concurrent verify for email verification otpID: [${userOtpRow.otpID}]"
+                ZIO.logWarningCause(otpVerifyErrorMessage, Cause.fail(uniqueConstraintViolation)) *>
+                  ZIO.fail(ServiceError.BadRequestError.OtpVerifyError(otpVerifyErrorMessage))
+              }
+        }
+        _ <- userOtpRepository
+          .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType)
+          .catchAllCause(cause =>
+            ZIO.logErrorCause(s"Failed to delete email verification OTP for otpID: [${userOtpRow.otpID}]", cause)
+          )
+        _ <- userActionAttemptRepository
+          .deleteUserActionAttempt(userOtpRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
+          .catchAllCause(cause =>
+            ZIO.logErrorCause(
+              s"Failed to delete email verification OTP attempts for otpID: [${userOtpRow.otpID}]",
+              cause,
+            )
+          )
         _          <- userTokenRepository.deleteAllUserTokens(userDetailsRow.userID)
         accessJwt  <- jwtService.generateAccessToken(userDetailsRow.userID)
         refreshJwt <- jwtService.generateRefreshToken(userDetailsRow.userID)
@@ -246,7 +241,8 @@ object UserSignUpService {
   }
 
   private def observed(
-      service: smithy.UserSignUpService[ServiceTask]
+      service: smithy.UserSignUpService[ServiceTask],
+      userSignUpConfig: UserSignUpConfig,
   ): smithy.UserSignUpService[Task] =
     new smithy.UserSignUpService[Task] {
 
@@ -254,8 +250,10 @@ object UserSignUpService {
       override def signUpEmailPost(
           signUpEmailPostRequestSmithy: smithy.SignUpEmailPostRequest
       ): Task[smithy.SignUpEmailPostResponse] =
-        HttpErrorHandler
-          .errorResponseHandler(service.signUpEmailPost(signUpEmailPostRequestSmithy))
+        withMinResponseTime(userSignUpConfig.emailVerificationRequestMinResponseTime)(
+          HttpErrorHandler
+            .errorResponseHandler(service.signUpEmailPost(signUpEmailPostRequestSmithy))
+        )
 
       /** HTTP POST /signup/verify/email */
       override def signUpVerifyEmailPost(

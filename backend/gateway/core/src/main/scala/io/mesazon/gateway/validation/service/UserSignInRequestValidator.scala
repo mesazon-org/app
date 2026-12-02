@@ -23,7 +23,7 @@ final class UserSignInRequestValidator(emailValidator: EmailValidator) {
       .map(emailValidated =>
         (
           emailValidated,
-          validateRequiredField("password", request.password, Password.either),
+          validateRequiredFieldSensitive("password", request.password, Password.either),
         ).mapN(BasicCredentials.apply)
       )
 }

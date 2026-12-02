@@ -11,6 +11,7 @@ Production `PostgresTransactor`:
 - Release with blocking `close`.
 - Construct `DbContext(logHandler)`, then `Database.fromDatasource`.
 - `LogHandler[Task]`: `Success` → structured debug; `ExecFailure`/`ProcessingFailure` → structured error including cause/Java stack. Never print SQL events to stdout.
+- The handler logs only each event's SQL text (`sql`), `label` and timings (`exec`, and `processing` where the event has it). It never logs the bound parameter values (`params`) and never interpolates the whole event, whose `toString` includes them: parameters carry passcodes and password hashes ([Security: logging](../standards/security.md#logging); user answer 1a, issue 607 end review). A failure's cause is still logged; PostgreSQL's own error detail can name a constraint's key values (such as an email for `uq_user_details_email`), which is accepted personal data.
 
 Test `PostgreSQLTestClient`:
 

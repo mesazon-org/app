@@ -28,6 +28,7 @@ Words and short forms used across the epics. Anywhere an acronym appears in an e
 | **Term** | **What it means** |
 | --- | --- |
 | Epic | One area of the product, described from the user's side: what a person can do, in what order, and what the business expects to happen. The epics are the pages listed on the [home page]({{ site.baseurl }}{% link index.md %}). |
-| Onboard stage | How far through sign up an account has got. Every account has exactly one, and each step only accepts people at the right stage. The stages run `EmailVerification` → `EmailVerified` → `PasswordProvided` → `PhoneVerification` → `PhoneVerified`. |
+| Nearly expired | A phone passcode, in onboarding or a phone change, with 30 seconds or less left before it expires. Asking for a new one, or looking it up after a reload, treats it as already expired; entering it still works until it really expires. Emailed passcodes have no such margin. |
+| Onboard stage | How far through sign up an account has got. Every account has exactly one, and each step only accepts people at the right stage. The stages run `EmailVerified` → `PasswordProvided` → `PhoneVerification` → `PhoneVerified`. An earlier `EmailVerification` stage was removed in issue 607. |
 | Passcode | See **OTP** above. The epics say "passcode" in prose and "OTP" in the field tables, because that is what the field is called. |
-| Resend window | The last 15 seconds before a passcode expires. Asking for a passcode before then reuses the current one and sends nothing; asking inside the window, or after expiry, makes and sends a new one. |
+| Resend timer | How long after a passcode was sent a new one may be asked for: 30 seconds. For the phone passcodes and the account-archive passcode, asking earlier is refused, unless the waiting phone passcode is nearly expired. For the sign-up and forgot-password email passcodes, asking earlier hands back the waiting passcode with its real time left and sends nothing. |

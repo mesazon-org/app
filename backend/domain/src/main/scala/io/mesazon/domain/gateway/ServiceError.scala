@@ -146,6 +146,15 @@ object ServiceError {
     ) extends TooManyRequestsError(
           s"OTP request limit of [$attemptsMax] reached for userID: [$userID] and otpType: [$otpType] until [$otpRequestAllowedAt]"
         )
+
+    case class EmailOtpRequestLimitReachedError(
+        email: Email,
+        otpType: OtpType,
+        attemptsMax: Int,
+        otpRequestAllowedAt: Instant,
+    ) extends TooManyRequestsError(
+          s"OTP request limit of [$attemptsMax] reached for email: [$email] and otpType: [$otpType] until [$otpRequestAllowedAt]"
+        )
   }
 
   object InternalServerError {

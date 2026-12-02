@@ -42,6 +42,7 @@ class JwtServiceSpec extends ZWordSpecBase, GatewayArbitraries {
 
         jws.getPayload.getSubject shouldBe userID.value.toString
         jws.getPayload.getIssuer shouldBe jwtConfig.issuer
+        jws.getPayload.getAudience should contain theSameElementsAs Set("auth:access")
         jws.getPayload.getExpiration.toInstant shouldBe instantNow.plusSeconds(
           jwtConfig.accessTokenExpiresAtOffset.toSeconds
         )
@@ -128,6 +129,9 @@ class JwtServiceSpec extends ZWordSpecBase, GatewayArbitraries {
         val accessTokenRaw = Jwts.builder.claims
           .subject(userID.value.toString)
           .issuer(jwtConfig.issuer)
+          .audience()
+          .add("auth:access")
+          .and()
           .expiration(Date.from(instantNow.plusSeconds(jwtConfig.accessTokenExpiresAtOffset.toSeconds)))
           .and
           .signWith(jwtConfig.secretKey)
@@ -136,6 +140,73 @@ class JwtServiceSpec extends ZWordSpecBase, GatewayArbitraries {
         val authedUserAccess = jwtService.verifyAccessToken(AccessToken.assume(accessTokenRaw)).zioValue
 
         authedUserAccess shouldBe AuthedUserAccess(userID)
+      }
+
+      "fail with FailedToVerifyJwt if the access token audience is missing" in new TestContext {
+        inSequence(
+          (() => timeProviderMock.clock).expects().returningZIO(clockFixed).once()
+        )
+
+        val jwtService = buildJwtService
+
+        val userID = arbitrarySample[UserID]
+
+        val accessTokenRaw = Jwts.builder.claims
+          .subject(userID.value.toString)
+          .issuer(jwtConfig.issuer)
+          .expiration(Date.from(instantNow.plusSeconds(jwtConfig.accessTokenExpiresAtOffset.toSeconds)))
+          .and
+          .signWith(jwtConfig.secretKey)
+          .compact
+
+        val failedToVerifyJwt = jwtService.verifyAccessToken(AccessToken.assume(accessTokenRaw)).zioError
+
+        failedToVerifyJwt shouldBe a[ServiceError.UnauthorizedError.FailedToVerifyJwt]
+        failedToVerifyJwt.message shouldBe "Failed to parse and verify access token"
+      }
+
+      "fail with FailedToVerifyJwt if the token is a refresh token" in new TestContext {
+        val tokenID = arbitrarySample[TokenID]
+
+        inSequence(
+          (() => timeProviderMock.clock).expects().returningZIO(clockFixed).once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(tokenID.value).once(),
+        )
+
+        val jwtService = buildJwtService
+
+        val userID = arbitrarySample[UserID]
+
+        val refreshJwt = jwtService.generateRefreshToken(userID).zioValue
+
+        val failedToVerifyJwt =
+          jwtService.verifyAccessToken(AccessToken.assume(refreshJwt.refreshToken.value)).zioError
+
+        failedToVerifyJwt shouldBe a[ServiceError.UnauthorizedError.FailedToVerifyJwt]
+        failedToVerifyJwt.message shouldBe "Failed to parse and verify access token"
+      }
+
+      "fail with FailedToVerifyJwt if the token is a reset password token" in new TestContext {
+        val tokenID = arbitrarySample[TokenID]
+
+        inSequence(
+          (() => timeProviderMock.clock).expects().returningZIO(clockFixed).once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(tokenID.value).once(),
+        )
+
+        val jwtService = buildJwtService
+
+        val userID = arbitrarySample[UserID]
+
+        val resetPasswordJwt = jwtService.generateResetPasswordToken(userID).zioValue
+
+        val failedToVerifyJwt =
+          jwtService.verifyAccessToken(AccessToken.assume(resetPasswordJwt.resetPasswordToken.value)).zioError
+
+        failedToVerifyJwt shouldBe a[ServiceError.UnauthorizedError.FailedToVerifyJwt]
+        failedToVerifyJwt.message shouldBe "Failed to parse and verify access token"
       }
 
       "fail with FailedToVerifyJwt with invalid JWT token" in new TestContext {
@@ -165,6 +236,9 @@ class JwtServiceSpec extends ZWordSpecBase, GatewayArbitraries {
         val accessTokenRaw = Jwts.builder.claims
           .subject(userID.value.toString)
           .issuer(jwtConfig.issuer)
+          .audience()
+          .add("auth:access")
+          .and()
           .expiration(Date.from(instantNow.minusSeconds(1)))
           .and
           .signWith(jwtConfig.secretKey)
@@ -190,6 +264,9 @@ class JwtServiceSpec extends ZWordSpecBase, GatewayArbitraries {
         val accessTokenRaw = Jwts.builder.claims
           .subject(userID.value.toString)
           .pipe(builder => issuerOpt.fold(builder)(builder.issuer))
+          .audience()
+          .add("auth:access")
+          .and()
           .expiration(Date.from(instantNow.plusSeconds(jwtConfig.accessTokenExpiresAtOffset.toSeconds)))
           .and
           .signWith(jwtConfig.secretKey)
@@ -213,6 +290,9 @@ class JwtServiceSpec extends ZWordSpecBase, GatewayArbitraries {
         val accessTokenRaw = Jwts.builder.claims
           .subject(userID.value.toString)
           .issuer(jwtConfig.issuer)
+          .audience()
+          .add("auth:access")
+          .and()
           .expiration(Date.from(instantNow.plusSeconds(jwtConfig.accessTokenExpiresAtOffset.toSeconds)))
           .and
           .signWith(Jwts.SIG.HS256.key().build()) // Sign with a different key to make the signature invalid
@@ -410,6 +490,47 @@ class JwtServiceSpec extends ZWordSpecBase, GatewayArbitraries {
         failedToVerifyJwt shouldBe a[ServiceError.UnauthorizedError.FailedToVerifyJwt]
         failedToVerifyJwt.message shouldBe "Failed to parse and verify refresh token"
       }
+
+      "fail with FailedToVerifyJwt if the token is an access token" in new TestContext {
+        inSequence(
+          (() => timeProviderMock.clock).expects().returningZIO(clockFixed).once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+        )
+
+        val jwtService = buildJwtService
+
+        val userID = arbitrarySample[UserID]
+
+        val accessJwt = jwtService.generateAccessToken(userID).zioValue
+
+        val failedToVerifyJwt =
+          jwtService.verifyRefreshToken(RefreshToken.assume(accessJwt.accessToken.value)).zioError
+
+        failedToVerifyJwt shouldBe a[ServiceError.UnauthorizedError.FailedToVerifyJwt]
+        failedToVerifyJwt.message shouldBe "Failed to parse and verify refresh token"
+      }
+
+      "fail with FailedToVerifyJwt if the token is a reset password token" in new TestContext {
+        val tokenID = arbitrarySample[TokenID]
+
+        inSequence(
+          (() => timeProviderMock.clock).expects().returningZIO(clockFixed).once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(tokenID.value).once(),
+        )
+
+        val jwtService = buildJwtService
+
+        val userID = arbitrarySample[UserID]
+
+        val resetPasswordJwt = jwtService.generateResetPasswordToken(userID).zioValue
+
+        val failedToVerifyJwt =
+          jwtService.verifyRefreshToken(RefreshToken.assume(resetPasswordJwt.resetPasswordToken.value)).zioError
+
+        failedToVerifyJwt shouldBe a[ServiceError.UnauthorizedError.FailedToVerifyJwt]
+        failedToVerifyJwt.message shouldBe "Failed to parse and verify refresh token"
+      }
     }
 
     "verifyResetPasswordToken" should {
@@ -598,6 +719,47 @@ class JwtServiceSpec extends ZWordSpecBase, GatewayArbitraries {
 
         val failedToVerifyJwt =
           jwtService.verifyResetPasswordToken(ResetPasswordToken.assume(resetPasswordTokenRaw)).zioError
+
+        failedToVerifyJwt shouldBe a[ServiceError.UnauthorizedError.FailedToVerifyJwt]
+        failedToVerifyJwt.message shouldBe "Failed to parse and verify reset password token"
+      }
+
+      "fail with FailedToVerifyJwt if the token is an access token" in new TestContext {
+        inSequence(
+          (() => timeProviderMock.clock).expects().returningZIO(clockFixed).once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+        )
+
+        val jwtService = buildJwtService
+
+        val userID = arbitrarySample[UserID]
+
+        val accessJwt = jwtService.generateAccessToken(userID).zioValue
+
+        val failedToVerifyJwt =
+          jwtService.verifyResetPasswordToken(ResetPasswordToken.assume(accessJwt.accessToken.value)).zioError
+
+        failedToVerifyJwt shouldBe a[ServiceError.UnauthorizedError.FailedToVerifyJwt]
+        failedToVerifyJwt.message shouldBe "Failed to parse and verify reset password token"
+      }
+
+      "fail with FailedToVerifyJwt if the token is a refresh token" in new TestContext {
+        val tokenID = arbitrarySample[TokenID]
+
+        inSequence(
+          (() => timeProviderMock.clock).expects().returningZIO(clockFixed).once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(tokenID.value).once(),
+        )
+
+        val jwtService = buildJwtService
+
+        val userID = arbitrarySample[UserID]
+
+        val refreshJwt = jwtService.generateRefreshToken(userID).zioValue
+
+        val failedToVerifyJwt =
+          jwtService.verifyResetPasswordToken(ResetPasswordToken.assume(refreshJwt.refreshToken.value)).zioError
 
         failedToVerifyJwt shouldBe a[ServiceError.UnauthorizedError.FailedToVerifyJwt]
         failedToVerifyJwt.message shouldBe "Failed to parse and verify reset password token"

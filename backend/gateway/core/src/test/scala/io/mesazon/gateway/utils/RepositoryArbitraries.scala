@@ -30,6 +30,7 @@ trait RepositoryArbitraries
       userID      <- Arbitrary.arbitrary[UserID]
       otp         <- Arbitrary.arbitrary[Otp]
       otpType     <- Arbitrary.arbitrary[OtpType]
+      email       <- Arbitrary.arbitrary[Email]
       phoneNumber <- Arbitrary.arbitrary[PhoneNumber]
       createdAt   <- Arbitrary.arbitrary[CreatedAt]
       updatedAt   <- Arbitrary.arbitrary[UpdatedAt]
@@ -40,8 +41,11 @@ trait RepositoryArbitraries
       otp = otp,
       otpType = otpType,
       data = otpType match {
-        case OtpType.PhoneNumberChange => Some(UserOtpData.PhoneNumberChange(phoneNumber))
-        case _                         => None
+        case OtpType.EmailVerification  => Some(UserOtpData.EmailVerification(email))
+        case OtpType.ForgotPassword     => Some(UserOtpData.ForgotPassword(email))
+        case OtpType.PhoneNumberChange  => Some(UserOtpData.PhoneNumberChange(phoneNumber))
+        case OtpType.PhoneNumberOnboard => Some(UserOtpData.PhoneNumberOnboard(phoneNumber))
+        case _                          => None
       },
       createdAt = createdAt,
       updatedAt = updatedAt,

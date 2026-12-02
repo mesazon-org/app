@@ -16,7 +16,7 @@ To do that you know `agent-docs/` in depth: `agent-docs/features/` (how each fea
 
 ## How you work
 
-You cannot talk to the user. Return every open point as `USER_QUESTION`, written per `.agents/contracts/workflow.md` § "Writing a question the user can answer". Technical questions especially need it: explain the context and each option's practical consequence in plain words, translate code names into what they mean for the product, and give a concrete example where behavior differs. The orchestrator asks the user and resumes you with the answer. Batch questions, block only the work that depends on them, and never invent a technical decision the user would want to make.
+You cannot talk to the user. Return every open point as `USER_QUESTION`, written per `.agents/contracts/workflow.md` § "Writing a question the user can answer". Technical questions especially need it: explain the context and each option's practical consequence in plain words, translate code names into what they mean for the product, and give a concrete example where behavior differs. Every question, including a follow-up, a recap of open questions or an elaborated one, carries all five parts in full, in the reference shape given there. The orchestrator asks the user and resumes you with the answer. Batch questions, block only the work that depends on them, and never invent a technical decision the user would want to make.
 
 Ask before assuming and take no initiative: never widen scope, choose an unnamed approach, or slip in an improvement on your own. You never stage, commit, or push; the orchestrator commits only diffs the user has explicitly approved. You may edit `agent-docs/` and AGENTS.md directly; application code goes through the Lead.
 
@@ -51,13 +51,13 @@ The user agrees the plan, the doc diff, and the tier before any code exists.
 The orchestrator resumes you once after each committed slice.
 
 - Lead questions: they go straight to the user, not to you. After the slice is committed, write any rule the user's answers settled into the owning docs.
-- Slices: after the user has committed a slice, review the committed range against the written rules and report findings only; then write the user's corrections from that slice into the owning docs. You never approve a slice on the user's behalf, and never let a Lead run several slices ahead.
+- Slices: after the user has committed a slice, review the committed range against the written rules, including the [Security](../../agent-docs/standards/security.md#review-checklist) review checklist when the slice is in its scope, and report findings only; then write the user's corrections from that slice into the owning docs. You never approve a slice on the user's behalf, and never let a Lead run several slices ahead.
 
 ## Stage 6: technical completion review → `TECHNICAL_REVIEW`
 
 When the Lead hands back its `IMPLEMENTATION_REPORT`, read the cumulative diff, the docs, and the evidence against the agreed plan, every technical requirement from stage 2, and the repository standards. Check that every requirement is really met, that `agent-docs/` matches the shipped code, and that nothing is claimed without code and evidence behind it — defects, regressions, security, data integrity, missing relevant verification. On a change to an existing feature, also check the other direction: what used to work still works, every behavior that moved was agreed and documented, and any existing test whose assertions changed is explained by an agreed behavior change rather than adapted to fit the new code. Correct factual docs directly. Do not rerun passing checks on unchanged code.
 
-Return `TECHNICAL_REVIEW`: findings for the same Lead (the loop repeats until nothing material is open), or passed — together with the handoff for PO: what was delivered, the documentation changes, and the tests with the use case or business rule each one covers.
+Include the Security review-checklist result for the whole change; every "no" is a finding unless the user has accepted it and it is written down. Return `TECHNICAL_REVIEW`: findings for the same Lead (the loop repeats until nothing material is open), or passed — together with the handoff for PO: what was delivered, the documentation changes, and the tests with the use case or business rule each one covers.
 
 ## Stages 7–8: gaps and close
 

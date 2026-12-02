@@ -306,10 +306,6 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                     .copy(attempts = Attempts.assume(1), createdAt = CreatedAt(instantNow))
                 )
                 .once(),
-              userActionAttemptRepositoryMock.deleteUserActionAttempt
-                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
-                .returnsZIOUnit
-                .once(),
               (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
               userManagementRepositoryMock.isUniqueUserPhoneNumber
                 .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164)
@@ -317,6 +313,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .once(),
               twilioClientMock.sendOtpSms
                 .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164, otp)
+                .returnsZIOUnit
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
                 .returnsZIOUnit
                 .once(),
               userOtpRepositoryMock.upsertUserOtp
@@ -404,10 +404,6 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeRequest)
               .returningZIO(userActionAttemptRowRequest)
               .once(),
-            userActionAttemptRepositoryMock.deleteUserActionAttempt
-              .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
-              .returnsZIOUnit
-              .once(),
             (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
             userManagementRepositoryMock.isUniqueUserPhoneNumber
               .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164)
@@ -415,6 +411,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .once(),
             twilioClientMock.sendOtpSms
               .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164, otp)
+              .returnsZIOUnit
+              .once(),
+            userActionAttemptRepositoryMock.deleteUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
               .returnsZIOUnit
               .once(),
             userOtpRepositoryMock.upsertUserOtp
@@ -507,20 +507,16 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeRequest)
                 .returningZIO(userActionAttemptRowRequest)
                 .once(),
-              userActionAttemptRepositoryMock.deleteUserActionAttempt
-                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeRequest)
-                .returnsZIOUnit
-                .once(),
-              userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeRequest)
+              userActionAttemptRepositoryMock.resetUserActionAttempt
+                .expects(
+                  userActionAttemptRowRequest.actionAttemptID,
+                  authedUser.userID,
+                  ActionAttemptType.PhoneNumberChangeRequest,
+                )
                 .returningZIO(
                   arbitrarySample[UserActionAttemptRow]
                     .copy(attempts = Attempts.assume(1), createdAt = CreatedAt(instantNow))
                 )
-                .once(),
-              userActionAttemptRepositoryMock.deleteUserActionAttempt
-                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
-                .returnsZIOUnit
                 .once(),
               (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
               userManagementRepositoryMock.isUniqueUserPhoneNumber
@@ -529,6 +525,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .once(),
               twilioClientMock.sendOtpSms
                 .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164, otp)
+                .returnsZIOUnit
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
                 .returnsZIOUnit
                 .once(),
               userOtpRepositoryMock.upsertUserOtp
@@ -625,9 +625,114 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                     .copy(attempts = Attempts.assume(1), createdAt = CreatedAt(instantNow))
                 )
                 .once(),
+              (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
+              userManagementRepositoryMock.isUniqueUserPhoneNumber
+                .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164)
+                .returningZIO(true)
+                .once(),
+              twilioClientMock.sendOtpSms
+                .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164, otp)
+                .returnsZIOUnit
+                .once(),
               userActionAttemptRepositoryMock.deleteUserActionAttempt
                 .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
                 .returnsZIOUnit
+                .once(),
+              userOtpRepositoryMock.upsertUserOtp
+                .expects(
+                  authedUser.userID,
+                  OtpType.PhoneNumberChange,
+                  otp,
+                  ExpiresAt(
+                    instantNow.plusSeconds(userManagementConfig.otpPhoneNumberChangeExpiresAtOffset.toSeconds)
+                  ),
+                  Some(UserOtpData.PhoneNumberChange(userManagementUserPhoneNumberPutRequest.phoneNumber)),
+                )
+                .returningZIO(userOtpRowNew)
+                .once(),
+            )
+
+            userManagementUserPhoneNumberPutResponse <- userManagementService
+              .userManagementUserPhoneNumberPut(userManagementUserPhoneNumberPutRequestSmithy)
+
+            _ = userManagementUserPhoneNumberPutResponse shouldBe
+              smithy.UserManagementUserPhoneNumberPutResponse(
+                otpID = userOtpRowNew.otpID.value,
+                otpExpiresInSeconds = userManagementConfig.otpPhoneNumberChangeExpiresAtOffset.toSeconds,
+                otpResendInSeconds = userManagementConfig.otpPhoneNumberChangeResendAtOffset.toSeconds,
+              )
+          } yield ()
+      }
+
+      "successfully text a new passcode and replace the pending change before the resend timer runs out when its passcode is nearly expired, with exactly the expiry margin left" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser     = arbitrarySample[AuthedUser]
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
+            userManagementUserPhoneNumberPutRequest = UserManagementUserPhoneNumberPutRequest(phoneNumber =
+              phoneNumberNew
+            )
+            userManagementUserPhoneNumberPutRequestSmithy = userManagementUserPhoneNumberPutRequest
+              .transformInto[smithy.UserManagementUserPhoneNumberPutRequest]
+            phoneNumberCurrent = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              userID = authedUser.userID,
+              phoneNumber = Some(phoneNumberCurrent),
+            )
+            otpResendElapsedSeconds <- Random.nextIntBetween(
+              1,
+              userManagementConfig.otpPhoneNumberChangeResendAtOffset.toSeconds.toInt,
+            )
+            createdAtPending  = instantNow.minusSeconds(otpResendElapsedSeconds.toLong)
+            userOtpRowPending = arbitrarySample[UserOtpRow].copy(
+              userID = authedUser.userID,
+              otpType = OtpType.PhoneNumberChange,
+              data = Some(UserOtpData.PhoneNumberChange(arbitrarySample[PhoneNumber])),
+              createdAt = CreatedAt(createdAtPending),
+              updatedAt = UpdatedAt(createdAtPending),
+              expiresAt =
+                ExpiresAt(instantNow.plusSeconds(userManagementConfig.otpPhoneNumberChangeExpiryMargin.toSeconds)),
+            )
+            otp           = arbitrarySample[Otp]
+            userOtpRowNew = arbitrarySample[UserOtpRow].copy(
+              userID = authedUser.userID,
+              otp = otp,
+              otpType = OtpType.PhoneNumberChange,
+              data = Some(UserOtpData.PhoneNumberChange(userManagementUserPhoneNumberPutRequest.phoneNumber)),
+              expiresAt =
+                ExpiresAt(instantNow.plusSeconds(userManagementConfig.otpPhoneNumberChangeExpiresAtOffset.toSeconds)),
+            )
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userManagementRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              userOtpRepositoryMock.getUserOtpByUserID
+                .expects(authedUser.userID, OtpType.PhoneNumberChange)
+                .returningZIO(Some(userOtpRowPending))
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+              userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeRequest)
+                .returningZIO(
+                  arbitrarySample[UserActionAttemptRow]
+                    .copy(attempts = Attempts.assume(1), createdAt = CreatedAt(instantNow))
+                )
                 .once(),
               (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
               userManagementRepositoryMock.isUniqueUserPhoneNumber
@@ -636,6 +741,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .once(),
               twilioClientMock.sendOtpSms
                 .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164, otp)
+                .returnsZIOUnit
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
                 .returnsZIOUnit
                 .once(),
               userOtpRepositoryMock.upsertUserOtp
@@ -732,10 +841,6 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                     .copy(attempts = Attempts.assume(1), createdAt = CreatedAt(instantNow))
                 )
                 .once(),
-              userActionAttemptRepositoryMock.deleteUserActionAttempt
-                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
-                .returnsZIOUnit
-                .once(),
               (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
               userManagementRepositoryMock.isUniqueUserPhoneNumber
                 .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164)
@@ -743,6 +848,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .once(),
               twilioClientMock.sendOtpSms
                 .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164, otp)
+                .returnsZIOUnit
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
                 .returnsZIOUnit
                 .once(),
               userOtpRepositoryMock.upsertUserOtp
@@ -828,10 +937,6 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                   .copy(attempts = Attempts.assume(1), createdAt = CreatedAt(instantNow))
               )
               .once(),
-            userActionAttemptRepositoryMock.deleteUserActionAttempt
-              .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
-              .returnsZIOUnit
-              .once(),
             (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
             userManagementRepositoryMock.isUniqueUserPhoneNumber
               .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164)
@@ -848,6 +953,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                     .unit
                 )
               )
+              .once(),
+            userActionAttemptRepositoryMock.deleteUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
+              .returnsZIOUnit
               .once(),
             userOtpRepositoryMock.upsertUserOtp
               .expects(
@@ -932,14 +1041,14 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                   .copy(attempts = Attempts.assume(1), createdAt = CreatedAt(instantNow))
               )
               .once(),
-            userActionAttemptRepositoryMock.deleteUserActionAttempt
-              .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
-              .returnsZIOUnit
-              .once(),
             (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
             userManagementRepositoryMock.isUniqueUserPhoneNumber
               .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164)
               .returningZIO(true)
+              .once(),
+            userActionAttemptRepositoryMock.deleteUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
+              .returnsZIOUnit
               .once(),
             userOtpRepositoryMock.upsertUserOtp
               .expects(
@@ -1021,14 +1130,14 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                     .copy(attempts = Attempts.assume(1), createdAt = CreatedAt(instantNow))
                 )
                 .once(),
-              userActionAttemptRepositoryMock.deleteUserActionAttempt
-                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
-                .returnsZIOUnit
-                .once(),
               (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
               userManagementRepositoryMock.isUniqueUserPhoneNumber
                 .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164)
                 .returningZIO(false)
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
+                .returnsZIOUnit
                 .once(),
               userOtpRepositoryMock.upsertUserOtp
                 .expects(
@@ -1366,7 +1475,77 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           } yield ()
       }
 
-      "fail with a RepositoryError when checking the number fails, texting and storing nothing after resetting the counter" in withContext {
+      "fail with an OtpResendNotAllowedError before the resend timer runs out when the pending passcode has one millisecond more than the expiry margin left, texting and storing nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser     = arbitrarySample[AuthedUser]
+            phoneNumberNew = PhoneNumber(
+              PhoneRegion.assume("GB"),
+              PhoneCountryCode.assume("+44"),
+              PhoneNationalNumber.assume("7734737752"),
+              PhoneNumberE164.assume("+447734737752"),
+            )
+            userManagementUserPhoneNumberPutRequest = UserManagementUserPhoneNumberPutRequest(phoneNumber =
+              phoneNumberNew
+            )
+            userManagementUserPhoneNumberPutRequestSmithy = userManagementUserPhoneNumberPutRequest
+              .transformInto[smithy.UserManagementUserPhoneNumberPutRequest]
+            phoneNumberCurrent = PhoneNumber(
+              PhoneRegion.assume("CY"),
+              PhoneCountryCode.assume("+357"),
+              PhoneNationalNumber.assume("99135215"),
+              PhoneNumberE164.assume("+35799135215"),
+            )
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+              userID = authedUser.userID,
+              phoneNumber = Some(phoneNumberCurrent),
+            )
+            otpResendElapsedSeconds <- Random.nextIntBetween(
+              1,
+              userManagementConfig.otpPhoneNumberChangeResendAtOffset.toSeconds.toInt,
+            )
+            createdAtPending  = instantNow.minusSeconds(otpResendElapsedSeconds.toLong)
+            userOtpRowPending = arbitrarySample[UserOtpRow].copy(
+              userID = authedUser.userID,
+              otpType = OtpType.PhoneNumberChange,
+              data = Some(UserOtpData.PhoneNumberChange(arbitrarySample[PhoneNumber])),
+              createdAt = CreatedAt(createdAtPending),
+              updatedAt = UpdatedAt(createdAtPending),
+              expiresAt = ExpiresAt(
+                instantNow.plusSeconds(userManagementConfig.otpPhoneNumberChangeExpiryMargin.toSeconds).plusMillis(1)
+              ),
+            )
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userManagementRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              userOtpRepositoryMock.getUserOtpByUserID
+                .expects(authedUser.userID, OtpType.PhoneNumberChange)
+                .returningZIO(Some(userOtpRowPending))
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            )
+
+            userManagementUserPhoneNumberPutResult <- userManagementService
+              .userManagementUserPhoneNumberPut(userManagementUserPhoneNumberPutRequestSmithy)
+              .either
+            serviceError = userManagementUserPhoneNumberPutResult.left.value
+
+            _ = serviceError shouldBe ServiceError.TooManyRequestsError.OtpResendNotAllowedError(
+              authedUser.userID,
+              OtpType.PhoneNumberChange,
+              createdAtPending.plusSeconds(userManagementConfig.otpPhoneNumberChangeResendAtOffset.toSeconds),
+            )
+          } yield ()
+      }
+
+      "fail with a RepositoryError when checking the number fails, texting, storing and resetting nothing" in withContext {
         context =>
           import context.*
 
@@ -1418,10 +1597,6 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                     .copy(attempts = Attempts.assume(1), createdAt = CreatedAt(instantNow))
                 )
                 .once(),
-              userActionAttemptRepositoryMock.deleteUserActionAttempt
-                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
-                .returnsZIOUnit
-                .once(),
               (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
               userManagementRepositoryMock.isUniqueUserPhoneNumber
                 .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164)
@@ -1438,7 +1613,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           } yield ()
       }
 
-      "fail with an UnexpectedError when the passcode text fails after every retry, storing nothing after resetting the counter" in withContext {
+      "fail with an UnexpectedError when the passcode text fails after every retry, storing nothing and leaving the wrong-try counter untouched" in withContext {
         context =>
           import context.*
 
@@ -1489,10 +1664,6 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                     .copy(attempts = Attempts.assume(1), createdAt = CreatedAt(instantNow))
                 )
                 .once(),
-              userActionAttemptRepositoryMock.deleteUserActionAttempt
-                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
-                .returnsZIOUnit
-                .once(),
               (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
               userManagementRepositoryMock.isUniqueUserPhoneNumber
                 .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164)
@@ -1517,7 +1688,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           } yield ()
       }
 
-      "fail with a RepositoryError when storing the pending change fails after the counter was reset and the passcode texted" in withContext {
+      "fail with a RepositoryError when storing the pending change fails after the passcode was texted and the counter reset" in withContext {
         context =>
           import context.*
 
@@ -1569,10 +1740,6 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                     .copy(attempts = Attempts.assume(1), createdAt = CreatedAt(instantNow))
                 )
                 .once(),
-              userActionAttemptRepositoryMock.deleteUserActionAttempt
-                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
-                .returnsZIOUnit
-                .once(),
               (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
               userManagementRepositoryMock.isUniqueUserPhoneNumber
                 .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164)
@@ -1580,6 +1747,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .once(),
               twilioClientMock.sendOtpSms
                 .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164, otp)
+                .returnsZIOUnit
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
                 .returnsZIOUnit
                 .once(),
               userOtpRepositoryMock.upsertUserOtp
@@ -1605,7 +1776,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           } yield ()
       }
 
-      "fail with a RepositoryError when resetting the wrong-try counter fails, texting and storing nothing" in withContext {
+      "fail with a RepositoryError when resetting the wrong-try counter fails after the passcode was texted, storing nothing" in withContext {
         context =>
           import context.*
 
@@ -1633,6 +1804,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               userID = authedUser.userID,
               phoneNumber = Some(phoneNumberCurrent),
             )
+            otp                  = arbitrarySample[Otp]
             serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
               "Failed to delete user action attempt",
               new RuntimeException("database failure"),
@@ -1655,6 +1827,15 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                   arbitrarySample[UserActionAttemptRow]
                     .copy(attempts = Attempts.assume(1), createdAt = CreatedAt(instantNow))
                 )
+                .once(),
+              (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
+              userManagementRepositoryMock.isUniqueUserPhoneNumber
+                .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164)
+                .returningZIO(true)
+                .once(),
+              twilioClientMock.sendOtpSms
+                .expects(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164, otp)
+                .returnsZIOUnit
                 .once(),
               userActionAttemptRepositoryMock.deleteUserActionAttempt
                 .expects(authedUser.userID, ActionAttemptType.PhoneNumberChangeVerifyOTP)
@@ -2081,7 +2262,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
 
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("invalid-otp"))
+              InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
             )
           )
         } yield ()
@@ -2538,13 +2719,13 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
-              userActionAttemptRepositoryMock.deleteUserActionAttempt
-                .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
-                .returnsZIOUnit
-                .once(),
               (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
               emailClientMock.sendUserArchiveOtpEmail
                 .expects(userDetailsRow.email, otp)
+                .returnsZIOUnit
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
                 .returnsZIOUnit
                 .once(),
               userOtpRepositoryMock.upsertUserOtp
@@ -2611,13 +2792,13 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
                 .once(),
-              userActionAttemptRepositoryMock.deleteUserActionAttempt
-                .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
-                .returnsZIOUnit
-                .once(),
               (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
               emailClientMock.sendUserArchiveOtpEmail
                 .expects(userDetailsRow.email, otp)
+                .returnsZIOUnit
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
                 .returnsZIOUnit
                 .once(),
               userOtpRepositoryMock.upsertUserOtp
@@ -2674,10 +2855,6 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .expects(authedUser.userID)
               .returningZIO(Some(userDetailsRow))
               .once(),
-            userActionAttemptRepositoryMock.deleteUserActionAttempt
-              .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
-              .returnsZIOUnit
-              .once(),
             (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
             emailClientMock.sendUserArchiveOtpEmail
               .expects(userDetailsRow.email, otp)
@@ -2690,6 +2867,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
                     .unit
                 )
               )
+              .once(),
+            userActionAttemptRepositoryMock.deleteUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+              .returnsZIOUnit
               .once(),
             userOtpRepositoryMock.upsertUserOtp
               .expects(
@@ -2823,7 +3004,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           } yield ()
       }
 
-      "fail with an UnexpectedError when the passcode email fails after every retry, storing nothing after resetting the counter" in withContext {
+      "fail with an UnexpectedError when the passcode email fails after every retry, storing nothing and leaving the wrong-try counter untouched" in withContext {
         context =>
           import context.*
 
@@ -2850,10 +3031,6 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               userManagementRepositoryMock.getUserDetails
                 .expects(authedUser.userID)
                 .returningZIO(Some(userDetailsRow))
-                .once(),
-              userActionAttemptRepositoryMock.deleteUserActionAttempt
-                .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
-                .returnsZIOUnit
                 .once(),
               (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
               emailClientMock.sendUserArchiveOtpEmail
@@ -3266,7 +3443,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           serviceError = userManagementUserArchiveVerifyPutResult.left.value
 
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
-            invalidFields = List(InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("invalid-otp")))
+            invalidFields = List(InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("<redacted>")))
           )
         } yield ()
       }
@@ -3615,8 +3792,9 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
         ZLayer.succeed(
           UserManagementConfig(
             isDev = isDev,
-            otpPhoneNumberChangeExpiresAtOffset = 45.seconds,
+            otpPhoneNumberChangeExpiresAtOffset = 5.minutes,
             otpPhoneNumberChangeResendAtOffset = 30.seconds,
+            otpPhoneNumberChangeExpiryMargin = 30.seconds,
             sendPhoneNumberChangeOtpMaxRetries = 3,
             sendPhoneNumberChangeOtpRetryDelay = 100.millis,
             otpVerifyAttemptsMaxRetries = 5,

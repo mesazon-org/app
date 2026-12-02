@@ -2,7 +2,6 @@ package io.mesazon.domain.gateway
 
 // When new stages are added, make sure to update the following lists in the companion object:
 enum OnboardStage {
-  case EmailVerification
   case EmailVerified
   case PasswordProvided
   case PhoneVerification
@@ -23,12 +22,7 @@ object OnboardStage {
   val forgotPasswordAllowedStages = signInAllowedStages
 
   val signUpEmailStages = List(
-    OnboardStage.EmailVerification,
-    OnboardStage.EmailVerified,
-  )
-
-  val signUpVerifyEmailStages = List(
-    OnboardStage.EmailVerification
+    OnboardStage.EmailVerified
   )
 
   val onboardPasswordStages = List(

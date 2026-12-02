@@ -1,7 +1,6 @@
 package io.mesazon.gateway.it
 
 import com.dimafeng.testcontainers.ExposedService
-import io.github.gaelrenoux.tranzactio.DbException
 import io.mesazon.clock.TimeProvider
 import io.mesazon.domain.gateway.*
 import io.mesazon.gateway.config.*
@@ -16,8 +15,10 @@ import io.mesazon.testkit.base.*
 import org.scalacheck.Gen
 import zio.*
 
+import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.util.UUID
 
 class UserOtpRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, DockerComposeBase {
 
@@ -139,6 +140,156 @@ class UserOtpRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Docker
         )
       }
 
+      "insert a phone number onboard OTP with its pending phone number, stored with a type discriminator, and return the inserted row" in new TestContext {
+        val otpID = arbitrarySample[OtpID]
+
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNow)
+            .once(),
+          (() => idGeneratorMock.generateID)
+            .expects()
+            .returningZIO(otpID.value)
+            .once(),
+        )
+
+        val phoneNumber = arbitrarySample[PhoneNumber]
+        val userOtpRow  = arbitrarySample[UserOtpRow].copy(
+          otpType = OtpType.PhoneNumberOnboard,
+          data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+        )
+
+        val userOtpRowUpsert = userOtpRepository
+          .upsertUserOtp(
+            userID = userOtpRow.userID,
+            otp = userOtpRow.otp,
+            otpType = OtpType.PhoneNumberOnboard,
+            expiresAt = userOtpRow.expiresAt,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+          )
+          .zioValue
+
+        val userOtpRowsAll =
+          postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting).zioValue
+
+        userOtpRowsAll should have size 1
+        userOtpRowsAll.head shouldBe userOtpRowUpsert
+        userOtpRowsAll.head shouldBe userOtpRow.copy(
+          otpID = otpID,
+          createdAt = CreatedAt(instantNow),
+          updatedAt = UpdatedAt(instantNow),
+        )
+        userOtpRowsAll.head.data shouldBe Some(UserOtpData.PhoneNumberOnboard(phoneNumber))
+
+        val userOtpDataJsonAll =
+          postgresClient.executeQuery(userOtpQueries.getAllUserOtpDataJsonTesting).zioValue
+
+        userOtpDataJsonAll shouldBe List(
+          s"""{"type": "PhoneNumberOnboard", "phoneNumber": {"phoneRegion": "${phoneNumber.phoneRegion}", "phoneNumberE164": "${phoneNumber.phoneNumberE164}", "phoneCountryCode": "${phoneNumber.phoneCountryCode}", "phoneNationalNumber": "${phoneNumber.phoneNationalNumber}"}}"""
+        )
+      }
+
+      "insert an email verification OTP under the email stand-in with its email, stored with a type discriminator, and return the inserted row" in new TestContext {
+        val otpID = arbitrarySample[OtpID]
+
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNow)
+            .once(),
+          (() => idGeneratorMock.generateID)
+            .expects()
+            .returningZIO(otpID.value)
+            .once(),
+        )
+
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+        val userOtpRow  = arbitrarySample[UserOtpRow].copy(
+          userID = userIDEmail,
+          otpType = OtpType.EmailVerification,
+          data = Some(UserOtpData.EmailVerification(email)),
+        )
+
+        val userOtpRowUpsert = userOtpRepository
+          .upsertUserOtp(
+            userID = userIDEmail,
+            otp = userOtpRow.otp,
+            otpType = OtpType.EmailVerification,
+            expiresAt = userOtpRow.expiresAt,
+            data = Some(UserOtpData.EmailVerification(email)),
+          )
+          .zioValue
+
+        val userOtpRowsAll =
+          postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting).zioValue
+
+        userOtpRowsAll should have size 1
+        userOtpRowsAll.head shouldBe userOtpRowUpsert
+        userOtpRowsAll.head shouldBe userOtpRow.copy(
+          otpID = otpID,
+          createdAt = CreatedAt(instantNow),
+          updatedAt = UpdatedAt(instantNow),
+        )
+        userOtpRowsAll.head.data shouldBe Some(UserOtpData.EmailVerification(email))
+
+        val userOtpDataJsonAll =
+          postgresClient.executeQuery(userOtpQueries.getAllUserOtpDataJsonTesting).zioValue
+
+        userOtpDataJsonAll shouldBe List(s"""{"type": "EmailVerification", "email": "$email"}""")
+      }
+
+      "insert a forgot password OTP under the email stand-in with its email, stored with a type discriminator, and return the inserted row" in new TestContext {
+        val otpID = arbitrarySample[OtpID]
+
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNow)
+            .once(),
+          (() => idGeneratorMock.generateID)
+            .expects()
+            .returningZIO(otpID.value)
+            .once(),
+        )
+
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+        val userOtpRow  = arbitrarySample[UserOtpRow].copy(
+          userID = userIDEmail,
+          otpType = OtpType.ForgotPassword,
+          data = Some(UserOtpData.ForgotPassword(email)),
+        )
+
+        val userOtpRowUpsert = userOtpRepository
+          .upsertUserOtp(
+            userID = userIDEmail,
+            otp = userOtpRow.otp,
+            otpType = OtpType.ForgotPassword,
+            expiresAt = userOtpRow.expiresAt,
+            data = Some(UserOtpData.ForgotPassword(email)),
+          )
+          .zioValue
+
+        val userOtpRowsAll =
+          postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting).zioValue
+
+        userOtpRowsAll should have size 1
+        userOtpRowsAll.head shouldBe userOtpRowUpsert
+        userOtpRowsAll.head shouldBe userOtpRow.copy(
+          otpID = otpID,
+          createdAt = CreatedAt(instantNow),
+          updatedAt = UpdatedAt(instantNow),
+        )
+        userOtpRowsAll.head.data shouldBe Some(UserOtpData.ForgotPassword(email))
+
+        val userOtpDataJsonAll =
+          postgresClient.executeQuery(userOtpQueries.getAllUserOtpDataJsonTesting).zioValue
+
+        userOtpDataJsonAll shouldBe List(s"""{"type": "ForgotPassword", "email": "$email"}""")
+      }
+
       "insert an OTP without data and return the inserted row" in new TestContext {
         val otpID = arbitrarySample[OtpID]
 
@@ -153,7 +304,9 @@ class UserOtpRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Docker
             .once(),
         )
 
-        val otpType    = arbitrarySample(Gen.oneOf(OtpType.values.toList diff List(OtpType.PhoneNumberChange)))
+        val otpType = arbitrarySample(
+          Gen.oneOf(OtpType.values.toList diff List(OtpType.PhoneNumberChange, OtpType.PhoneNumberOnboard))
+        )
         val userOtpRow = arbitrarySample[UserOtpRow].copy(otpType = otpType, data = None)
 
         val userOtpRowUpsert = userOtpRepository
@@ -395,80 +548,6 @@ class UserOtpRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Docker
           .zioValue
 
         userOtpRowOptGet shouldBe None
-      }
-    }
-
-    "updateUserOtp" should {
-      "successfully update an existing OTP for a user and return the updated row" in new TestContext {
-        val instantNowUpdated = instantNow.plusSeconds(10)
-
-        inSequence(
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNowUpdated)
-            .once()
-        )
-
-        val userOtpRow = arbitrarySample[UserOtpRow]
-
-        postgresClient
-          .executeQuery(
-            userOtpQueries.insertUserOtp(userOtpRow)
-          )
-          .zioValue
-
-        val expiresAtUpdate = ExpiresAt(userOtpRow.expiresAt.value.plusSeconds(1))
-
-        val userOtpRowUpdated = userOtpRepository
-          .updateUserOtp(
-            otpID = userOtpRow.otpID,
-            userID = userOtpRow.userID,
-            otpType = userOtpRow.otpType,
-            expiresAtUpdate = expiresAtUpdate,
-          )
-          .zioValue
-
-        val userOtpRowsAll =
-          postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting).zioValue
-
-        userOtpRowsAll should have size 1
-        userOtpRowsAll.head.userID shouldBe userOtpRow.userID
-        userOtpRowsAll.head.otpID shouldBe userOtpRow.otpID
-        userOtpRowsAll.head.otp shouldBe userOtpRow.otp
-        userOtpRowsAll.head.otpType shouldBe userOtpRow.otpType
-        userOtpRowsAll.head.createdAt shouldBe userOtpRow.createdAt
-        userOtpRowsAll.head.updatedAt should not be userOtpRow.updatedAt
-        userOtpRowsAll.head.expiresAt should not be userOtpRow.expiresAt
-        userOtpRowsAll.head shouldBe userOtpRowUpdated
-        userOtpRowsAll.head shouldBe userOtpRow.copy(
-          expiresAt = expiresAtUpdate,
-          updatedAt = UpdatedAt(instantNowUpdated),
-        )
-      }
-
-      "fail to update a non existing user OTP" in new TestContext {
-        inSequence(
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
-            .once()
-        )
-
-        val userOtpRow = arbitrarySample[UserOtpRow]
-
-        val expiresAtUpdate = ExpiresAt(userOtpRow.expiresAt.value.plusSeconds(1))
-
-        val serviceError = userOtpRepository
-          .updateUserOtp(
-            otpID = userOtpRow.otpID,
-            userID = userOtpRow.userID,
-            otpType = userOtpRow.otpType,
-            expiresAtUpdate = expiresAtUpdate,
-          )
-          .zioError
-
-        serviceError.message shouldBe s"Failed to update user OTP: [${userOtpRow.otpID}], [${userOtpRow.userID}], [${userOtpRow.otpType}], [$expiresAtUpdate]"
-        serviceError.underlying.value shouldBe a[DbException]
       }
     }
 

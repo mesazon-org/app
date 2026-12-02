@@ -50,7 +50,7 @@ When `AuthenticationService.auth` or `AuthorizationService.auth` fails, `ServerM
 `AuthorizationService`, in order:
 
 1. Read bearer; absent → `AuthHeaderMissingError("Authorization")` (401).
-2. `JwtService.verifyAccessToken` (signature, expiry, issuer).
+2. `JwtService.verifyAccessToken` (signature, expiry, issuer, and the access audience `auth:access`; issue 607 token-audience fix, built). A refresh or reset-password token sent as Bearer, or an access token without that audience, gets `401` ([User Token Management](../features/user-token-management.md#token-model-jwtservice)). This one method serves both the Smithy middleware and Tapir's `securedEndpoint`, so the check covers both.
 3. If `@organizationUserRolesAllowed` and the `X-Organization-ID` header is missing → `HeaderMissingError` (400) at once, before any database read and before the stage check (user decision, issue 607: the request is malformed; a user who has not finished onboarding and sends no header gets 400, not 403).
 4. If `@completedOnboardStage`, require `OnboardStage.completedStages`; otherwise 403. The same stage policy applies to all `verifyOnboardStage` calls. Without a role trait the stage comes from `AuthorizationRepository.getUserAccess`; with one it comes from the single `getOrganizationAccess` read (step 7 below).
 5. If `@organizationUserRolesAllowed`: organization archived → 403; no current membership → 500; role not allowed → 403.

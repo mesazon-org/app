@@ -28,6 +28,8 @@ structure OnboardDetailsPostResponse {
     otpID: UUID
     @required
     otpExpiresInSeconds: Long
+    @required
+    otpResendInSeconds: Long
 }
 
 structure OnboardVerifyPhoneNumberPostRequest {
@@ -47,4 +49,6 @@ structure OnboardVerifyPhoneNumberGetResponse {
     otpID: UUID
     @required
     otpExpiresInSeconds: Long
+    @required
+    otpResendInSeconds: Long
 }

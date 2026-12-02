@@ -311,6 +311,300 @@ class UserActionAttemptRepositorySpec extends ZWordSpecBase, RepositoryArbitrari
       }
     }
 
+    "resetUserActionAttempt" should {
+      "start a new counter at attempt 1 when the user has no counter for the action type" in new TestContext {
+        val userID                 = arbitrarySample[UserID]
+        val actionAttemptType      = arbitrarySample[ActionAttemptType]
+        val actionAttemptIDCurrent = arbitrarySample[ActionAttemptID]
+
+        val actionAttemptIDReset   = arbitrarySample[ActionAttemptID]
+        val actionAttemptIDCounted = arbitrarySample[ActionAttemptID]
+
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNow)
+            .once(),
+          (() => idGeneratorMock.generateID)
+            .expects()
+            .returningZIO(actionAttemptIDReset.value)
+            .once(),
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNow)
+            .once(),
+          (() => idGeneratorMock.generateID)
+            .expects()
+            .returningZIO(actionAttemptIDCounted.value)
+            .once(),
+        )
+
+        val userActionAttemptRowReset = userActionAttemptRepository
+          .resetUserActionAttempt(actionAttemptIDCurrent, userID, actionAttemptType)
+          .zioValue
+
+        val userActionAttemptRowsAll =
+          postgresClient.executeQuery(userActionAttemptQueries.getAllUserActionAttemptsTesting).zioValue
+
+        userActionAttemptRowReset shouldBe UserActionAttemptRow(
+          actionAttemptID = actionAttemptIDCounted,
+          userID = userID,
+          actionAttemptType = actionAttemptType,
+          attempts = Attempts.assume(1),
+          createdAt = CreatedAt(instantNow),
+          updatedAt = UpdatedAt(instantNow),
+        )
+
+        userActionAttemptRowsAll shouldBe List(userActionAttemptRowReset.copy(attempts = Attempts.assume(2)))
+      }
+
+      "restart an existing counter at attempt 1 with a new window start when it is still the counter read" in new TestContext {
+        val createdAtExisting    = instantNow.minusSeconds(3600)
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            attempts = Attempts.assume(5),
+            createdAt = CreatedAt(createdAtExisting),
+            updatedAt = UpdatedAt(createdAtExisting),
+          )
+
+        val actionAttemptID = arbitrarySample[ActionAttemptID]
+
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNow)
+            .once(),
+          (() => idGeneratorMock.generateID)
+            .expects()
+            .returningZIO(actionAttemptID.value)
+            .once(),
+        )
+
+        postgresClient
+          .executeQuery(
+            userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+          )
+          .zioValue
+
+        val userActionAttemptRowReset = userActionAttemptRepository
+          .resetUserActionAttempt(
+            userActionAttemptRow.actionAttemptID,
+            userActionAttemptRow.userID,
+            userActionAttemptRow.actionAttemptType,
+          )
+          .zioValue
+
+        val userActionAttemptRowsAll =
+          postgresClient.executeQuery(userActionAttemptQueries.getAllUserActionAttemptsTesting).zioValue
+
+        userActionAttemptRowReset shouldBe UserActionAttemptRow(
+          actionAttemptID = actionAttemptID,
+          userID = userActionAttemptRow.userID,
+          actionAttemptType = userActionAttemptRow.actionAttemptType,
+          attempts = Attempts.assume(1),
+          createdAt = CreatedAt(instantNow),
+          updatedAt = UpdatedAt(instantNow),
+        )
+
+        userActionAttemptRowsAll shouldBe List(userActionAttemptRowReset.copy(attempts = Attempts.assume(2)))
+        userActionAttemptRowsAll.head.attempts shouldNot equal(userActionAttemptRow.attempts)
+        userActionAttemptRowsAll.head.createdAt shouldNot equal(userActionAttemptRow.createdAt)
+      }
+
+      "count the request in the counter's current window, keeping its window start, when the counter is no longer the one read" in new TestContext {
+        val createdAtExisting    = instantNow.minusSeconds(60)
+        val actionAttemptIDStale = arbitrarySample[ActionAttemptID]
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            attempts = Attempts.assume(3),
+            createdAt = CreatedAt(createdAtExisting),
+            updatedAt = UpdatedAt(createdAtExisting),
+          )
+
+        val actionAttemptIDReset   = arbitrarySample[ActionAttemptID]
+        val actionAttemptIDCounted = arbitrarySample[ActionAttemptID]
+
+        inSequence(
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNow)
+            .once(),
+          (() => idGeneratorMock.generateID)
+            .expects()
+            .returningZIO(actionAttemptIDReset.value)
+            .once(),
+          (() => timeProviderMock.instantNow)
+            .expects()
+            .returningZIO(instantNow)
+            .once(),
+          (() => idGeneratorMock.generateID)
+            .expects()
+            .returningZIO(actionAttemptIDCounted.value)
+            .once(),
+        )
+
+        postgresClient
+          .executeQuery(
+            userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+          )
+          .zioValue
+
+        val userActionAttemptRowReset = userActionAttemptRepository
+          .resetUserActionAttempt(
+            actionAttemptIDStale,
+            userActionAttemptRow.userID,
+            userActionAttemptRow.actionAttemptType,
+          )
+          .zioValue
+
+        val userActionAttemptRowsAll =
+          postgresClient.executeQuery(userActionAttemptQueries.getAllUserActionAttemptsTesting).zioValue
+
+        userActionAttemptRowReset shouldBe userActionAttemptRow
+
+        userActionAttemptRowsAll shouldBe List(
+          userActionAttemptRow.copy(attempts = Attempts.assume(4), updatedAt = UpdatedAt(instantNow))
+        )
+      }
+
+      "restart the counter once and count every request once for ten parallel resets of the same window" in new TestContext {
+        val createdAtExisting    = instantNow.minusSeconds(3600)
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            attempts = Attempts.assume(5),
+            createdAt = CreatedAt(createdAtExisting),
+            updatedAt = UpdatedAt(createdAtExisting),
+          )
+        val resetsParallel       = 10
+        val callsRepository      = 2 * resetsParallel - 1
+        val actionAttemptIDs     = List.fill(callsRepository)(arbitrarySample[ActionAttemptID])
+        val actionAttemptIDQueue =
+          Queue.unbounded[ActionAttemptID].tap(_.offerAll(actionAttemptIDs)).zioValue
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).repeated(callsRepository)
+        (() => idGeneratorMock.generateID)
+          .expects()
+          .returns(actionAttemptIDQueue.take.map(_.value))
+          .repeated(callsRepository)
+
+        postgresClient
+          .executeQuery(
+            userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+          )
+          .zioValue
+
+        val userActionAttemptRepositoryShared = userActionAttemptRepository
+
+        val userActionAttemptRowsReset = ZIO
+          .foreachPar(1 to resetsParallel)(_ =>
+            userActionAttemptRepositoryShared.resetUserActionAttempt(
+              userActionAttemptRow.actionAttemptID,
+              userActionAttemptRow.userID,
+              userActionAttemptRow.actionAttemptType,
+            )
+          )
+          .zioValue
+
+        val userActionAttemptRowsAll =
+          postgresClient.executeQuery(userActionAttemptQueries.getAllUserActionAttemptsTesting).zioValue
+
+        userActionAttemptRowsAll should have size 1
+        actionAttemptIDs should contain(userActionAttemptRowsAll.head.actionAttemptID)
+
+        val userActionAttemptRowExpected = UserActionAttemptRow(
+          actionAttemptID = userActionAttemptRowsAll.head.actionAttemptID,
+          userID = userActionAttemptRow.userID,
+          actionAttemptType = userActionAttemptRow.actionAttemptType,
+          attempts = Attempts.assume(1),
+          createdAt = CreatedAt(instantNow),
+          updatedAt = UpdatedAt(instantNow),
+        )
+
+        userActionAttemptRowsReset should contain theSameElementsAs (1 to resetsParallel).map(attempts =>
+          userActionAttemptRowExpected.copy(attempts = Attempts.assume(attempts))
+        )
+
+        userActionAttemptRowsAll shouldBe List(
+          userActionAttemptRowExpected.copy(attempts = Attempts.assume(resetsParallel + 1))
+        )
+      }
+    }
+
+    "decreaseUserActionAttempt" should {
+      "decrease the count by one, keeping the window start" in new TestContext {
+        val createdAtExisting    = instantNow.minusSeconds(3600)
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            attempts = Attempts.assume(3),
+            createdAt = CreatedAt(createdAtExisting),
+            updatedAt = UpdatedAt(createdAtExisting),
+          )
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        postgresClient
+          .executeQuery(
+            userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+          )
+          .zioValue
+
+        userActionAttemptRepository
+          .decreaseUserActionAttempt(userActionAttemptRow.userID, userActionAttemptRow.actionAttemptType)
+          .zioValue
+
+        val userActionAttemptRowsAll =
+          postgresClient.executeQuery(userActionAttemptQueries.getAllUserActionAttemptsTesting).zioValue
+
+        userActionAttemptRowsAll shouldBe List(
+          userActionAttemptRow.copy(attempts = Attempts.assume(2), updatedAt = UpdatedAt(instantNow))
+        )
+        userActionAttemptRowsAll.head.attempts shouldNot equal(userActionAttemptRow.attempts)
+      }
+
+      "leave a counter that holds no counted request unchanged" in new TestContext {
+        val createdAtExisting    = instantNow.minusSeconds(3600)
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(createdAtExisting),
+            updatedAt = UpdatedAt(createdAtExisting),
+          )
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        postgresClient
+          .executeQuery(
+            userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+          )
+          .zioValue
+
+        userActionAttemptRepository
+          .decreaseUserActionAttempt(userActionAttemptRow.userID, userActionAttemptRow.actionAttemptType)
+          .zioValue
+
+        val userActionAttemptRowsAll =
+          postgresClient.executeQuery(userActionAttemptQueries.getAllUserActionAttemptsTesting).zioValue
+
+        userActionAttemptRowsAll shouldBe List(userActionAttemptRow)
+      }
+
+      "change nothing when the user has no counter for the action type" in new TestContext {
+        val userID            = arbitrarySample[UserID]
+        val actionAttemptType = arbitrarySample[ActionAttemptType]
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        userActionAttemptRepository
+          .decreaseUserActionAttempt(userID, actionAttemptType)
+          .zioValue
+
+        val userActionAttemptRowsAll =
+          postgresClient.executeQuery(userActionAttemptQueries.getAllUserActionAttemptsTesting).zioValue
+
+        userActionAttemptRowsAll shouldBe empty
+      }
+    }
+
     "deleteUserActionAttempt" should {
       "successfully delete existing action attempt for a user and action type" in new TestContext {
         val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]

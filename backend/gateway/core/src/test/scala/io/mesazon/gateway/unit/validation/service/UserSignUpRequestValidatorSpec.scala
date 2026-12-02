@@ -54,12 +54,15 @@ class UserSignUpRequestValidatorSpec extends ZWordSpecBase, UserSignUpSmithyArbi
       val signUpVerifyEmailPostRequestSmithy =
         arbitrarySample[smithy.SignUpVerifyEmailPostRequest].copy(otp = "invalid-otp")
 
-      validator.validatedSignUpVerifyEmailPostRequest(signUpVerifyEmailPostRequestSmithy).zioError shouldBe
+      val serviceError = validator.validatedSignUpVerifyEmailPostRequest(signUpVerifyEmailPostRequestSmithy).zioError
+
+      serviceError shouldBe
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("invalid-otp"))
+            InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
           )
         )
+      serviceError.message should not include "invalid-otp"
     }
   }
 }

@@ -43,12 +43,15 @@ class UserOnboardRequestValidatorSpec extends ZWordSpecBase, UserOnboardSmithyAr
     "fail to validate an invalid onboard password request" in {
       val onboardPasswordPostRequestSmithy = smithy.OnboardPasswordPostRequest(password = "short")
 
-      validator.validatedOnboardPasswordPostRequest(onboardPasswordPostRequestSmithy).zioError shouldBe
+      val serviceError = validator.validatedOnboardPasswordPostRequest(onboardPasswordPostRequestSmithy).zioError
+
+      serviceError shouldBe
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("password", passwordError, List("short"))
+            InvalidFieldError("password", passwordError, List("<redacted>"))
           )
         )
+      serviceError.message should not include "short"
     }
 
     "successfully validate a valid onboard details request" in {
@@ -99,14 +102,17 @@ class UserOnboardRequestValidatorSpec extends ZWordSpecBase, UserOnboardSmithyAr
       val onboardVerifyPhoneNumberPostRequestSmithy =
         arbitrarySample[smithy.OnboardVerifyPhoneNumberPostRequest].copy(otp = "invalid-otp")
 
-      validator
+      val serviceError = validator
         .validatedOnboardVerifyPhoneNumberPostRequest(onboardVerifyPhoneNumberPostRequestSmithy)
-        .zioError shouldBe
+        .zioError
+
+      serviceError shouldBe
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("invalid-otp"))
+            InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
           )
         )
+      serviceError.message should not include "invalid-otp"
     }
   }
 }

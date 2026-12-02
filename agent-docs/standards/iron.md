@@ -6,6 +6,7 @@ Reusable refined-newtype rules. Related: [validation](../features/flow/02-valida
 
 - Refine any primitive with a domain constraint; validate once at construction, then trust the type.
 - Give distinct concepts distinct newtypes even when their bases match; e.g. separate UUID-backed IDs prevent cross-entity substitution.
+- Approved exception (user decision 1a, issue 607): the unauthenticated email passcode flows (sign up, forgot password) key their `user_otp` and `user_action_attempt` rows by a stand-in `UserID` derived from the email (`userIDFromEmail` in `service/service.scala`, a name-based version-3 UUID; it can never equal a real version-7 user id), because the email may have no user. It is used only for those flows' passcode and counter types, never joined to `user_details`, and never stored as a user's id. See [User Sign up](../features/user-signup.md#storage-the-email-stand-in-id-user-decision-1a-issue-607). Any other non-user value in a `UserID` needs the user's approval.
 
 ## Naming a refined newtype
 

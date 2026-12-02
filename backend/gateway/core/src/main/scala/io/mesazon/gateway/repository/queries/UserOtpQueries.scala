@@ -1,6 +1,5 @@
 package io.mesazon.gateway.repository.queries
 
-import cats.data.NonEmptyList
 import cats.syntax.all.*
 import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import com.github.plokhotnyuk.jsoniter_scala.macros.{CodecMakerConfig, JsonCodecMaker}
@@ -48,32 +47,6 @@ final class UserOtpQueries(
           fr"VALUES (" ++ fr"$userOtpRow" ++ fr")"
 
       q.update.run.void
-    }
-
-  def updateUserOtp(
-      otpID: OtpID,
-      userID: UserID,
-      otpType: OtpType,
-      expiresAt: ExpiresAt,
-      updatedAt: UpdatedAt,
-  ): TranzactIO[UserOtpRow] =
-    tzio {
-      val q =
-        fr"UPDATE" ++ frTable ++
-          set(
-            NonEmptyList.of(
-              fr"expires_at = $expiresAt",
-              fr"updated_at = $updatedAt",
-            )
-          ) ++
-          whereAnd(
-            fr"otp_id = $otpID",
-            fr"user_id = $userID",
-            fr"otp_type = $otpType",
-          ) ++
-          fr"RETURNING" ++ frUserOtpFields
-
-      q.query[UserOtpRow].unique
     }
 
   def getUserOtp(otpID: OtpID, userID: UserID, otpType: OtpType): TranzactIO[Option[UserOtpRow]] =

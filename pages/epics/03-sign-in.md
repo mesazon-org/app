@@ -29,7 +29,7 @@ Someone who already has an account gets back into it with their email address an
 #### Non-functional
 
 1. The email address and password only ever travel over an encrypted connection.
-2. A refusal never says *why*. A wrong password, an unknown email address and a locked account all look the same, so sign in cannot be used to find out which addresses have accounts.
+2. A refusal never says *why*. A wrong password, an unknown email address, an archived account and a locked account all look the same. They also take about the same time: every one of these refusals runs the same password check (issue 607), while someone signing in with the right password waits nothing extra. So sign in cannot be used to find out which addresses have accounts. The one exception is an account that has not set a password yet — see [gap 2](#2-sign-in-reveals-whether-an-email-address-has-an-account).
 3. The password is never stored or compared as plain text. Only a scrambled form of it is kept, and the check runs against that.
 
 ### User flow
@@ -92,7 +92,7 @@ Request body is empty. The credentials travel in the request's authorization hea
 | Access Token | `String` | JWT | ✅ | Signs the person in for ordinary requests. |
 | Access Token Expires In Seconds | `Long` | Whole seconds | ✅ | How long the access token stays usable. |
 | Refresh Token | `String` | JWT | ✅ | Used to get a new access token once the current one runs out. |
-| Onboard Stage | `OnboardStage` | One of the five stage values | ✅ | How far through onboarding the account is, so the app knows where to send the person next. |
+| Onboard Stage | `OnboardStage` | One of the four stage values | ✅ | How far through onboarding the account is, so the app knows where to send the person next. |
 | Organizations | `Organization[]` | Ordered most recently joined first | ✅ | Every organization the person belongs to today. Empty for an account that has not joined or created one yet. |
 
 **Organization**
@@ -108,7 +108,7 @@ Request body is empty. The credentials travel in the request's authorization hea
 **Outcome**
 
 - The person is signed in with a fresh session.
-- Every other session on the account ends, on every device, and a password reset still in progress stops working.
+- Every other session on the account ends, on every device, and a password reset still in progress stops working. Those sessions cannot be renewed; a sign-in another device already holds keeps working only until it runs out, within 15 minutes.
 - The failed-attempt count is cleared.
 - On a refusal nothing starts and nothing ends. A wrong password, or any attempt while the account is blocked (even with the right password), counts as one more attempt and starts the 15 minutes again. Every other refusal changes nothing.
 
@@ -135,7 +135,7 @@ Every attempt, even one made during a block, restarts the block period, and only
 
 An account that has not set a password yet is refused differently from a wrong password, and no password is needed to get that answer. So anyone can sort a list of addresses into "has an account here" and "does not".
 
-This is the same leak as [gap 1 in Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}#1-a-registered-email-can-be-told-apart-from-an-unregistered-one), through a different door; the two should be answered together.
+[Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}) had the same leak through a different door; issue 607 closed it there, but not here. Issue 607 made the "wrong credentials" refusals take the same time; this different answer stays, and still reveals which emails are half-way through sign up.
 
 **To decide:** whether a not-yet-onboarded account should be refused exactly like a wrong password.
 

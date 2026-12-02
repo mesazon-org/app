@@ -4,13 +4,16 @@ import zio.Duration
 
 case class UserOnboardConfig(
     isDev: Boolean,
-    otpPhoneVerificationExpiresAtOffset: Duration,
-    otpPhoneVerificationResendCooldown: Duration,
+    otpPhoneNumberOnboardExpiresAtOffset: Duration,
+    otpPhoneNumberOnboardResendAtOffset: Duration,
+    otpPhoneNumberOnboardExpiryMargin: Duration,
     sendWelcomeEmailMaxRetries: Int,
     sendWelcomeEmailRetryDelay: Duration,
-    sendPhoneVerificationOtpMaxRetries: Int,
-    sendPhoneVerificationOtpRetryDelay: Duration,
+    sendPhoneNumberOnboardOtpMaxRetries: Int,
+    sendPhoneNumberOnboardOtpRetryDelay: Duration,
     otpVerifyAttemptsMaxRetries: Int,
+    phoneNumberOnboardRequestMaxAttempts: Int,
+    phoneNumberOnboardRequestAttemptsWindow: Duration,
 )
 
 object UserOnboardConfig {

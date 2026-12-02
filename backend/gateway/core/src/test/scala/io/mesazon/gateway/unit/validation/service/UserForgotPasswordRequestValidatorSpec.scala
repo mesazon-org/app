@@ -57,14 +57,17 @@ class UserForgotPasswordRequestValidatorSpec extends ZWordSpecBase, UserForgotPa
       val forgotPasswordVerifyOTPPostRequestSmithy =
         arbitrarySample[smithy.ForgotPasswordVerifyOTPPostRequest].copy(otp = "invalid-otp")
 
-      validator
+      val serviceError = validator
         .validatedForgotPasswordVerifyOTPPostRequest(forgotPasswordVerifyOTPPostRequestSmithy)
-        .zioError shouldBe
+        .zioError
+
+      serviceError shouldBe
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("invalid-otp"))
+            InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
           )
         )
+      serviceError.message should not include "invalid-otp"
     }
 
     "successfully validate a valid forgot password reset request" in {
@@ -79,14 +82,25 @@ class UserForgotPasswordRequestValidatorSpec extends ZWordSpecBase, UserForgotPa
 
     "fail to validate an invalid forgot password reset request" in {
       val forgotPasswordResetPostRequestSmithy =
-        arbitrarySample[smithy.ForgotPasswordResetPostRequest].copy(password = "short")
+        arbitrarySample[smithy.ForgotPasswordResetPostRequest]
+          .copy(resetPasswordToken = " raw-reset-password-token ", password = "short")
 
-      validator.validatedForgotPasswordResetPostRequest(forgotPasswordResetPostRequestSmithy).zioError shouldBe
+      val serviceError =
+        validator.validatedForgotPasswordResetPostRequest(forgotPasswordResetPostRequestSmithy).zioError
+
+      serviceError shouldBe
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("password", passwordError, List("short"))
+            InvalidFieldError(
+              "resetPasswordToken",
+              "Should not have leading or trailing whitespaces & Should have a minimum length of 1",
+              List("<redacted>"),
+            ),
+            InvalidFieldError("password", passwordError, List("<redacted>")),
           )
         )
+      serviceError.message should not include "raw-reset-password-token"
+      serviceError.message should not include "short"
     }
   }
 }

@@ -34,13 +34,6 @@ trait UserOtpRepository {
       otpType: OtpType,
   ): IO[ServiceError, Option[UserOtpRow]]
 
-  def updateUserOtp(
-      otpID: OtpID,
-      userID: UserID,
-      otpType: OtpType,
-      expiresAtUpdate: ExpiresAt,
-  ): IO[ServiceError, UserOtpRow]
-
   def deleteUserOtp(
       otpID: OtpID,
       userID: UserID,
@@ -91,35 +84,9 @@ object UserOtpRepository {
         )
         .mapError(e =>
           ServiceError.InternalServerError
-            .RepositoryError(s"Failed to upsert user OTP: [$userID], [$otp], [$otpType], [$expiresAt]", e)
+            .RepositoryError(s"Failed to upsert user OTP: [$userID], [$otpType], [$expiresAt]", e)
         )
     } yield userOtpRow
-
-    override def updateUserOtp(
-        otpID: OtpID,
-        userID: UserID,
-        otpType: OtpType,
-        expiresAtUpdate: ExpiresAt,
-    ): IO[ServiceError, UserOtpRow] =
-      for {
-        instantNow        <- timeProvider.instantNow
-        updatedUserOtpRow <- database
-          .transactionOrWiden(
-            for {
-              updatedUserOtpRow <- userOtpQueries.updateUserOtp(
-                otpID,
-                userID,
-                otpType,
-                expiresAtUpdate,
-                UpdatedAt(instantNow),
-              )
-            } yield updatedUserOtpRow
-          )
-          .mapError(e =>
-            ServiceError.InternalServerError
-              .RepositoryError(s"Failed to update user OTP: [$otpID], [$userID], [$otpType], [$expiresAtUpdate]", e)
-          )
-      } yield updatedUserOtpRow
 
     override def getUserOtp(otpID: OtpID, userID: UserID, otpType: OtpType): IO[ServiceError, Option[UserOtpRow]] =
       database

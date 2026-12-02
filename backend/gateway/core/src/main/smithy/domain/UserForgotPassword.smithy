@@ -14,6 +14,8 @@ structure ForgotPasswordPostResponse {
     otpID: UUID
     @required
     otpExpiresInSeconds: Long
+    @required
+    otpResendInSeconds: Long
 }
 
 structure ForgotPasswordVerifyOTPPostRequest {

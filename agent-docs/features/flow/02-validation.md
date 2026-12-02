@@ -39,6 +39,7 @@ One domain generator is the source of valid values and enables the validator rou
 Reuse `validation/service/validation.scala`:
 
 - `validateRequiredField` / `validateOptionalField`: pure newtype construction.
+- `validateRequiredFieldSensitive`: the same as `validateRequiredField` for a secret (a password, a passcode or a token). A rejected value is recorded as `Seq("<redacted>")`, never the raw input; the field name and the reason stay, so the `ValidationError` that `HttpErrorHandler` logs at WARN never contains the secret (issue 607, user answer 21a). It takes no `Show`. Use it for every `password`, `otp` and token field: sign in, onboarding password and passcode, forgot-password passcode and reset password, sign-up passcode, User Management's phone-change and archive passcodes, the forgot-password `resetPasswordToken` and the token refresh `refreshToken` (user answer 22a). The response body is unchanged: the Smithy `ValidationError` carries field names only.
 - `toValidatedRequestIO`: accumulated `ValidatedNec` → typed `ValidationError`.
 - `validateAll`: validates a flat list and stamps failures with item `index`.
 - `validateAllNested`: collapses a composite item's errors under the outer field while preserving inner indexes.
