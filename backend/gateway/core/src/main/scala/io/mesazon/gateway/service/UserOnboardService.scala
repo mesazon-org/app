@@ -40,7 +40,7 @@ object UserOnboardService {
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
-              s"User details not found for userID: [${authedUser.userID}] or their account is archived"
+              s"User details not found for userID: [${authedUser.userID}] or the user is archived"
             )
           )
         _ <- verifyOnboardStage(
@@ -76,7 +76,7 @@ object UserOnboardService {
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
-              s"User details not found for userID: [${authedUser.userID}] or their account is archived"
+              s"User details not found for userID: [${authedUser.userID}] or the user is archived"
             )
           )
         _ <- verifyOnboardStage(
@@ -146,7 +146,7 @@ object UserOnboardService {
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
-              s"User details not found for userID: [${authedUser.userID}] or their account is archived"
+              s"User details not found for userID: [${authedUser.userID}] or the user is archived"
             )
           )
         _ <- verifyOnboardStage(
@@ -220,7 +220,7 @@ object UserOnboardService {
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
-              s"User details not found for userID: [${authedUser.userID}] or their account is archived"
+              s"User details not found for userID: [${authedUser.userID}] or the user is archived"
             )
           )
         _ <- verifyOnboardStage(
