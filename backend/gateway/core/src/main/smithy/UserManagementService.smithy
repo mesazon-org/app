@@ -18,6 +18,10 @@ service UserManagementService {
         UserManagementUserPhoneNumberPut
 
         UserManagementUserPhoneNumberVerifyPut
+
+        UserManagementUserArchivePut
+
+        UserManagementUserArchiveVerifyPut
     ]
 }
 
@@ -56,4 +60,20 @@ operation UserManagementUserPhoneNumberVerifyPut {
         request: UserManagementUserPhoneNumberVerifyPutRequest
     }
     errors: [BadRequest, ValidationError, Unauthorized, UnauthorizedOtp, Forbidden, Conflict, InternalServerError]
+}
+
+@http(method: "PUT", uri: "/user-management/user/archive", code: 200)
+operation UserManagementUserArchivePut {
+    output: UserManagementUserArchivePutResponse
+    errors: [Unauthorized, Forbidden, TooManyRequests, InternalServerError]
+}
+
+@http(method: "PUT", uri: "/user-management/user/archive/verify", code: 204)
+operation UserManagementUserArchiveVerifyPut {
+    input := {
+        @required
+        @httpPayload
+        request: UserManagementUserArchiveVerifyPutRequest
+    }
+    errors: [BadRequest, ValidationError, Unauthorized, UnauthorizedOtp, Forbidden, InternalServerError]
 }
