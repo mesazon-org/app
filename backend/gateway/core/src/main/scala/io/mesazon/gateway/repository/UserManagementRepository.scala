@@ -37,6 +37,8 @@ trait UserManagementRepository {
   def getUserDetailsByEmail(email: Email): IO[ServiceError, Option[UserDetailsRow]]
 
   def getUserDetailsByUserIDs(userIDs: NonEmptyChunk[UserID]): IO[ServiceError, List[UserDetailsRow]]
+
+  def isUniqueUserPhoneNumber(phoneNumberE164: PhoneNumberE164): IO[ServiceError, Boolean]
 }
 
 object UserManagementRepository {
@@ -144,6 +146,16 @@ object UserManagementRepository {
         )
         .mapError(e =>
           ServiceError.InternalServerError.RepositoryError(s"Failed to getUserDetailsByUserIDs: [$userIDs]", e)
+        )
+
+    override def isUniqueUserPhoneNumber(phoneNumberE164: PhoneNumberE164): IO[ServiceError, Boolean] =
+      database
+        .transactionOrWiden(userManagementQueries.isUniqueUserPhoneNumber(phoneNumberE164))
+        .mapError(e =>
+          ServiceError.InternalServerError.RepositoryError(
+            s"Failed to check phone number uniqueness for phoneNumberE164: [$phoneNumberE164]",
+            e,
+          )
         )
 
     private val uniqueConstraintViolationMessage: PartialFunction[String, String] = {

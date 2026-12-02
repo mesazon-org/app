@@ -9,7 +9,7 @@ Issue 607 is complete: all six endpoints, the archived-user handling across the 
 Decisions the user reopened along the way, all reflected below:
 
 - The original separate `user_phone_number_change` table, `UserManagementRepository` and `ConflictError.PhoneNumberTaken` were dropped. No new conflict error; the pending change lives in `user_otp.data`.
-- The request-time `409` was removed: the conflict surfaces only at verify.
+- The request-time `409` was removed: the conflict surfaces only at verify. The request does skip the text for a number another non-archived user already holds (`isUniqueUserPhoneNumber`, user decision, issue 607).
 - The `429` resend freeze replaced "repeat the waiting passcode".
 - A daily cap applies to phone-change requests.
 - `updateUserDetails` returns `Unit`, with no `RETURNING`.
@@ -90,7 +90,7 @@ A pending change is one `user_otp` row with the new `OtpType.PhoneNumberChange`.
 
 ### PUT /user-management/user/phone-number
 
-The steps run in this order (user decision, issue 607). The request never checks whether another account holds the number; that conflict surfaces only at verify, after the passcode is proved (`409`, pending change deleted).
+The steps run in this order (user decision, issue 607). The request never refuses a number another user holds: the response is the same `200`, and the conflict surfaces only at verify, after the passcode is proved (`409`, pending change deleted). For such a number the request only skips the text (step 6.3).
 
 1. Validate `phoneNumber` with `PhoneNumberDomainValidator`. A failure is `400 ValidationError` (`phoneCountryCode`/`phoneNationalNumber`), before any read.
 2. Read the person's own row with `userManagementRepository.getUserDetails(userID)` (`AuthedUser` carries only the `userID`). The types allow two cases that onboarding rules out (`PhoneVerified` always has a row and a number); each fails `500 UnexpectedError` with the same message as the profile read:
@@ -113,9 +113,10 @@ The steps run in this order (user decision, issue 607). The request never checks
 6. Otherwise:
    1. `userActionAttemptRepository.deleteUserActionAttempt(userID, PhoneNumberChangeVerifyOTP)`: the wrong-try counter is reset first (user decision, issue 607). If the reset fails, the request is `500` and nothing is texted or stored.
    2. `otpGenerator.generateOtp`.
-   3. Text it with `twilioClient.sendOtpSms(phoneNumberE164, otp)`. The send is retried with `Schedule.recurs(sendPhoneNumberChangeOtpMaxRetries) && Schedule.exponential(sendPhoneNumberChangeOtpRetryDelay)` and skipped when `is-dev` is true.
-   4. `userOtpRepository.upsertUserOtp(userID, OtpType.PhoneNumberChange, otp, ExpiresAt(instantNow + otpPhoneNumberChangeExpiresAtOffset), Some(UserOtpData.PhoneNumberChange(phoneNumber)))`.
-   5. Return the new `otpID` with the full configured `otpExpiresInSeconds` (45) and `otpResendInSeconds` (30).
+   3. `userManagementRepository.isUniqueUserPhoneNumber(phoneNumberE164)`, read just before the text (user decision, issue 607: never pay for a text to a number that cannot be verified). If another non-archived user holds the number, the text is skipped. Everything else carries on unchanged: the pending change is stored, the counters are as for any request, and the response is the same `200` with the same timers. The verify then answers `409`, as for a number taken after the request. An archived user's number counts as free, and a number only pending for someone else is not in `user_details`, so it is free too. The person's own number never reaches this step (step 3).
+   4. Text it with `twilioClient.sendOtpSms(phoneNumberE164, otp)`, only when the number is unique and `is-dev` is false. The send is retried with `Schedule.recurs(sendPhoneNumberChangeOtpMaxRetries) && Schedule.exponential(sendPhoneNumberChangeOtpRetryDelay)`.
+   5. `userOtpRepository.upsertUserOtp(userID, OtpType.PhoneNumberChange, otp, ExpiresAt(instantNow + otpPhoneNumberChangeExpiresAtOffset), Some(UserOtpData.PhoneNumberChange(phoneNumber)))`.
+   6. Return the new `otpID` with the full configured `otpExpiresInSeconds` (45) and `otpResendInSeconds` (30).
 
 **Text first, then store.** A final send failure propagates `TwilioClient`'s `InternalServerError.UnexpectedError` (`500 INTERNAL_SERVER_ERROR`, as in onboarding), and nothing is stored; the counter has already been reset. Any earlier pending change stays as it was; its resend timer had already run out, so asking again texts a new passcode at once.
 
@@ -166,6 +167,7 @@ The change is made in `V2025.05.27__init.sql` under the pre-release policy (no s
   - Sign up, forgot password and onboarding pass `None`.
   - Their strict mock expectations gain the same argument ([New column](../standards/postgres.md#checklists)).
 - **Reads and deletes** (`getUserOtp`, `getUserOtpByUserID`, `getUserOtpByOtpID`, `updateUserOtp`, `deleteUserOtp`) keep their signatures; their rows now carry `data`.
+- **`UserManagementRepository.isUniqueUserPhoneNumber(phoneNumberE164: PhoneNumberE164): IO[ServiceError, Boolean]`**, with the query `UserManagementQueries.isUniqueUserPhoneNumber`: `SELECT NOT EXISTS (SELECT 1 FROM user_details WHERE phone_number_e164 = ? AND is_archived = false)`. It follows the `isUnique…` pattern (`isUniqueOrganizationSlug`, `isUniqueCustomerName`) and maps errors directly to `RepositoryError`. It is only an advisory read that decides whether to text; `uq_user_details_phone_number` still decides at verify.
 - **`UserManagementRepository.updateUserDetailsOptional(userID, onboardStageOptUpdate: Option[OnboardStage] = None, fullNameOptUpdate = None, phoneNumberOptUpdate = None): IO[ServiceError, Unit]`** (committed separately before the service switch) serves the name change and the phone switch. It shares `UserManagementQueries.updateUserDetails` (now taking `onboardStageOptUpdate`; `onboard_stage` is set only when given) with onboarding's `updateUserDetails` through one private repository method, and keeps the `uq_user_details_phone_number` → `409` mapping. The query has no `RETURNING` (`.update.run.void`); for both methods a missing user is a silent no-op, like every other `Unit` update (user decision, issue 607).
 
 ## Archive (PUT /user-management/user/archive)
@@ -303,6 +305,7 @@ Built for the profile, name and phone-change endpoints (slices 1–3), for archi
 - **Integration**
   - `it/UserOtpRepositorySpec.scala`: insert and read back a row with `data = Some(PhoneNumberChange(...))`, asserting the stored JSON text carries `"type": "PhoneNumberChange"`, and one with `None`; `upsertUserOtp` replacing a `PhoneNumberChange` row with a new `otpID`, `createdAt`, `expiresAt` and `data` (still one row); the existing cases updated for the new column.
   - `it/UserManagementRepositorySpec.scala`: `updateUserDetailsOptional` updates the full name, the phone number, and the onboard stage when one is given, each leaving the other fields unchanged and proving the value changed; leaves the onboard stage unchanged when none is given; changes nothing for a user that does not exist, as `updateUserDetails` also does (its own case); and maps a duplicate phone number to `UniqueConstraintViolation`, leaving both rows unchanged.
+  - `it/UserManagementRepositorySpec.scala`, `isUniqueUserPhoneNumber`: `false` when a non-archived user holds the number (any onboard stage); `true` when no user holds it (another user with a different number is seeded), when only an archived user holds it, and when it is only pending in a `PhoneNumberChange` row of `user_otp` (its user holds a different number). The spec now also checks and truncates `user_otp`.
   - `it/UserActionAttemptRepositorySpec.scala`: the phone-change daily cap's counter; see [User Sign in](user-signin.md#tests) for what it proves (first and later returned values, a deleted counter starting again at 1, ten parallel attempts each getting a distinct number).
 - **Functional** `fun/UserManagementServiceSpec.scala` (`withContext` style): every branch above, in call order. That includes:
   - the resend boundary (exactly `createdAt + 30s` texts a new passcode) and the expiry boundary (exactly `expiresAt` still works);
@@ -313,6 +316,8 @@ Built for the profile, name and phone-change endpoints (slices 1–3), for archi
   - a `RepositoryError` from `getUserDetails` at the phone-change request, texting and storing nothing;
   - a text retried then sent (`maxRetries + 1` calls), and a final text failure (nothing stored; the counter was already reset); a failing counter reset (`500`, nothing texted or stored); a failing counter delete after a successful switch (logged, still `204`);
   - dev mode skipping the text and accepting `123QWE`;
+  - a number another user holds (`isUniqueUserPhoneNumber` false): `sendOtpSms` is never called, the pending change is still upserted and the response is the usual `200`; a unique number is texted as before. Every phone request that reaches `generateOtp` expects `isUniqueUserPhoneNumber` right after it, returning `true`: the successes (dev mode included, where it sits before `upsertUserOtp`), the final text failure and the failing store;
+  - a `RepositoryError` from `isUniqueUserPhoneNumber`, after the counter reset and `generateOtp`, failing the request with that error, texting and storing nothing;
   - the last allowed attempt (counter at max) succeeding;
   - a `PhoneNumberChange` passcode without data giving `500`;
   - the verify-time `409` deleting the passcode;
@@ -327,7 +332,7 @@ Built for the profile, name and phone-change endpoints (slices 1–3), for archi
     - after the resend timer, with a different number;
     - after expiry;
     - a number another account only has pending;
-    - a number another account holds (at `PhoneVerification`): texted, then `409` at verify with both numbers kept and the pending change deleted;
+    - a number a different user holds (at `PhoneVerification`): the usual `200` body, the pending change stored and counted as for any number, both users' numbers kept. That no text is sent is not observable over HTTP; the functional spec proves it. The case calls only the request endpoint; the verify for that state is the verify-time `409` case below;
     - the 4th request in a 24-hour window;
     - a new count once 24 hours have passed since the window's first counted request.
   - Phone request, rejections: `400` malformed; `400` own number; `429` before the resend timer, with a different number (nothing changes); `429` for the 5th request in a window (nothing texted or stored; the counter still counts it and the window start is kept).
@@ -335,7 +340,7 @@ Built for the profile, name and phone-change endpoints (slices 1–3), for archi
   - Verify, rejections:
     - `400` wrong code; `400` validation;
     - `401` expired; `401` too many tries; `401` replaced or unknown id; `401` nothing pending; `401` another account's id; `401` the person's own passcode of another type;
-    - `409` number taken since the request (old number kept, passcode deleted);
+    - `409` number taken since the request (old number kept, passcode deleted). It seeds the pending change for a number a different user holds, so it also stands for a number already taken when the change was asked for: the verify reads nothing that tells the two apart;
     - two accounts verifying the same number in parallel (exactly one `204` and one `409`).
 
   `UserSignUpApiSpec`, `UserForgotPasswordApiSpec` and `UserOnboardApiSpec` gain `data = None` wherever they build a `UserOtpRow`.

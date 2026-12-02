@@ -178,8 +178,9 @@ object UserManagementService {
           authedUser.userID,
           ActionAttemptType.PhoneNumberChangeVerifyOTP,
         )
-        otp <- otpGenerator.generateOtp
-        _   <- ZIO.unlessDiscard(userManagementConfig.isDev)(
+        otp      <- otpGenerator.generateOtp
+        isUnique <- userManagementRepository.isUniqueUserPhoneNumber(phoneNumber.phoneNumberE164)
+        _        <- ZIO.unlessDiscard(userManagementConfig.isDev || !isUnique)(
           twilioClient
             .sendOtpSms(phoneNumber.phoneNumberE164, otp)
             .retry(

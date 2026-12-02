@@ -117,6 +117,16 @@ final class UserManagementQueries(config: RepositoryConfig) {
       q.query[UserDetailsRow].option
     }
 
+  def isUniqueUserPhoneNumber(phoneNumberE164: PhoneNumberE164): TranzactIO[Boolean] =
+    tzio {
+      val q =
+        fr"SELECT NOT EXISTS (SELECT 1 FROM" ++ frTable ++
+          whereAnd(fr"phone_number_e164 = $phoneNumberE164", fr"is_archived = false") ++
+          fr")"
+
+      q.query[Boolean].unique
+    }
+
   // Testing
   def getAllUserDetailsTesting: TranzactIO[List[UserDetailsRow]] =
     tzio {

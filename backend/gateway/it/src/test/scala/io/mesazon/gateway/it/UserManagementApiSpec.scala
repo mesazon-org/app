@@ -640,12 +640,15 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "successfully text a passcode even for a number a different user holds, then fail with a Conflict at verify, keeping both numbers and deleting the pending change" in withContext {
+      "successfully store the pending change without texting for a number a different user holds, keeping both users' numbers" in withContext {
         context =>
           import context.*
 
           for {
-            phoneNumber = PhoneNumber(
+            instantNow                                 = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            otpPhoneNumberChangeExpiresAtOffsetSeconds = 45L
+            otpPhoneNumberChangeResendAtOffsetSeconds  = 30L
+            phoneNumber                                = PhoneNumber(
               PhoneRegion.assume("CY"),
               PhoneCountryCode.assume("+357"),
               PhoneNationalNumber.assume("99135215"),
@@ -686,30 +689,6 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 Some(accessJwt.accessToken),
               )
 
-            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Ok
-
-            userOtpRowsPending <- postgresClient.executeQuery(
-              userOtpQueries.getAllUserOtpsTesting
-            )
-
-            _ = userOtpRowsPending should have size 1
-
-            userManagementUserPhoneNumberVerifyPutRequest = smithy.UserManagementUserPhoneNumberVerifyPutRequest(
-              otpID = userOtpRowsPending.head.otpID.value,
-              otp = userOtpRowsPending.head.otp.value,
-            )
-
-            userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
-              .userManagementUserPhoneNumberVerifyPut[smithy.Conflict](
-                userManagementUserPhoneNumberVerifyPutRequest,
-                Some(accessJwt.accessToken),
-              )
-
-            _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.Conflict
-            _ = userManagementUserPhoneNumberVerifyPutResponse.body.left.value shouldBe smithy.Conflict(message =
-              "The phone number given already belongs to a different account"
-            )
-
             userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
               userOtpQueries.getAllUserOtpsTesting
@@ -718,12 +697,40 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               userActionAttemptQueries.getAllUserActionAttemptsTesting
             )
 
+            _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.Ok
+            _ = userManagementUserPhoneNumberPutResponse.body.value shouldBe
+              smithy.UserManagementUserPhoneNumberPutResponse(
+                otpID = userOtpRowsAll.head.otpID.value,
+                otpExpiresInSeconds = otpPhoneNumberChangeExpiresAtOffsetSeconds,
+                otpResendInSeconds = otpPhoneNumberChangeResendAtOffsetSeconds,
+              )
             _ = userDetailsRowsAll should contain theSameElementsAs List(userDetailsRow, userDetailsRowOther)
-            _ = userOtpRowsAll shouldBe empty
-            _ = userActionAttemptRowsAll.map(_.actionAttemptType) should contain theSameElementsAs List(
-              ActionAttemptType.PhoneNumberChangeRequest,
-              ActionAttemptType.PhoneNumberChangeVerifyOTP,
+            _ = userOtpRowsAll should have size 1
+            _ = userOtpRowsAll.head shouldBe UserOtpRow(
+              userID = userDetailsRow.userID,
+              otpID = userOtpRowsAll.head.otpID,
+              otp = userOtpRowsAll.head.otp,
+              otpType = OtpType.PhoneNumberChange,
+              data = Some(UserOtpData.PhoneNumberChange(phoneNumberOther)),
+              createdAt = userOtpRowsAll.head.createdAt,
+              updatedAt = UpdatedAt(userOtpRowsAll.head.createdAt.value),
+              expiresAt = userOtpRowsAll.head.expiresAt,
             )
+            _ = userOtpRowsAll.head.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
+            _ = ChronoUnit.SECONDS.between(
+              userOtpRowsAll.head.createdAt.value,
+              userOtpRowsAll.head.expiresAt.value,
+            ) shouldBe (otpPhoneNumberChangeExpiresAtOffsetSeconds +- 1L)
+            _ = userActionAttemptRowsAll should have size 1
+            _ = userActionAttemptRowsAll.head shouldBe UserActionAttemptRow(
+              actionAttemptID = userActionAttemptRowsAll.head.actionAttemptID,
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.PhoneNumberChangeRequest,
+              attempts = Attempts.assume(2),
+              createdAt = userActionAttemptRowsAll.head.createdAt,
+              updatedAt = UpdatedAt(userActionAttemptRowsAll.head.createdAt.value),
+            )
+            _ = userActionAttemptRowsAll.head.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
           } yield ()
       }
 

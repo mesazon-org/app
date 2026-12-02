@@ -9,7 +9,6 @@ title: User Management
 Once someone has finished onboarding, they look after their own account: they read their profile, correct their full name, move to a new phone number after proving they own it, and archive the account, after proving they own its email, when they stop using the product.
 
 **Status: built for issue 607.** Every step works today: a person can read their profile, change their full name, change their phone number with a texted passcode, and archive their account with an emailed passcode. How an archived account is treated everywhere (rules 5 to 7 across the epic) is built too.
-
 ### Related / Out of scope
 
 - **Related** — [User Onboarding]({{ site.baseurl }}{% link epics/01-user-onboarding.md %}). The name and phone number are first set there, and the passcode rules used here are defined there.
@@ -169,7 +168,7 @@ Response is empty.
 - They go on to [verify the new number](#4-user-verifies-the-new-phone-number). Until then their current number stays on the account.
 - Once the resend timer has run out, asking again, for the same number or a different one, texts a new passcode. Asking earlier is refused as too many requests.
 - A person can ask for at most 4 passcodes in 24 hours.
-- The request never says whether the number belongs to someone else. A number on another account is refused only when the change is verified in step 4.
+- The request never says whether the number belongs to someone else. For a number on another account no text is sent, and the change is refused only when verified in step 4.
 
 #### Business Scenarios
 
@@ -178,7 +177,7 @@ Response is empty.
 | 1. Asks for a number no other account has | - A passcode is texted to the new number - The reply gives both timers - The current number stays until the change is verified |
 | 2. Asks again, for the same number or a different one, once the resend timer has run out, including after the passcode expired | - A new passcode is texted to the number now asked for, with fresh timers - The earlier passcode stops working - The wrong-try count starts over |
 | 3. Asks again, for the same number or a different one, before the resend timer has run out | - Rejected as too many requests - Nothing sent and nothing changes: the pending number and its passcode stay as they were - The number is still checked first: a malformed number or the account's current number is refused exactly as in scenario 5 |
-| 4. Asks for a number that belongs to a different account | - Accepted as in scenario 1: a passcode is texted to it - The reply never reveals that the number belongs to someone else - The change is refused when verified (step 4, scenario 6) |
+| 4. Asks for a number that belongs to a different account | - Accepted as in scenario 1, with the same reply, but no text is sent - The reply never reveals that the number belongs to someone else - The change is refused when verified (step 4, scenario 6) |
 | 5. Asks for the number already on their own account | - Rejected - Nothing sent and nothing changes |
 | 6. The passcode text cannot be sent | - The request fails and the person is told - It still counts towards the daily limit (scenario 9) |
 | 7. Has not finished onboarding | - Rejected |
@@ -188,7 +187,7 @@ Response is empty.
 #### Requirements
 
 1. The new number is checked like an onboarding number. It must be real for its country and must not be the account's current number.
-2. The request does not check whether the number belongs to a different account, so it never reveals whether a number is someone else's. That check happens only at verification, in step 4.
+2. The request does not refuse a number that belongs to a different account, so it never reveals whether a number is someone else's; that refusal happens only at verification, in step 4. For such a number the request is answered as usual but no text is sent.
 3. Asking for a change never changes the account's number. Only a correct passcode in step 4 does.
 4. Once the resend timer has run out, a request texts a brand-new passcode and replaces any pending change.
 5. Before the resend timer has run out, a request is refused as too many requests, for the same number or a different one. Nothing is sent and nothing changes.
@@ -219,7 +218,7 @@ Response is empty.
 - Over the daily limit: the request is refused; nothing is sent and nothing changes.
 - Their current number, name and onboard stage are unchanged.
 - The account's own current number is refused; nothing changes and nothing is sent.
-- A number on another account is accepted like any other; it is refused when the change is verified in step 4.
+- A number on another account gets the same reply and a pending change, but no text is sent; it is refused when the change is verified in step 4.
 
 #### Http Error Responses
 
