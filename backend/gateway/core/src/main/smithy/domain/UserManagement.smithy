@@ -38,3 +38,19 @@ structure UserManagementUserPhoneNumberVerifyPutRequest {
     @required
     otp: String
 }
+
+structure UserManagementUserArchivePutResponse {
+    @required
+    otpID: UUID
+    @required
+    otpExpiresInSeconds: Long
+    @required
+    otpResendInSeconds: Long
+}
+
+structure UserManagementUserArchiveVerifyPutRequest {
+    @required
+    otpID: UUID
+    @required
+    otp: String
+}

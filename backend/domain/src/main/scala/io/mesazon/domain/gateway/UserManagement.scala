@@ -12,3 +12,8 @@ case class UserManagementUserPhoneNumberVerifyPutRequest(
     otpID: OtpID,
     otp: Otp,
 )
+
+case class UserManagementUserArchiveVerifyPutRequest(
+    otpID: OtpID,
+    otp: Otp,
+)

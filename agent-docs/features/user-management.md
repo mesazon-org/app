@@ -204,22 +204,22 @@ Product rules: epic [step 5, ask](../../pages/epics/09-user-management.md#5-user
 - **Sign up:** the look-alike reply via `uq_user_details_email`, nothing created or sent ([User Sign up](user-signup.md#archived-accounts-issue-607)). This is the one new catch; the user confirmed it.
 - **Organization Management:** left out of every organization's user list and treated as a user outside the organization in role changes, removals and handovers; the memberships stay current in the table ([Organization Management](organization-management.md#account-archive-issue-607)).
 
-**Passcode** (user decision, issue 607). An account-archive passcode is a `user_otp` row:
+**Passcode** (user decision, issue 607). A user-archive passcode is a `user_otp` row:
 
-- `OtpType.AccountArchive` with `data = None`, through the existing `UserOtpRepository` methods: one per account, replaced by `upsertUserOtp`, resend timer from `created_at`, deleted by `(otpID, userID, type)`.
-- Wrong tries use `ActionAttemptType.AccountArchiveVerifyOTP`.
+- `OtpType.UserArchive` with `data = None`, through the existing `UserOtpRepository` methods: one per account, replaced by `upsertUserOtp`, resend timer from `created_at`, deleted by `(otpID, userID, type)`.
+- Wrong tries use `ActionAttemptType.UserArchiveVerifyOTP`.
 - The passcode rules mirror the phone change exactly.
 
 **Ask: `PUT /user-management/user/archive`** (round B), in order, after the middleware (bearer, completed stage):
 
 1. `organizationManagementRepository.getUserOrganizations(userID)` (existing: current memberships in active organizations). Any `Owner` role → `403 FORBIDDEN_ERROR` (`ForbiddenError.InvalidAction("archiveUserDetails", "User [<userID>] owns organizations [<organizationIDs>]; hand over ownership or archive them first")`); nothing is sent and nothing changes. This runs before the resend timer is considered. Verify checks it again the same way.
-2. `userOtpRepository.getUserOtpByUserID(userID, OtpType.AccountArchive)`. If one exists and `instantNow.isBefore(createdAt + otpAccountArchiveResendAtOffset)`, fail `429 TOO_MANY_REQUESTS_ERROR` with `OtpResendNotAllowedError(userID, OtpType.AccountArchive, <resend instant>)`, exactly as for the phone change (user decision, issue 607); nothing is sent or written. The phone change's daily cap does not apply to the archive request (user decision, issue 607: the cap was asked for the phone change only).
+2. `userOtpRepository.getUserOtpByUserID(userID, OtpType.UserArchive)`. If one exists and `instantNow.isBefore(createdAt + otpUserArchiveResendAtOffset)`, fail `429 TOO_MANY_REQUESTS_ERROR` with `OtpResendNotAllowedError(userID, OtpType.UserArchive, <resend instant>)`, exactly as for the phone change (user decision, issue 607); nothing is sent or written. The phone change's daily cap does not apply to the archive request (user decision, issue 607: the cap was asked for the phone change only).
 3. Otherwise:
    1. `userDetailsRepository.getUserDetails(userID)` for the email. `None` → the type-forced `500` (`User details not found for userID: [<userID>] or their account is archived`).
-   2. `userActionAttemptRepository.deleteUserActionAttempt(userID, AccountArchiveVerifyOTP)`: the wrong-try counter is reset only right before a new code goes out, as in the phone change (user decision, issue 607). If the reset fails, the request is `500` and nothing is emailed or stored.
+   2. `userActionAttemptRepository.deleteUserActionAttempt(userID, UserArchiveVerifyOTP)`: the wrong-try counter is reset only right before a new code goes out, as in the phone change (user decision, issue 607). If the reset fails, the request is `500` and nothing is emailed or stored.
    3. `otpGenerator.generateOtp`.
-   4. `emailClient.sendAccountArchiveOtpEmail(email, otp)`, retried with `Schedule.recurs(sendAccountArchiveOtpEmailMaxRetries) && Schedule.exponential(sendAccountArchiveOtpEmailRetryDelay)`. A final failure fails the request (`500`) and nothing is stored (the counter has already been reset), the same "send first, then store" rule as the phone change.
-   5. `userOtpRepository.upsertUserOtp(userID, OtpType.AccountArchive, otp, ExpiresAt(instantNow + otpAccountArchiveExpiresAtOffset), None)`.
+   4. `emailClient.sendUserArchiveOtpEmail(email, otp)`, retried with `Schedule.recurs(sendUserArchiveOtpEmailMaxRetries) && Schedule.exponential(sendUserArchiveOtpEmailRetryDelay)`. A final failure fails the request (`500`) and nothing is stored (the counter has already been reset), the same "send first, then store" rule as the phone change.
+   5. `userOtpRepository.upsertUserOtp(userID, OtpType.UserArchive, otp, ExpiresAt(instantNow + otpUserArchiveExpiresAtOffset), None)`.
    6. Return the new `otpID` with the full configured timers (45 / 30).
 
    The email is sent in dev mode too, as sign up and forgot password do.
@@ -227,15 +227,15 @@ Product rules: epic [step 5, ask](../../pages/epics/09-user-management.md#5-user
 **Verify: `PUT /user-management/user/archive/verify`** (round B), in order, after the middleware:
 
 1. Validate `otpID` and `otp` → `400 ValidationError`.
-2. `userOtpRepository.getUserOtp(otpID, userID, OtpType.AccountArchive)`; none → `401 UnauthorizedOtp`, nothing deleted, nothing counted.
-3. `getAndIncreaseUserActionAttempt(userID, AccountArchiveVerifyOTP)`; above `otpVerifyAttemptsMaxRetries` (5) → `deleteUserOtp` and `401 UnauthorizedOtp`, without checking the code.
+2. `userOtpRepository.getUserOtp(otpID, userID, OtpType.UserArchive)`; none → `401 UnauthorizedOtp`, nothing deleted, nothing counted.
+3. `getAndIncreaseUserActionAttempt(userID, UserArchiveVerifyOTP)`; above `otpVerifyAttemptsMaxRetries` (5) → `deleteUserOtp` and `401 UnauthorizedOtp`, without checking the code.
 4. `expiresAt` before `instantNow` → `deleteUserOtp` and `401 UnauthorizedOtp`. At exactly `expiresAt` the passcode still works.
 5. A wrong code → `400 BadRequest`; nothing is deleted. The dev code `123QWE` is accepted when `is-dev` is on.
 6. A correct code:
    1. `userDetailsRepository.getUserDetails(userID)` for the email (`None` → type-forced `500`).
    2. `organizationManagementRepository.getUserOrganizations(userID)` again, unlocked (user decision, issue 607). Any `Owner` role → `403 FORBIDDEN_ERROR` (`ForbiddenError.InvalidAction("archiveUserDetails", …)`, as at the ask) and nothing changes. **On this `403` the passcode is kept** (EM decision, issue 607): the person may hand the organization over and verify again while the passcode still lives. The wrong-try count keeps this attempt, as every verify attempt is counted.
    3. `userDetailsRepository.archiveUserDetails(userID)`: sets only `is_archived = true` and `updated_at`.
-   4. `emailClient.sendAccountArchivedEmail(email)`, retried with `Schedule.recurs(sendAccountArchivedEmailMaxRetries) && Schedule.exponential(sendAccountArchivedEmailRetryDelay)`. It is **best-effort**: a final failure is logged (`catchAllCause`) and never fails the archive, like the welcome and password-change confirmation emails. A refused verify sends nothing.
+   4. `emailClient.sendUserArchivedEmail(email)`, retried with `Schedule.recurs(sendUserArchivedEmailMaxRetries) && Schedule.exponential(sendUserArchivedEmailRetryDelay)`. It is **best-effort**: a final failure is logged (`catchAllCause`) and never fails the archive, like the welcome and password-change confirmation emails. A refused verify sends nothing.
    5. Return `204`.
 
    The archive passcode, the wrong-try counter, the tokens and any other passcode are left as they are (user decision: archiving deletes nothing). They cannot be used: every later request from the account gets the missing-user answer above.
@@ -247,19 +247,19 @@ Product rules: epic [step 5, ask](../../pages/epics/09-user-management.md#5-user
 
 **Emails.** Both templates follow `PasswordChangeConfirmationHTML.scala.html`: header, body, red notice box, footer with "Please do not reply directly to this email".
 
-- **Passcode:** template `backend/gateway/core/src/main/twirl/AccountArchiveOtpHTML.scala.html(otp: String)`, laid out like `ForgotPasswordHTML` with the code block. Subject `Mesazon account deletion code`. Copy: use this code to confirm deleting your Mesazon account; it expires shortly; if you did not ask for this, ignore it, or contact our support team (`https://www.mesazon.com/support`). Method `EmailClient.sendAccountArchiveOtpEmail(email: Email, otp: Otp)`.
-- **Notice:** template `backend/gateway/core/src/main/twirl/AccountArchivedHTML.scala.html` (no parameters). Subject `Mesazon account deletion confirmation`. Copy, in the user's word "delete": you asked to delete your Mesazon account and it is done; if it was not you, contact our support team (`https://www.mesazon.com/support`); we are sorry to see you go. Method `EmailClient.sendAccountArchivedEmail(email: Email)`.
+- **Passcode:** template `backend/gateway/core/src/main/twirl/UserArchiveOtpHTML.scala.html(otp: String)`, laid out like `ForgotPasswordHTML` with the code block. Subject `Mesazon account deletion code`. Copy: use this code to confirm deleting your Mesazon account; it expires shortly; if you did not ask for this, ignore it, or contact our support team (`https://www.mesazon.com/support`). Method `EmailClient.sendUserArchiveOtpEmail(email: Email, otp: Otp)`.
+- **Notice:** template `backend/gateway/core/src/main/twirl/UserArchivedHTML.scala.html` (no parameters). Subject `Mesazon account deletion confirmation`. Copy, in the user's word "delete": you asked to delete your Mesazon account and it is done; if it was not you, contact our support team (`https://www.mesazon.com/support`); we are sorry to see you go. Method `EmailClient.sendUserArchivedEmail(email: Email)`.
 
 **Config** (`user-management` block):
 
 | Key | Default | Env override |
 |---|---|---|
-| `otp-account-archive-expires-at-offset` | `45 seconds` (expiry timer) | `USER_MANAGEMENT_OTP_ACCOUNT_ARCHIVE_EXPIRES_AT_OFFSET` |
-| `otp-account-archive-resend-at-offset` | `30 seconds` (resend timer, from issue) | `USER_MANAGEMENT_OTP_ACCOUNT_ARCHIVE_RESEND_AT_OFFSET` |
-| `send-account-archive-otp-email-max-retries` | `3` | `USER_MANAGEMENT_SEND_ACCOUNT_ARCHIVE_OTP_EMAIL_MAX_RETRIES` |
-| `send-account-archive-otp-email-retry-delay` | `100 milliseconds` | `USER_MANAGEMENT_SEND_ACCOUNT_ARCHIVE_OTP_EMAIL_RETRY_DELAY` |
-| `send-account-archived-email-max-retries` | `5` | `USER_MANAGEMENT_SEND_ACCOUNT_ARCHIVED_EMAIL_MAX_RETRIES` |
-| `send-account-archived-email-retry-delay` | `100 milliseconds` | `USER_MANAGEMENT_SEND_ACCOUNT_ARCHIVED_EMAIL_RETRY_DELAY` |
+| `otp-user-archive-expires-at-offset` | `45 seconds` (expiry timer) | `USER_MANAGEMENT_OTP_USER_ARCHIVE_EXPIRES_AT_OFFSET` |
+| `otp-user-archive-resend-at-offset` | `30 seconds` (resend timer, from issue) | `USER_MANAGEMENT_OTP_USER_ARCHIVE_RESEND_AT_OFFSET` |
+| `send-user-archive-otp-email-max-retries` | `3` | `USER_MANAGEMENT_SEND_USER_ARCHIVE_OTP_EMAIL_MAX_RETRIES` |
+| `send-user-archive-otp-email-retry-delay` | `100 milliseconds` | `USER_MANAGEMENT_SEND_USER_ARCHIVE_OTP_EMAIL_RETRY_DELAY` |
+| `send-user-archived-email-max-retries` | `5` | `USER_MANAGEMENT_SEND_USER_ARCHIVED_EMAIL_MAX_RETRIES` |
+| `send-user-archived-email-retry-delay` | `100 milliseconds` | `USER_MANAGEMENT_SEND_USER_ARCHIVED_EMAIL_RETRY_DELAY` |
 
 The verify reuses `otp-verify-attempts-max-retries` (5) and `is-dev`. The notice-email defaults match the welcome email.
 
@@ -363,7 +363,7 @@ Built for the profile, name and phone-change endpoints (slices 1–3) and for ar
   - **Functional** `fun/UserManagementServiceSpec`:
     - ask: passcode issued (call order: ownership read, passcode read, details, counter reset, generate, email, store); owner `403` (nothing after it called); early repeat inside the resend window `429` (nothing sent or stored), the resend boundary at exactly `createdAt + 30s`, after expiry; passcode email retried then sent; final email failure (`500`, nothing stored).
     - verify: the archive call sequence (details, ownership read, archive, notice); unknown or replaced id `401` (nothing deleted or counted); too many tries `401` (deleted, code not checked); expired `401` (deleted); the expiry boundary; wrong `400`; dev code accepted; the last allowed attempt succeeding; owner at verify `403` (passcode kept, nothing after the ownership read); notice email failure tolerated (`maxRetries + 1` calls, still `204`); dependency failures propagated.
-  - **Integration** `it/EmailClientSpec`: `sendAccountArchiveOtpEmail` and `sendAccountArchivedEmail`.
+  - **Integration** `it/EmailClientSpec`: `sendUserArchiveOtpEmail` and `sendUserArchivedEmail`.
   - **Acceptance** `it/UserManagementApiSpec`:
     - ask: success (passcode stored with `data = None`, both timers, one email, account unchanged); after the resend timer (a new passcode and email, counter reset); before the resend timer `429` (no email, nothing stored); allowed when the only owned organization is archived; `403` when owning an active organization, also inside the resend window (nothing stored, no email).
     - verify: success (only `is_archived` set; memberships, tokens, passcodes and counters unchanged; one notice email); the last allowed attempt; `400` wrong code (passcode kept); `400` validation; `401` expired (deleted); `401` too many tries (deleted); `401` replaced or unknown id; `401` nothing pending; `401` another account's id; `401` the person's own passcode of another type; `403` owning an active organization again (nothing changed, passcode kept, no email).
