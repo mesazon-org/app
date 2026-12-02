@@ -30,7 +30,7 @@ Once an organization exists, its users look after it: they read its details and 
 5. Only current users are listed, can have their role changed, can be removed, or can receive ownership. Archived memberships are never shown or used.
 6. Role changes and removals travel with the organization update and are all or nothing with it.
 7. The owner may **archive** the organization. Archiving is permanent. Afterwards nobody, the owner included, can see or use it: it is left out of every sign-in list, and every request naming it is refused as not allowed. Its data is kept, and its slug stays reserved forever.
-8. A user whose own account is archived (see [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %})) is treated as someone outside the organization, although their membership is kept. They are left out of the organization's user list. Changing their role is refused as not allowed. Removing them is skipped and changes nothing. Handing ownership to them is refused as not allowed.
+8. A user whose own account is archived (see [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %})) is treated as someone outside the organization, although their membership is kept. They are left out of the organization's user list. Changing their role is refused as not allowed. Removing them is refused as not allowed, and nothing in the request is stored. Handing ownership to them is refused as not allowed.
 
 #### Non-functional
 
@@ -178,7 +178,7 @@ Nothing changes. This step only reads.
 | 25. Admin names another admin in the removal list | - Rejected and nothing is stored. Only the owner may remove an admin |
 | 26. The removal list names the owner | - Rejected and nothing is stored |
 | 27. The removal list names the requesting user | - Rejected as an invalid request and nothing is stored. Leaving has its own request |
-| 28. The removal list names someone who is not a user of the organization, or has already been removed | - That person is skipped; the rest of the update goes ahead |
+| 28. The removal list names someone who is not a current user of the organization: an outsider, someone already removed, or someone whose account is archived | - Rejected as not allowed and nothing is stored |
 | 29. The same person is named twice in the removal list | - Rejected and nothing is stored |
 | 30. The same person is in both the role list and the removal list | - They are removed; their role change is ignored |
 | 31. The removal list is left out or empty | - Nobody is removed |
@@ -195,7 +195,7 @@ Nothing changes. This step only reads.
 7. The owner may promote a user and demote an admin. An admin may only promote a user. Nobody may change their own role or the owner's role, and only current users can have their role changed.
 8. Details, role changes and removals succeed or fail together. If a role change or removal is refused, that refusal is answered before any slug conflict, and nothing is stored either way.
 9. The owner may remove admins and users. An admin may remove users. Nobody may remove the owner or themselves here. Each person may be named at most once in the removal list.
-10. In the removal list, someone who is not a user of the organization, or was already removed, is skipped, not refused. A person in both lists is removed and their role change is ignored.
+10. In the removal list, someone who is not a current user of the organization, was already removed, or whose account is archived, is refused as not allowed, and nothing in the request is stored. A person in both lists is removed and their role change is ignored.
 11. Removing archives the membership: it is kept as history, is never listed or used again, and cannot be brought back. The person's own account is untouched, and they lose access to the organization from their next request on.
 
 #### Request / Response / Outcome
@@ -232,7 +232,7 @@ Response is empty.
 **Outcome**
 
 - The supplied details replace the stored ones as described, and each named user holds their new role from their next request on. Everything else is unchanged.
-- Each removed organization user is archived and no longer belongs to the organization. Skipped people are left exactly as before.
+- Each removed organization user is archived and no longer belongs to the organization.
 - On any refusal nothing is stored: no details, roles or removals.
 
 #### Http Error Responses
@@ -242,7 +242,7 @@ Response is empty.
 | 400 | `VALIDATION_ERROR` | - One or more fields are invalid, reported together - A new role is `Owner` - A user is named twice in the same list - The removal list names the requesting user |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - The request cannot be read, such as an address type other than `Shipping`, `Billing` or `ShippingAndBilling`, a malformed user identifier, or an unknown role value |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
-| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes - A role change is not allowed: the requesting user named themselves, named the owner, named someone who is not a current user of the organization, or is an admin naming another admin - A removal is not allowed: the owner is named, or an admin named another admin - The organization is archived |
+| 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes - A role change is not allowed: the requesting user named themselves, named the owner, named someone who is not a current user of the organization, or is an admin naming another admin - A removal is not allowed: the owner is named, an admin named another admin, or the removal list names someone who is not a current user of the organization - The organization is archived |
 | 409 | `CONFLICT_ERROR` | - Another organization already has that slug |
 | 500 | `INTERNAL_SERVER_ERROR` | - The person is not a current user of the organization - Unexpected error |
 

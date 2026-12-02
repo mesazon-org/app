@@ -32,7 +32,7 @@ Once someone has finished onboarding, they look after their own account: they re
 4. Changing the name or the phone number never changes the onboard stage. The person keeps full use of the product throughout, and their organizations and roles stay as they were.
 5. An **archived** account is treated everywhere as if it never existed, and goes down exactly the same error paths as an account that does not exist. It cannot sign in or recover a password. Every request made with a session it already had fails with a server error. Renewing such a session still succeeds, but every request with the new session fails the same way. It never appears in any list, including every organization's list of users. Archiving is permanent and cannot be undone. It only marks the account archived: nothing is deleted and nothing else is archived, so its sessions and organization memberships are kept as history.
 6. An archived account's email stays taken forever, so it can never be used to sign up again. Its phone number becomes free for another account.
-7. In every organization, an archived member is treated as someone outside the organization, although their membership is kept. They are left out of the organization's list of users. Changing their role is refused as not allowed. Removing them is skipped and changes nothing. Handing ownership to them is refused as not allowed.
+7. In every organization, an archived member is treated as someone outside the organization, although their membership is kept. They are left out of the organization's list of users. Changing their role is refused as not allowed. Removing them is refused as not allowed. Handing ownership to them is refused as not allowed.
 
 #### Non-functional
 

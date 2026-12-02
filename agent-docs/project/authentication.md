@@ -58,7 +58,7 @@ When `AuthenticationService.auth` or `AuthorizationService.auth` fails, `ServerM
 
 **Archived users (issue 607; user decision: an archived account goes down exactly the error paths of an account that does not exist, with no error handling of its own).** The middleware is unchanged. `AuthorizationQueries.getUserAccessRow` and `getOrganizationAccessRow` filter `user_details.is_archived = false`, so for an archived user they return no row, exactly as for a missing user:
 
-- routes with `@completedOnboardStage` or a role trait: no access row → `500 INTERNAL_SERVER_ERROR` (`UnexpectedError("User details not found for user ID: …")`), unchanged;
+- routes with `@completedOnboardStage` or a role trait: no access row → `500 INTERNAL_SERVER_ERROR` (`UnexpectedError("User details not found for user ID: … or their account is archived")`), unchanged;
 - routes without either trait (onboarding) read nothing in the middleware; the service's own `getUserDetails` skips archived rows, so they answer as for a missing user (`500`).
 
 Nothing is revoked when an account is archived: its access and refresh tokens stay valid until they expire, and every access token is refused as above. Every bearer acceptance spec's middleware section has an archived-account gate next to its missing-user gate, asserting the same `500` ([User Management](../features/user-management.md#archive-put-user-managementuserarchive)).
@@ -88,6 +88,8 @@ Tapir logo upload uses the same header, completed-stage requirement, and admin r
 The middleware role check runs before, and outside, any feature transaction. Organization Management (issue 607) keeps only its data invariants in the repository: the handover, leave and organization archive check locked rows inside the transaction, and the organization update guards the owner in SQL (`user_role <> 'Owner'`, current rows only) without locking (one current owner; the owner cannot be demoted, removed or leave; changes apply only to current users). It passes no acting-user parameter to the repository; its permission rules use the requesting user's role read by the service without a lock, accepting that a role changed while a request is in flight can apply once more. See [Organization Management membership rules](../features/organization-management.md#membership-rules).
 
 ## Authorization reads
+
+Archived users are filtered in these reads (`user_details.is_archived = false`), and `UserAccessRow`/`OrganizationAccessRow` carry no flag for the user's archived state. An archived user has no access row and takes the missing-user path, with nothing archived-specific in `AuthorizationService` (user decision, issue 607; see [Archived users](#bearer-auth) above).
 
 Authorization reads go through `AuthorizationRepository`/`AuthorizationQueries` (`repository/AuthorizationRepository.scala`, `repository/queries/AuthorizationQueries.scala`), never a feature's repository (user decision, issue 607). `AuthorizationService` depends only on `AuthorizationRepository` for its database reads: `getUserAccess` (the onboard stage) and `getOrganizationAccess` (onboard stage, the organization's archived flag and the requesting user's current role in one query). A feature's repository and queries never read another feature's or the user tables for authorization, and the middleware (`ServerMiddleware`, `AuthorizationService`, Tapir `securedEndpoint`) never calls a feature's repository. A malformed request, such as a missing required header, is refused before any database read (fail fast). Proof: `it/AuthorizationRepositorySpec.scala`.
 
