@@ -143,6 +143,48 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
         } yield ()
       }
     }
+
+    "validatedUserManagementUserArchiveVerifyPutRequest" should {
+      "successfully validate a valid archive verify request" in withContext { context =>
+        import context.*
+
+        for {
+          userManagementUserPhoneNumberVerifyPutRequest =
+            arbitrarySample[UserManagementUserArchiveVerifyPutRequest]
+
+          userManagementUserPhoneNumberVerifyPutRequestValidated <- userManagementRequestValidator
+            .validatedUserManagementUserArchiveVerifyPutRequest(
+              userManagementUserPhoneNumberVerifyPutRequest
+                .transformInto[smithy.UserManagementUserArchiveVerifyPutRequest]
+            )
+
+          _ = userManagementUserPhoneNumberVerifyPutRequestValidated shouldBe
+            userManagementUserPhoneNumberVerifyPutRequest
+        } yield ()
+      }
+
+      "fail with a ValidationError when the OTP is invalid" in withContext { context =>
+        import context.*
+
+        for {
+          userManagementUserPhoneNumberVerifyPutRequestSmithy =
+            arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest].copy(otp = "invalid-otp")
+
+          validatedUserManagementUserArchiveVerifyPutRequestResult <- userManagementRequestValidator
+            .validatedUserManagementUserArchiveVerifyPutRequest(
+              userManagementUserPhoneNumberVerifyPutRequestSmithy
+            )
+            .either
+          serviceError = validatedUserManagementUserArchiveVerifyPutRequestResult.left.value
+
+          _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
+            invalidFields = List(
+              InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("invalid-otp"))
+            )
+          )
+        } yield ()
+      }
+    }
   }
 
   private final case class Context(
