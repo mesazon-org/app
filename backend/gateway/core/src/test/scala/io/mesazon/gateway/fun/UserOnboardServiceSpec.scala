@@ -199,7 +199,7 @@ class UserOnboardServiceSpec
         serviceError
           .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
           .UnexpectedError(
-            s"User details not found for userID: [${authedUser.userID}]"
+            s"User details not found for userID: [${authedUser.userID}] or their account is archived"
           )
       }
     }
@@ -583,7 +583,7 @@ class UserOnboardServiceSpec
         serviceError
           .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
           .UnexpectedError(
-            s"User details not found for userID: [${authedUser.userID}]"
+            s"User details not found for userID: [${authedUser.userID}] or their account is archived"
           )
       }
 
@@ -1223,7 +1223,7 @@ class UserOnboardServiceSpec
           ServiceError.InternalServerError.UnexpectedError
         ] shouldBe ServiceError.InternalServerError
           .UnexpectedError(
-            s"User details not found for userID: [${authedUser.userID}]"
+            s"User details not found for userID: [${authedUser.userID}] or their account is archived"
           )
       }
     }

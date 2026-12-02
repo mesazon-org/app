@@ -695,7 +695,7 @@ class UserForgotPasswordServiceSpec
         serviceError
           .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
           .UnexpectedError(
-            s"No user details found for userID: [${userOtpRow.userID}] and otpID: [${userOtpRow.otpID}]"
+            s"No user details found for userID: [${userOtpRow.userID}] and otpID: [${userOtpRow.otpID}] or their account is archived"
           )
       }
 
@@ -1125,7 +1125,9 @@ class UserForgotPasswordServiceSpec
         serviceError shouldBe a[ServiceError.InternalServerError.UnexpectedError]
         serviceError
           .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
-          .UnexpectedError(s"No user details found for userID: [${authedUserResetPassword.userID.value}]")
+          .UnexpectedError(
+            s"No user details found for userID: [${authedUserResetPassword.userID.value}] or their account is archived"
+          )
       }
 
       "fail with InvalidOnboardStage when user is not in allowed onboard stage" in new TestContext {

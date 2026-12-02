@@ -47,7 +47,7 @@ object OrganizationManagementService {
             ZIO.fail(
               ServiceError.ForbiddenError.InvalidAction(
                 "updateOrganization",
-                s"User [${organizationUserUpdate.userID}] is not a current user of organization [$organizationID]",
+                s"User [${organizationUserUpdate.userID}] is not a current user of organization [$organizationID] or their account is archived",
               )
             )
           case Some(organizationUserRow) if organizationUserRow.userRole == OrganizationUserRole.Owner =>
@@ -76,7 +76,13 @@ object OrganizationManagementService {
         userIDArchive: UserID,
     ): IO[ServiceError, Unit] =
       organizationUserRowByUserID.get(userIDArchive) match {
-        case None                                                                                    => ZIO.unit
+        case None =>
+          ZIO.fail(
+            ServiceError.ForbiddenError.InvalidAction(
+              "updateOrganization",
+              s"User [$userIDArchive] is not a current user of organization [$organizationID] or their account is archived",
+            )
+          )
         case Some(organizationUserRow) if organizationUserRow.userRole == OrganizationUserRole.Owner =>
           ZIO.fail(
             ServiceError.ForbiddenError.InvalidAction(
@@ -111,7 +117,9 @@ object OrganizationManagementService {
       userDetailsRow <- userDetailsRepository
         .getUserDetails(authedUser.userID)
         .someOrFail(
-          ServiceError.InternalServerError.UnexpectedError(s"User details not found for userID: [${authedUser.userID}]")
+          ServiceError.InternalServerError.UnexpectedError(
+            s"User details not found for userID: [${authedUser.userID}] or their account is archived"
+          )
         )
       organizationID <- organizationManagementRepository
         .insertOrganization(
@@ -240,7 +248,7 @@ object OrganizationManagementService {
         .fromOption(organizationUserRowByUserID.get(authedUser.userID))
         .orElseFail(
           ServiceError.InternalServerError.UnexpectedError(
-            s"Organization user not found for organization ID: [$organizationID] and user ID: [${authedUser.userID}]"
+            s"Organization user not found for organization ID: [$organizationID] and user ID: [${authedUser.userID}] or their account is archived"
           )
         )
       _ <- ZIO.foreachDiscard(organizationUserUpdates)(organizationUserUpdate =>
@@ -273,9 +281,8 @@ object OrganizationManagementService {
         organizationUserUpdateInputs = organizationUserUpdates.map(organizationUserUpdate =>
           OrganizationUserUpdateInput(organizationUserUpdate.userID, organizationUserUpdate.userRole)
         ),
-        organizationUserArchiveInputs = organizationManagementOrganizationPutRequest.usersArchive
-          .filter(organizationUserRowByUserID.contains)
-          .map(OrganizationUserArchiveInput(_)),
+        organizationUserArchiveInputs =
+          organizationManagementOrganizationPutRequest.usersArchive.map(OrganizationUserArchiveInput(_)),
       )
     } yield ()
 
@@ -342,7 +349,7 @@ object OrganizationManagementService {
         .someOrFail(
           ServiceError.ForbiddenError.InvalidAction(
             "updateOrganizationOwner",
-            s"User [$userIDOwnerNew] is not a current user of organization [$organizationID]",
+            s"User [$userIDOwnerNew] is not a current user of organization [$organizationID] or their account is archived",
           )
         )
       _ <- organizationManagementRepository.updateOrganizationOwner(

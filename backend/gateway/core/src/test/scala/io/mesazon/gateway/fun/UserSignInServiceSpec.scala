@@ -207,7 +207,7 @@ class UserSignInServiceSpec extends ZWordSpecBase, SmithyArbitraries, Repository
         serviceError
           .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
           .UnexpectedError(
-            s"User details not found for userID: [${authedUser.userID}]"
+            s"User details not found for userID: [${authedUser.userID}] or their account is archived"
           )
       }
 

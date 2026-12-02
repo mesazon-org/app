@@ -643,64 +643,6 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
           } yield ()
       }
 
-      "successfully skip the removal of a current member whose account is archived, changing no membership" in withContext {
-        context =>
-          import context.*
-
-          for {
-            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
-              .copy(logoImageAsset = None, isArchived = false)
-            userDetailsRowOwner = arbitrarySample[UserDetailsRow]
-              .copy(onboardStage = OnboardStage.PhoneVerified, fullName = Some(FullName.assume("Owner Name")))
-            userDetailsRowArchived = arbitrarySample[UserDetailsRow]
-              .copy(
-                onboardStage = OnboardStage.PhoneVerified,
-                fullName = Some(FullName.assume("Archived Name")),
-                isArchived = true,
-              )
-            organizationUserRowOwner = arbitrarySample[OrganizationUserRow].copy(
-              organizationID = organizationDetailsRow.organizationID,
-              userID = userDetailsRowOwner.userID,
-              userRole = OrganizationUserRole.Owner,
-            )
-            organizationUserRowArchived = arbitrarySample[OrganizationUserRow].copy(
-              organizationID = organizationDetailsRow.organizationID,
-              userID = userDetailsRowArchived.userID,
-              userRole = OrganizationUserRole.User,
-            )
-
-            _ <- postgresClient.executeQuery(
-              authorizationQueries.insertUserOrganizationRowsTesting(
-                List(userDetailsRowOwner, userDetailsRowArchived),
-                organizationDetailsRow,
-                List(organizationUserRowOwner, organizationUserRowArchived),
-              )
-            )
-
-            accessJwt <- jwtService.generateAccessToken(userDetailsRowOwner.userID)
-
-            organizationManagementOrganizationPutResponse <- gatewayClient
-              .organizationManagementOrganizationPut[smithy.InternalServerError](
-                smithy.OrganizationManagementOrganizationPutRequest(
-                  usersArchive = List(organizationUserRowArchived.userID.value)
-                ),
-                Some(organizationDetailsRow.organizationID),
-                Some(accessJwt.accessToken),
-              )
-
-            _ = organizationManagementOrganizationPutResponse.code shouldBe StatusCode.NoContent
-
-            organizationUserRowsAll <- postgresClient.executeQuery(
-              organizationManagementQueries.getAllOrganizationUserRowsTesting
-            )
-
-            _ = organizationUserRowsAll should contain theSameElementsAs List(
-              organizationUserRowOwner,
-              organizationUserRowArchived,
-            )
-          } yield ()
-      }
-
       "successfully clear the VAT ID sent as null, keeping the other details" in withContext { context =>
         import context.*
 
@@ -833,6 +775,65 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
                       smithy.OrganizationUserRole.Admin,
                     )
                   )
+                ),
+                Some(organizationDetailsRow.organizationID),
+                Some(accessJwt.accessToken),
+              )
+
+            _ = organizationManagementOrganizationPutResponse.code shouldBe StatusCode.Forbidden
+            _ = organizationManagementOrganizationPutResponse.body.left.value shouldBe smithy.Forbidden()
+
+            organizationUserRowsAll <- postgresClient.executeQuery(
+              organizationManagementQueries.getAllOrganizationUserRowsTesting
+            )
+
+            _ = organizationUserRowsAll should contain theSameElementsAs List(
+              organizationUserRowOwner,
+              organizationUserRowArchived,
+            )
+          } yield ()
+      }
+
+      "fail with a Forbidden and change no membership when the removal list names a current member whose account is archived" in withContext {
+        context =>
+          import context.*
+
+          for {
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(logoImageAsset = None, isArchived = false)
+            userDetailsRowOwner = arbitrarySample[UserDetailsRow]
+              .copy(onboardStage = OnboardStage.PhoneVerified, fullName = Some(FullName.assume("Owner Name")))
+            userDetailsRowArchived = arbitrarySample[UserDetailsRow]
+              .copy(
+                onboardStage = OnboardStage.PhoneVerified,
+                fullName = Some(FullName.assume("Archived Name")),
+                isArchived = true,
+              )
+            organizationUserRowOwner = arbitrarySample[OrganizationUserRow].copy(
+              organizationID = organizationDetailsRow.organizationID,
+              userID = userDetailsRowOwner.userID,
+              userRole = OrganizationUserRole.Owner,
+            )
+            organizationUserRowArchived = arbitrarySample[OrganizationUserRow].copy(
+              organizationID = organizationDetailsRow.organizationID,
+              userID = userDetailsRowArchived.userID,
+              userRole = OrganizationUserRole.User,
+            )
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                List(userDetailsRowOwner, userDetailsRowArchived),
+                organizationDetailsRow,
+                List(organizationUserRowOwner, organizationUserRowArchived),
+              )
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRowOwner.userID)
+
+            organizationManagementOrganizationPutResponse <- gatewayClient
+              .organizationManagementOrganizationPut[smithy.Forbidden](
+                smithy.OrganizationManagementOrganizationPutRequest(
+                  usersArchive = List(organizationUserRowArchived.userID.value)
                 ),
                 Some(organizationDetailsRow.organizationID),
                 Some(accessJwt.accessToken),

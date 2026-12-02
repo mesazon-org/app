@@ -224,7 +224,7 @@ class OrganizationManagementServiceSpec
           serviceError = organizationManagementOrganizationPostResult.left.value
 
           _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-            s"User details not found for userID: [${authedUser.userID}]"
+            s"User details not found for userID: [${authedUser.userID}] or their account is archived"
           )
         } yield ()
       }
@@ -842,130 +842,6 @@ class OrganizationManagementServiceSpec
         } yield ()
       }
 
-      "successfully skip the removal of a user outside the organization, passing nothing to archive" in withContext {
-        context =>
-          import context.*
-
-          for {
-            authedUser               = arbitrarySample[AuthedUser]
-            organizationID           = arbitrarySample[OrganizationID]
-            userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
-            organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
-              .copy(
-                organizationID = organizationID,
-                userID = userDetailsRowOwner.userID,
-                userRole = OrganizationUserRole.Owner,
-              )
-            userIDOutsideOrganization = arbitrarySample[UserID]
-
-            _ = userIDOutsideOrganization shouldNot equal(authedUser.userID)
-
-            _ = inSequence(
-              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              organizationManagementRepositoryMock.getOrganizationUsers
-                .expects(organizationID, NonEmptyChunk(authedUser.userID, userIDOutsideOrganization))
-                .returningZIO(List(organizationUserRowOwner))
-                .once(),
-              userDetailsRepositoryMock.getUserDetailsByUserIDs
-                .expects(NonEmptyChunk(authedUser.userID, userIDOutsideOrganization))
-                .returningZIO(
-                  List(userDetailsRowOwner)
-                )
-                .once(),
-              organizationManagementRepositoryMock.updateOrganization
-                .expects(
-                  organizationID,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  Nil,
-                  Nil,
-                )
-                .returningZIOUnit
-                .once(),
-            )
-
-            response <- organizationManagementService
-              .organizationManagementOrganizationPut(
-                organizationID.value,
-                smithy
-                  .OrganizationManagementOrganizationPutRequest(usersArchive = List(userIDOutsideOrganization.value)),
-              )
-              .either
-
-            _ = response shouldBe Right(())
-          } yield ()
-      }
-
-      "successfully skip the removal of a member whose account is archived, passing nothing to archive" in withContext {
-        context =>
-          import context.*
-
-          for {
-            authedUser               = arbitrarySample[AuthedUser]
-            organizationID           = arbitrarySample[OrganizationID]
-            userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
-            organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
-              .copy(
-                organizationID = organizationID,
-                userID = userDetailsRowOwner.userID,
-                userRole = OrganizationUserRole.Owner,
-              )
-            organizationUserRowArchived = arbitrarySample[OrganizationUserRow]
-              .copy(organizationID = organizationID, userRole = OrganizationUserRole.User)
-
-            _ = inSequence(
-              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-              organizationManagementRepositoryMock.getOrganizationUsers
-                .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowArchived.userID))
-                .returningZIO(List(organizationUserRowOwner, organizationUserRowArchived))
-                .once(),
-              userDetailsRepositoryMock.getUserDetailsByUserIDs
-                .expects(NonEmptyChunk(authedUser.userID, organizationUserRowArchived.userID))
-                .returningZIO(List(userDetailsRowOwner))
-                .once(),
-              organizationManagementRepositoryMock.updateOrganization
-                .expects(
-                  organizationID,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  None,
-                  Nil,
-                  Nil,
-                )
-                .returningZIOUnit
-                .once(),
-            )
-
-            response <- organizationManagementService
-              .organizationManagementOrganizationPut(
-                organizationID.value,
-                smithy.OrganizationManagementOrganizationPutRequest(
-                  usersArchive = List(organizationUserRowArchived.userID.value)
-                ),
-              )
-              .either
-
-            _ = response shouldBe Right(())
-          } yield ()
-      }
-
       "fail with a ValidationError and call no repository when a field is invalid" in withContext { context =>
         import context.*
 
@@ -1080,7 +956,7 @@ class OrganizationManagementServiceSpec
 
           _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
             "updateOrganization",
-            s"User [$userIDOutsideOrganization] is not a current user of organization [$organizationID]",
+            s"User [$userIDOutsideOrganization] is not a current user of organization [$organizationID] or their account is archived",
           )
         } yield ()
       }
@@ -1131,7 +1007,7 @@ class OrganizationManagementServiceSpec
 
             _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
               "updateOrganization",
-              s"User [${organizationUserRowArchived.userID}] is not a current user of organization [$organizationID]",
+              s"User [${organizationUserRowArchived.userID}] is not a current user of organization [$organizationID] or their account is archived",
             )
           } yield ()
       }
@@ -1305,6 +1181,100 @@ class OrganizationManagementServiceSpec
             _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
               "updateOrganization",
               s"An admin cannot change the role of another admin [${organizationUserRowAdminOther.userID}]",
+            )
+          } yield ()
+      }
+
+      "fail with a ForbiddenError and call no repository write when the removal list names a user outside the organization" in withContext {
+        context =>
+          import context.*
+
+          for {
+            authedUser               = arbitrarySample[AuthedUser]
+            organizationID           = arbitrarySample[OrganizationID]
+            userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+            organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowOwner.userID,
+                userRole = OrganizationUserRole.Owner,
+              )
+            userIDOutsideOrganization = arbitrarySample[UserID]
+
+            _ = userIDOutsideOrganization shouldNot equal(authedUser.userID)
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              organizationManagementRepositoryMock.getOrganizationUsers
+                .expects(organizationID, NonEmptyChunk(authedUser.userID, userIDOutsideOrganization))
+                .returningZIO(List(organizationUserRowOwner))
+                .once(),
+              userDetailsRepositoryMock.getUserDetailsByUserIDs
+                .expects(NonEmptyChunk(authedUser.userID, userIDOutsideOrganization))
+                .returningZIO(
+                  List(userDetailsRowOwner)
+                )
+                .once(),
+            )
+
+            response <- organizationManagementService
+              .organizationManagementOrganizationPut(
+                organizationID.value,
+                smithy
+                  .OrganizationManagementOrganizationPutRequest(usersArchive = List(userIDOutsideOrganization.value)),
+              )
+              .either
+            serviceError = response.left.value
+
+            _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
+              "updateOrganization",
+              s"User [$userIDOutsideOrganization] is not a current user of organization [$organizationID] or their account is archived",
+            )
+          } yield ()
+      }
+
+      "fail with a ForbiddenError and call no repository write when the removal list names a member whose account is archived" in withContext {
+        context =>
+          import context.*
+
+          for {
+            authedUser               = arbitrarySample[AuthedUser]
+            organizationID           = arbitrarySample[OrganizationID]
+            userDetailsRowOwner      = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+            organizationUserRowOwner = arbitrarySample[OrganizationUserRow]
+              .copy(
+                organizationID = organizationID,
+                userID = userDetailsRowOwner.userID,
+                userRole = OrganizationUserRole.Owner,
+              )
+            organizationUserRowArchived = arbitrarySample[OrganizationUserRow]
+              .copy(organizationID = organizationID, userRole = OrganizationUserRole.User)
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              organizationManagementRepositoryMock.getOrganizationUsers
+                .expects(organizationID, NonEmptyChunk(authedUser.userID, organizationUserRowArchived.userID))
+                .returningZIO(List(organizationUserRowOwner, organizationUserRowArchived))
+                .once(),
+              userDetailsRepositoryMock.getUserDetailsByUserIDs
+                .expects(NonEmptyChunk(authedUser.userID, organizationUserRowArchived.userID))
+                .returningZIO(List(userDetailsRowOwner))
+                .once(),
+            )
+
+            response <- organizationManagementService
+              .organizationManagementOrganizationPut(
+                organizationID.value,
+                smithy.OrganizationManagementOrganizationPutRequest(
+                  usersArchive = List(organizationUserRowArchived.userID.value)
+                ),
+              )
+              .either
+            serviceError = response.left.value
+
+            _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
+              "updateOrganization",
+              s"User [${organizationUserRowArchived.userID}] is not a current user of organization [$organizationID] or their account is archived",
             )
           } yield ()
       }
@@ -1542,7 +1512,7 @@ class OrganizationManagementServiceSpec
             serviceError = organizationManagementOrganizationPutResult.left.value
 
             _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-              s"Organization user not found for organization ID: [$organizationID] and user ID: [${authedUser.userID}]"
+              s"Organization user not found for organization ID: [$organizationID] and user ID: [${authedUser.userID}] or their account is archived"
             )
           } yield ()
       }
@@ -1785,7 +1755,7 @@ class OrganizationManagementServiceSpec
 
             _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
               "updateOrganizationOwner",
-              s"User [$userIDOwnerNew] is not a current user of organization [$organizationID]",
+              s"User [$userIDOwnerNew] is not a current user of organization [$organizationID] or their account is archived",
             )
           } yield ()
       }

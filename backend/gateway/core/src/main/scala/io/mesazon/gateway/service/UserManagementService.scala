@@ -35,7 +35,7 @@ object UserManagementService {
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
-              s"User details not found for userID: [${authedUser.userID}]"
+              s"User details not found for userID: [${authedUser.userID}] or their account is archived"
             )
           )
         fullName <- ZIO
@@ -85,7 +85,7 @@ object UserManagementService {
           .getUserDetails(authedUser.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
-              s"User details not found for userID: [${authedUser.userID}]"
+              s"User details not found for userID: [${authedUser.userID}] or their account is archived"
             )
           )
         phoneNumberCurrent <- ZIO

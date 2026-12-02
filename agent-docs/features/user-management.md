@@ -72,7 +72,7 @@ All of them run before the request body is validated, so a person who has not fi
 
 `authState.get` → `userDetailsRepository.getUserDetails(userID)` → response from `user_details` only, so a pending phone change is never shown. The types allow three cases that onboarding rules out (`PhoneVerified` always has a row, a name and a number). Each fails `500 UnexpectedError` with its own message:
 
-- `User details not found for userID: [<userID>]`
+- `User details not found for userID: [<userID>] or their account is archived`
 - `Full name not found for userID: [<userID>]`
 - `Phone number not found for userID: [<userID>]`
 
@@ -102,7 +102,7 @@ The steps run in this order (user decision, issue 607). The request never checks
 
 1. Validate `phoneNumber` with `PhoneNumberDomainValidator`. A failure is `400 ValidationError` (`phoneCountryCode`/`phoneNationalNumber`), before any read.
 2. Read the person's own row with `userDetailsRepository.getUserDetails(userID)` (`AuthedUser` carries only the `userID`). The types allow two cases that onboarding rules out (`PhoneVerified` always has a row and a number); each fails `500 UnexpectedError` with the same message as the profile read:
-   - `None` → `User details not found for userID: [<userID>]`;
+   - `None` → `User details not found for userID: [<userID>] or their account is archived`;
    - no phone number → `Phone number not found for userID: [<userID>]`.
 3. **Own number:** the requested `phoneNumberE164` equals the row's current one → `400 ValidationError` with one `InvalidFieldError("phoneNumber", "The phone number is already on this account", Seq(<e164>))`, like Organization Management's handover-to-self rule. Nothing else is read.
 4. **Resend freeze:** read any pending change with `userOtpRepository.getUserOtpByUserID(userID, OtpType.PhoneNumberChange)`, then `timeProvider.instantNow`. If one exists and `instantNow.isBefore(createdAt + otpPhoneNumberChangeResendAtOffset)`, fail `429 TOO_MANY_REQUESTS_ERROR` with `ServiceError.TooManyRequestsError.OtpResendNotAllowedError(userID, OtpType.PhoneNumberChange, <createdAt + resendAtOffset>)`; nothing is counted, texted or written.
@@ -215,7 +215,7 @@ Product rules: epic [step 5, ask](../../pages/epics/09-user-management.md#5-user
 1. `organizationManagementRepository.getUserOrganizations(userID)` (existing: current memberships in active organizations). Any `Owner` role → `403 FORBIDDEN_ERROR` (`ForbiddenError.InvalidAction("archiveUserDetails", "User [<userID>] owns organizations [<organizationIDs>]; hand over ownership or archive them first")`); nothing is sent and nothing changes. This runs before the resend timer is considered. Verify checks it again the same way.
 2. `userOtpRepository.getUserOtpByUserID(userID, OtpType.AccountArchive)`. If one exists and `instantNow.isBefore(createdAt + otpAccountArchiveResendAtOffset)`, fail `429 TOO_MANY_REQUESTS_ERROR` with `OtpResendNotAllowedError(userID, OtpType.AccountArchive, <resend instant>)`, exactly as for the phone change (user decision, issue 607); nothing is sent or written. The phone change's daily cap does not apply to the archive request (user decision, issue 607: the cap was asked for the phone change only).
 3. Otherwise:
-   1. `userDetailsRepository.getUserDetails(userID)` for the email. `None` → the type-forced `500` (`User details not found for userID: [<userID>]`).
+   1. `userDetailsRepository.getUserDetails(userID)` for the email. `None` → the type-forced `500` (`User details not found for userID: [<userID>] or their account is archived`).
    2. `userActionAttemptRepository.deleteUserActionAttempt(userID, AccountArchiveVerifyOTP)`: the wrong-try counter is reset only right before a new code goes out, as in the phone change (user decision, issue 607). If the reset fails, the request is `500` and nothing is emailed or stored.
    3. `otpGenerator.generateOtp`.
    4. `emailClient.sendAccountArchiveOtpEmail(email, otp)`, retried with `Schedule.recurs(sendAccountArchiveOtpEmailMaxRetries) && Schedule.exponential(sendAccountArchiveOtpEmailRetryDelay)`. A final failure fails the request (`500`) and nothing is stored (the counter has already been reset), the same "send first, then store" rule as the phone change.
@@ -350,13 +350,13 @@ Built for the profile, name and phone-change endpoints (slices 1–3) and for ar
     - `it/AuthorizationRepositorySpec`: `getUserAccess` and `getOrganizationAccess` return `None` for an archived user, even with a current membership.
   - **Functional:**
     - `fun/UserSignUpServiceSpec`: the archived-email look-alike, where the insert conflict gives a fake id and nothing else is called.
-    - `fun/OrganizationManagementServiceSpec`: an archived member left out of the read; a role item naming one → `403`; a removal item naming one, or a user outside the organization, skipped; a handover to one → `403` before any write.
+    - `fun/OrganizationManagementServiceSpec`: an archived member left out of the read; a role item naming one → `403`; a removal item naming one, or a user outside the organization, → `403` with no write; a handover to one → `403` before any write.
   - **Acceptance:**
     - Every bearer spec's middleware section has an archived-account gate next to its missing-user gate, with the same `500` on every endpoint: `CatalogueApiSpec`, `CatalogueFileApiSpec`, `CustomerBookApiSpec`, `CustomerBookFileApiSpec`, `OrganizationManagementApiSpec`, `OrganizationManagementFileApiSpec`, `UserOnboardApiSpec`, `UserManagementApiSpec`. The archived account is a full member (owner or an allowed role) of an active organization where the route needs one, so only the archive explains the refusal.
     - `UserSignInApiSpec`: archived account → `401`, no attempt counted, no token.
     - `UserForgotPasswordApiSpec`: archived email → look-alike, nothing stored or sent.
     - `UserSignUpApiSpec`: archived email → look-alike, no new row, nothing sent.
-    - `OrganizationManagementApiSpec`: an archived member left out of the read; role change `403`, removal skipped and handover `403`, with every membership unchanged.
+    - `OrganizationManagementApiSpec`: an archived member left out of the read; role change, removal and handover each `403`, with every membership unchanged.
     - Not tested: refresh for an archived account. It still succeeds, because the refresh flow is unchanged; a test would pin behaviour nobody asked for.
   - **Test data:** `arbUserDetailsRow` generates `isArchived = false`. An archived row is only ever an explicit `.copy(isArchived = true)`; otherwise every seeded user would randomly be archived.
 - **Archive endpoints (slice 4, round B, planned):**

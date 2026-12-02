@@ -77,7 +77,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           serviceError = userManagementUserGetResult.left.value
 
           _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-            s"User details not found for userID: [${authedUser.userID}]"
+            s"User details not found for userID: [${authedUser.userID}] or their account is archived"
           )
         } yield ()
       }
@@ -989,7 +989,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
             serviceError = userManagementUserPhoneNumberPutRequestResult.left.value
 
             _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-              s"User details not found for userID: [${authedUser.userID}]"
+              s"User details not found for userID: [${authedUser.userID}] or their account is archived"
             )
           } yield ()
       }

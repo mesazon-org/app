@@ -306,6 +306,8 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
                 userID = userDetailsRow.userID,
                 otpType = OtpType.ForgotPassword,
                 data = None,
+                createdAt = CreatedAt(instantNow.minusSeconds(60)),
+                updatedAt = UpdatedAt(instantNow.minusSeconds(60)),
                 expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
               )
             otpResetAttemptsMaxRetries = 3 // application.conf otp-reset-attempts-max-retries
