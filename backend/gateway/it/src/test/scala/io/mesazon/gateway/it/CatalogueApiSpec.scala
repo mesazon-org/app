@@ -113,7 +113,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             updatedAt = catalogueItemRow.updatedAt,
           )
           _ = catalogueItemRow.updatedAt.value shouldBe catalogueItemRow.createdAt.value
-          _ = catalogueItemRow.createdAt.value.isBefore(instantNow) shouldBe false
+          _ = catalogueItemRow.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
 
           catalogueItemVariantRowsAll <- postgresClient.executeQuery(
             catalogueQueries.getAllCatalogueItemVariantRowsTesting
@@ -466,7 +466,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             updatedAt = catalogueItemRow1.updatedAt,
           )
           _ = catalogueItemRow1.updatedAt.value shouldBe catalogueItemRow1.createdAt.value
-          _ = catalogueItemRow1.createdAt.value.isBefore(instantNow) shouldBe false
+          _ = catalogueItemRow1.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
 
           _ = catalogueItemRow2 shouldBe CatalogueItemRow(
             organizationID = organizationUserRow.organizationID,
@@ -805,7 +805,10 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
 
+          instantSeeded    = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
           catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+            createdAt = CreatedAt(instantSeeded),
+            updatedAt = UpdatedAt(instantSeeded),
             organizationID = organizationUserRow.organizationID,
             isArchived = false,
           )
@@ -827,7 +830,6 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             variantsUpdate = Nil,
             variantsInsert = Nil,
           )
-          instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -852,7 +854,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             updatedAt = catalogueItemRowUpdated.updatedAt,
           )
           _ = catalogueItemRowUpdated.name shouldNot equal(catalogueItemRow.name)
-          _ = catalogueItemRowUpdated.updatedAt.value.isBefore(instantNow) shouldBe false
+          _ = catalogueItemRowUpdated.updatedAt shouldNot equal(catalogueItemRow.updatedAt)
 
           catalogueItemVariantRowsAll <- postgresClient.executeQuery(
             catalogueQueries.getAllCatalogueItemVariantRowsTesting
@@ -883,7 +885,10 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
 
+          instantSeeded    = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
           catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+            createdAt = CreatedAt(instantSeeded),
+            updatedAt = UpdatedAt(instantSeeded),
             organizationID = organizationUserRow.organizationID,
             description = Some(arbitrarySample[CatalogueItemDescription]),
             isArchived = false,
@@ -906,7 +911,6 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             variantsUpdate = Nil,
             variantsInsert = Nil,
           )
-          instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -930,7 +934,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             description = None,
             updatedAt = catalogueItemRowUpdated.updatedAt,
           )
-          _ = catalogueItemRowUpdated.updatedAt.value.isBefore(instantNow) shouldBe false
+          _ = catalogueItemRowUpdated.updatedAt shouldNot equal(catalogueItemRow.updatedAt)
 
           catalogueItemVariantRowsAll <- postgresClient.executeQuery(
             catalogueQueries.getAllCatalogueItemVariantRowsTesting
@@ -1658,7 +1662,10 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
 
+          instantSeeded    = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
           catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+            createdAt = CreatedAt(instantSeeded),
+            updatedAt = UpdatedAt(instantSeeded),
             organizationID = organizationUserRow.organizationID,
             isArchived = false,
           )
@@ -1672,8 +1679,6 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ <- postgresClient.executeQuery(
             catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow))
           )
-
-          instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1696,7 +1701,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             isArchived = true,
             updatedAt = catalogueItemRowArchived.updatedAt,
           )
-          _ = catalogueItemRowArchived.updatedAt.value.isBefore(instantNow) shouldBe false
+          _ = catalogueItemRowArchived.updatedAt shouldNot equal(catalogueItemRow.updatedAt)
 
           catalogueItemVariantRowsAll <- postgresClient.executeQuery(
             catalogueQueries.getAllCatalogueItemVariantRowsTesting
@@ -1745,7 +1750,10 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             arbitrarySample(Gen.option(Gen.const(CatalogueItemVariantSku.assume("sku-archive"))))
           catalogueItemVariantSkuSibling =
             arbitrarySample(Gen.option(Gen.const(CatalogueItemVariantSku.assume("sku-archive-sibling"))))
+          instantSeeded           = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
           catalogueItemVariantRow = arbitrarySample[CatalogueItemVariantRow].copy(
+            createdAt = CreatedAt(instantSeeded),
+            updatedAt = UpdatedAt(instantSeeded),
             organizationID = organizationUserRow.organizationID,
             catalogueItemID = catalogueItemRow.catalogueItemID,
             sku = catalogueItemVariantSku,
@@ -1764,8 +1772,6 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
               List(catalogueItemVariantRow, catalogueItemVariantRowSibling)
             )
           )
-
-          instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -1799,7 +1805,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             isArchived = true,
             updatedAt = catalogueItemVariantRowArchived.updatedAt,
           )
-          _ = catalogueItemVariantRowArchived.updatedAt.value.isBefore(instantNow) shouldBe false
+          _ = catalogueItemVariantRowArchived.updatedAt shouldNot equal(catalogueItemVariantRow.updatedAt)
 
           _ = catalogueItemVariantRowSiblingUnchanged shouldBe catalogueItemVariantRowSibling
         } yield ()

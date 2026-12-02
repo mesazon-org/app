@@ -51,7 +51,12 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
           import context.*
 
           for {
-            catalogueItemRow        = arbitrarySample[CatalogueItemRow].copy(isArchived = false)
+            instantSeeded    = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
+            catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+              createdAt = CreatedAt(instantSeeded),
+              updatedAt = UpdatedAt(instantSeeded),
+              isArchived = false,
+            )
             catalogueItemVariantRow = arbitrarySample[CatalogueItemVariantRow].copy(
               organizationID = catalogueItemRow.organizationID,
               catalogueItemID = catalogueItemRow.catalogueItemID,
@@ -100,7 +105,6 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 imageOriginalFileName = catalogueItemImageOriginalFileName,
               )
             )
-            instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
 
             catalogueFileUploadImageItemPostResponse <- gatewayClient
               .catalogueFileUploadImageItemPost[smithy.InternalServerError](
@@ -147,7 +151,7 @@ class CatalogueFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             )
             _ = catalogueItemRowsAll.head.imageAsset shouldNot equal(catalogueItemRow.imageAsset)
-            _ = catalogueItemRowsAll.head.updatedAt.value.isBefore(instantNow) shouldBe false
+            _ = catalogueItemRowsAll.head.updatedAt shouldNot equal(catalogueItemRow.updatedAt)
             _ = catalogueItemVariantRowsAll shouldBe List(catalogueItemVariantRow)
           } yield ()
       }

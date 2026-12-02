@@ -559,7 +559,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
         } yield ()
       }
 
-      "fail with Conflict when the phone number given already belongs to a different account that has not verified its phone" in withContext {
+      "fail with Conflict when the phone number given already belongs to a different user who has not verified their phone" in withContext {
         context =>
           import context.*
 
@@ -613,7 +613,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "fail with Conflict when the phone number given already belongs to a different account, even while the user's own OTP is still fresh" in withContext {
+      "fail with Conflict when the phone number given already belongs to a different user, even while the user's own OTP is still fresh" in withContext {
         context =>
           import context.*
 

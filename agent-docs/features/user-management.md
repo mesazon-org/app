@@ -230,6 +230,8 @@ Product rules: epic [step 5, ask](../../pages/epics/09-user-management.md#5-user
 2. `userOtpRepository.getUserOtp(otpID, userID, OtpType.UserArchive)`; none → `401 UnauthorizedOtp`, nothing deleted, nothing counted.
 3. `getAndIncreaseUserActionAttempt(userID, UserArchiveVerifyOTP)`; above `otpVerifyAttemptsMaxRetries` (5) → `deleteUserOtp` and `401 UnauthorizedOtp`, without checking the code.
 4. `expiresAt` before `instantNow` → `deleteUserOtp` and `401 UnauthorizedOtp`. At exactly `expiresAt` the passcode still works.
+
+   As in the phone change, a failed `deleteUserOtp` in steps 3 and 4 never changes the answer: it is logged and the `401` stands (user decision, issue 607).
 5. A wrong code → `400 BadRequest`; nothing is deleted. The dev code `123QWE` is accepted when `is-dev` is on.
 6. A correct code:
    1. `userManagementRepository.getUserDetails(userID)` for the email (`None` → type-forced `500`).

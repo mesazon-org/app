@@ -690,7 +690,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "fail with an Unauthorized when the email has no account, the same as a wrong password, without counting an attempt" in withContext {
+      "fail with an Unauthorized when the email has no user, the same as a wrong password, without counting an attempt" in withContext {
         context =>
           import context.*
 

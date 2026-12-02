@@ -671,7 +671,7 @@ class UserOnboardServiceSpec
         sendOtpSmsCounter.get.zioValue shouldBe userOnboardConfig.sendPhoneVerificationOtpMaxRetries + 1
       }
 
-      "fail with ConflictError when the phone number belongs to a different account" in new TestContext {
+      "fail with ConflictError when the phone number belongs to a different user" in new TestContext {
         val authedUser   = arbitrarySample[AuthedUser]
         val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
 
