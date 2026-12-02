@@ -5,4 +5,5 @@ enum OtpType {
   case PhoneVerification
   case ForgotPassword
   case PhoneNumberChange
+  case UserArchive
 }

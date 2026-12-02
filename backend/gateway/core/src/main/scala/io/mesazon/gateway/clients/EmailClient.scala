@@ -35,6 +35,15 @@ trait EmailClient {
       email: Email,
       organizationName: OrganizationName,
   ): IO[ServiceError, Unit]
+
+  def sendUserArchiveOtpEmail(
+      email: Email,
+      otp: Otp,
+  ): IO[ServiceError, Unit]
+
+  def sendUserArchivedEmail(
+      email: Email
+  ): IO[ServiceError, Unit]
 }
 
 object EmailClient {
@@ -189,6 +198,60 @@ object EmailClient {
         .unit
         .mapError(error =>
           ServiceError.InternalServerError.UnexpectedError("Failed to sendOrganizationCreatedEmail", Some(error))
+        )
+
+    override def sendUserArchiveOtpEmail(email: Email, otp: Otp): IO[ServiceError, Unit] =
+      ZIO
+        .fromCompletableFuture(
+          mailer.sendMail(
+            EmailBuilder
+              .startingBlank()
+              .from(emailConfig.senderEmail)
+              .withRecipients(
+                new RecipientBuilder()
+                  .withAddress(email.value)
+                  .withType(RecipientType.TO)
+                  .build()
+              )
+              .withSubject("Mesazon account deletion code")
+              .withHTMLText(
+                UserArchiveOtpHTML
+                  .render(otp.value)
+                  .toString()
+              )
+              .buildEmail()
+          )
+        )
+        .unit
+        .mapError(error =>
+          ServiceError.InternalServerError.UnexpectedError("Failed to sendUserArchiveOtpEmail", Some(error))
+        )
+
+    override def sendUserArchivedEmail(email: Email): IO[ServiceError, Unit] =
+      ZIO
+        .fromCompletableFuture(
+          mailer.sendMail(
+            EmailBuilder
+              .startingBlank()
+              .from(emailConfig.senderEmail)
+              .withRecipients(
+                new RecipientBuilder()
+                  .withAddress(email.value)
+                  .withType(RecipientType.TO)
+                  .build()
+              )
+              .withSubject("Mesazon account deletion confirmation")
+              .withHTMLText(
+                UserArchivedHTML
+                  .render()
+                  .toString()
+              )
+              .buildEmail()
+          )
+        )
+        .unit
+        .mapError(error =>
+          ServiceError.InternalServerError.UnexpectedError("Failed to sendUserArchivedEmail", Some(error))
         )
   }
 
