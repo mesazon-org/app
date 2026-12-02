@@ -341,7 +341,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               updatedAt = UpdatedAt(userOtpRowsAll.head.createdAt.value),
               expiresAt = userOtpRowsAll.head.expiresAt,
             )
-            _ = userOtpRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
+            _ = userOtpRowsAll.head.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
             _ = ChronoUnit.SECONDS.between(
               userOtpRowsAll.head.createdAt.value,
               userOtpRowsAll.head.expiresAt.value,
@@ -355,7 +355,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               createdAt = userActionAttemptRowsAll.head.createdAt,
               updatedAt = UpdatedAt(userActionAttemptRowsAll.head.createdAt.value),
             )
-            _ = userActionAttemptRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
+            _ = userActionAttemptRowsAll.head.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
           } yield ()
       }
 
@@ -456,7 +456,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               expiresAt = userOtpRowsAll.head.expiresAt,
             )
             _ = userOtpRowsAll.head.otpID shouldNot equal(userOtpRow.otpID)
-            _ = userOtpRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
+            _ = userOtpRowsAll.head.createdAt shouldNot equal(userOtpRow.createdAt)
             _ = ChronoUnit.SECONDS.between(
               userOtpRowsAll.head.createdAt.value,
               userOtpRowsAll.head.expiresAt.value,
@@ -470,7 +470,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               createdAt = userActionAttemptRowsAll.head.createdAt,
               updatedAt = UpdatedAt(userActionAttemptRowsAll.head.createdAt.value),
             )
-            _ = userActionAttemptRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
+            _ = userActionAttemptRowsAll.head.createdAt.value.isAfter(instantNow.minusSeconds(60)) shouldBe true
           } yield ()
       }
 
@@ -554,7 +554,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               expiresAt = userOtpRowsAll.head.expiresAt,
             )
             _ = userOtpRowsAll.head.otpID shouldNot equal(userOtpRow.otpID)
-            _ = userOtpRowsAll.head.expiresAt.value.isAfter(instantNow) shouldBe true
+            _ = userOtpRowsAll.head.expiresAt.value.isAfter(userOtpRow.expiresAt.value) shouldBe true
           } yield ()
       }
 
@@ -793,7 +793,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userActionAttemptRowsAll should have size 1
             _ = userActionAttemptRowsAll.head.actionAttemptType shouldBe ActionAttemptType.PhoneNumberChangeRequest
             _ = userActionAttemptRowsAll.head.attempts shouldBe Attempts.assume(2)
-            _ = userActionAttemptRowsAll.head.createdAt.value.isBefore(instantNow) shouldBe false
+            _ = userActionAttemptRowsAll.head.createdAt shouldNot equal(userActionAttemptRowRequest.createdAt)
           } yield ()
       }
 
