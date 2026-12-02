@@ -54,6 +54,7 @@ Use one explicit section per endpoint, then one `"middleware"` section for the s
 - Put happy `200`/`204` and successful no-op/business-edge cases first. Order failures by HTTP status: `400`, `401`, `403`, `409`, `429`, `500`, `503`.
 - Success descriptions state the observable outcome. Failure descriptions start `fail with a[n] <ConcreteError>` and state the cause; include the rejected-side-effect proof when it is the scenario's important outcome.
 - Each endpoint case invokes one endpoint; the gate tests in the middleware section are the only exception. Arrange state directly through production Queries; never call another public endpoint as setup.
+- A feature's change adds acceptance cases only to its own feature's specs. A behaviour that spans features (one feature's endpoint, then another's, such as archiving a user and then refreshing their token) is proven in parts: each feature's spec covers its own endpoint's effect on stored state. The cross-feature chain itself is a QA user story for a separate epic. Record it in [Acceptance test gaps](../acceptance-test-gaps.md), and never add it as an acceptance case (user decision, issue 607).
 - `CustomerBookApiSpec` is the canonical in-repository example for endpoint sections, and `CatalogueApiSpec` for the middleware section. Match their explicit arrangement and assertion style; do not invent a feature-local abstraction for authentication, organization setup, endpoint iteration, or rejected-state checks.
 
 ### Error shape changes: titles and order

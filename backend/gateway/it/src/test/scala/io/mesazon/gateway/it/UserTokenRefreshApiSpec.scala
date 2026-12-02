@@ -27,15 +27,7 @@ class UserTokenRefreshApiSpec(dockerComposeContainer: => DockerComposeContainer)
     withContext { context =>
       import context.*
 
-      postgresClient.truncateTable(
-        repositoryConfig.schema,
-        repositoryConfig.userTokenTable,
-        repositoryConfig.userDetailsTable,
-        repositoryConfig.userOtpTable,
-        repositoryConfig.userActionAttemptTable,
-        repositoryConfig.organizationDetailsTable,
-        repositoryConfig.organizationUserTable,
-      )
+      postgresClient.truncateTable(repositoryConfig.schema, repositoryConfig.userTokenTable)
     }
   }
 
@@ -149,80 +141,6 @@ class UserTokenRefreshApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = userTokenRowsAll shouldBe empty
         } yield ()
-      }
-
-      "fail with Unauthorized when the user has archived themselves, because archiving deleted their tokens" in withContext {
-        context =>
-          import context.*
-
-          for {
-            userDetailsRow = arbitrarySample[UserDetailsRow]
-              .copy(fullName = Some(FullName.assume("Full Name")), onboardStage = OnboardStage.PhoneVerified)
-            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow].copy(isArchived = false)
-            organizationUserRow    = arbitrarySample[OrganizationUserRow].copy(
-              organizationID = organizationDetailsRow.organizationID,
-              userID = userDetailsRow.userID,
-              userRole = OrganizationUserRole.User,
-            )
-
-            _ <- postgresClient.executeQuery(
-              authorizationQueries.insertUserOrganizationRowsTesting(
-                userDetailsRow,
-                organizationDetailsRow,
-                organizationUserRow,
-              )
-            )
-
-            refreshJwt <- jwtService.generateRefreshToken(userDetailsRow.userID)
-
-            userTokenRow = arbitrarySample[UserTokenRow]
-              .copy(
-                tokenID = refreshJwt.tokenID,
-                userID = userDetailsRow.userID,
-                tokenType = TokenType.RefreshToken,
-              )
-
-            _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRow))
-
-            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
-
-            userManagementUserArchivePutResponse <- gatewayClient
-              .userManagementUserArchivePut[smithy.InternalServerError](Some(accessJwt.accessToken))
-
-            _ = userManagementUserArchivePutResponse.code shouldBe StatusCode.Ok
-
-            userOtpRowsAll <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
-
-            _ = userOtpRowsAll should have size 1
-
-            userManagementUserArchiveVerifyPutResponse <- gatewayClient
-              .userManagementUserArchiveVerifyPut[smithy.InternalServerError](
-                smithy.UserManagementUserArchiveVerifyPutRequest(
-                  otpID = userManagementUserArchivePutResponse.body.value.otpID,
-                  otp = userOtpRowsAll.head.otp.value,
-                ),
-                Some(accessJwt.accessToken),
-              )
-
-            _ = userManagementUserArchiveVerifyPutResponse.code shouldBe StatusCode.NoContent
-
-            tokenRefreshPostResponse <- gatewayClient.tokenRefreshPost[smithy.Unauthorized](
-              refreshJwt.refreshToken
-            )
-
-            _ = tokenRefreshPostResponse.code shouldBe StatusCode.Unauthorized
-            _ = tokenRefreshPostResponse.body.left.value shouldBe smithy.Unauthorized()
-
-            userTokenRowsAll   <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
-            userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
-
-            _ = userTokenRowsAll shouldBe empty
-            _ = userDetailsRowsAll should have size 1
-            _ = userDetailsRowsAll.head shouldBe userDetailsRow.copy(
-              isArchived = true,
-              updatedAt = userDetailsRowsAll.head.updatedAt,
-            )
-          } yield ()
       }
 
       "fail with Unauthorized when a stored reset-password token is sent as the refresh token" in withContext {

@@ -3317,6 +3317,73 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
         } yield ()
       }
 
+      "fail with a RepositoryError when archiving the user fails after their tokens were deleted, sending no notice" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser     = arbitrarySample[AuthedUser]
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+            userOtpRow     = arbitrarySample[UserOtpRow].copy(
+              userID = authedUser.userID,
+              otp = Otp.assume("ABC123"),
+              otpType = OtpType.UserArchive,
+              data = None,
+              expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
+            )
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = authedUser.userID,
+              actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+              attempts = Attempts.assume(1),
+            )
+            userManagementUserArchiveVerifyPutRequestSmithy = smithy.UserManagementUserArchiveVerifyPutRequest(
+              otpID = userOtpRow.otpID.value,
+              otp = userOtpRow.otp.value,
+            )
+            serviceErrorArchive = ServiceError.InternalServerError.RepositoryError(
+              s"Failed to archive user details for userID: [${authedUser.userID}]",
+              new RuntimeException("Database unavailable"),
+            )
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userOtpRepositoryMock.getUserOtp
+                .expects(userOtpRow.otpID, authedUser.userID, OtpType.UserArchive)
+                .returningZIO(Some(userOtpRow))
+                .once(),
+              userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+                .returningZIO(userActionAttemptRow)
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+              userManagementRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              organizationManagementRepositoryMock.getUserOrganizations
+                .expects(authedUser.userID)
+                .returningZIO(Nil)
+                .once(),
+              userTokenRepositoryMock.deleteAllUserTokens
+                .expects(authedUser.userID)
+                .returnsZIOUnit
+                .once(),
+              userManagementRepositoryMock.archiveUserDetails
+                .expects(authedUser.userID)
+                .failingZIO(serviceErrorArchive)
+                .once(),
+            )
+
+            userManagementUserArchiveVerifyPutResult <- userManagementService
+              .userManagementUserArchiveVerifyPut(userManagementUserArchiveVerifyPutRequestSmithy)
+              .either
+            serviceError = userManagementUserArchiveVerifyPutResult.left.value
+
+            _ = serviceError shouldBe serviceErrorArchive
+          } yield ()
+      }
+
     }
   }
 
