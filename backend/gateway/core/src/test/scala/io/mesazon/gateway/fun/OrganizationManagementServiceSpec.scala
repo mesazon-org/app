@@ -224,7 +224,7 @@ class OrganizationManagementServiceSpec
           serviceError = organizationManagementOrganizationPostResult.left.value
 
           _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-            s"User details not found for userID: [${authedUser.userID}] or their account is archived"
+            s"User details not found for userID: [${authedUser.userID}] or the user is archived"
           )
         } yield ()
       }
@@ -956,7 +956,7 @@ class OrganizationManagementServiceSpec
 
           _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
             "updateOrganization",
-            s"User [$userIDOutsideOrganization] is not a current user of organization [$organizationID] or their account is archived",
+            s"User [$userIDOutsideOrganization] is not a current user of organization [$organizationID] or the user is archived",
           )
         } yield ()
       }
@@ -1007,7 +1007,7 @@ class OrganizationManagementServiceSpec
 
             _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
               "updateOrganization",
-              s"User [${organizationUserRowArchived.userID}] is not a current user of organization [$organizationID] or their account is archived",
+              s"User [${organizationUserRowArchived.userID}] is not a current user of organization [$organizationID] or the user is archived",
             )
           } yield ()
       }
@@ -1228,7 +1228,7 @@ class OrganizationManagementServiceSpec
 
             _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
               "updateOrganization",
-              s"User [$userIDOutsideOrganization] is not a current user of organization [$organizationID] or their account is archived",
+              s"User [$userIDOutsideOrganization] is not a current user of organization [$organizationID] or the user is archived",
             )
           } yield ()
       }
@@ -1274,7 +1274,7 @@ class OrganizationManagementServiceSpec
 
             _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
               "updateOrganization",
-              s"User [${organizationUserRowArchived.userID}] is not a current user of organization [$organizationID] or their account is archived",
+              s"User [${organizationUserRowArchived.userID}] is not a current user of organization [$organizationID] or the user is archived",
             )
           } yield ()
       }
@@ -1512,7 +1512,7 @@ class OrganizationManagementServiceSpec
             serviceError = organizationManagementOrganizationPutResult.left.value
 
             _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-              s"Organization user not found for organization ID: [$organizationID] and user ID: [${authedUser.userID}] or their account is archived"
+              s"Organization user not found for organization ID: [$organizationID] and user ID: [${authedUser.userID}] or the user is archived"
             )
           } yield ()
       }
@@ -1755,7 +1755,7 @@ class OrganizationManagementServiceSpec
 
             _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
               "updateOrganizationOwner",
-              s"User [$userIDOwnerNew] is not a current user of organization [$organizationID] or their account is archived",
+              s"User [$userIDOwnerNew] is not a current user of organization [$organizationID] or the user is archived",
             )
           } yield ()
       }

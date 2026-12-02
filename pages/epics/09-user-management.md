@@ -8,7 +8,7 @@ title: User Management
 
 Once someone has finished onboarding, they look after their own account: they read their profile, correct their full name, move to a new phone number after proving they own it, and archive the account, after proving they own its email, when they stop using the product.
 
-**Status: steps 1–4 and the rules for archived accounts built for issue 607; the archive requests not built yet.** Steps 1 to 4 work today: a person can read their profile, change their full name, and change their phone number with a texted passcode. How an archived account is treated everywhere (rules 5 to 7 across the epic) is built too. The requests that archive an account are not: steps 5 and 6, with the emailed archive passcode and notice, describe agreed behaviour, so no account can be archived through the product today.
+**Status: built for issue 607.** Every step works today: a person can read their profile, change their full name, change their phone number with a texted passcode, and archive their account with an emailed passcode. How an archived account is treated everywhere (rules 5 to 7 across the epic) is built too.
 
 ### Related / Out of scope
 
@@ -17,7 +17,6 @@ Once someone has finished onboarding, they look after their own account: they re
 - **Related** — [Sign In]({{ site.baseurl }}{% link epics/03-sign-in.md %}) and [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}). An archived account is treated there as if it never existed.
 - **Out of scope** — Creating an account. Accounts come only from sign up and onboarding; this epic never creates one.
 - **Out of scope** — Changing a forgotten password. That is [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}).
-- **Not built yet** — The requests that archive an account, steps 5 and 6, with the archive passcode and notice emails. They are agreed for issue 607. How an archived account is treated afterwards is built, but no account can be archived through the product today.
 - **Not built yet** — Cleaning up after an archived account. Archiving only marks the account archived: its sessions, memberships, passcodes and counters are kept as they are. Any cleanup is for a later epic.
 - **Not built yet** — Changing the email address. The email is how the person signs in, and it cannot be changed anywhere.
 - **Not built yet** — A separate lookup of a waiting phone-change passcode after reloading the page, as onboarding has. Asking for the change again before the resend timer runs out is refused, so after a reload the person waits for the resend timer and asks again, which texts a new passcode within the daily limit.
@@ -293,8 +292,6 @@ Response is empty.
 
 **Who can reach this step: a signed-in person at `PhoneVerified` who does not own any active organization.**
 
-**Not built yet.** This step is agreed for issue 607 but does not work today.
-
 - The person asks to close their own account when they stop using the product. Nobody else can archive it.
 - We email a passcode to the account's email address. The reply carries the expiry timer and the resend timer.
 - They go on to [verify archiving](#6-user-verifies-archiving-their-account). Until then nothing about the account changes.
@@ -347,14 +344,12 @@ Request is empty. The person is identified by their session.
 | --- | --- | --- |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Onboarding is not finished - The person owns at least one active organization |
-| 429 | `TOO_MANY_REQUESTS_ERROR` | - Asked again before the resend timer ended (not built yet) |
+| 429 | `TOO_MANY_REQUESTS_ERROR` | - Asked again before the resend timer ended |
 | 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
 
 ### 6. User Verifies Archiving Their Account
 
 **Who can reach this step: a signed-in person at `PhoneVerified` who does not own any active organization.**
-
-**Not built yet.** This step is agreed for issue 607 but does not work today.
 
 - The person enters the passcode from the email.
 - On success the account is archived for good.

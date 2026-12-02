@@ -143,7 +143,7 @@ object UserForgotPasswordService {
           .getUserDetails(userOtpRow.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
-              s"No user details found for userID: [${userOtpRow.userID}] and otpID: [${userOtpRow.otpID}] or their account is archived"
+              s"No user details found for userID: [${userOtpRow.userID}] and otpID: [${userOtpRow.otpID}] or the user is archived"
             )
           )
         _ <- verifyOnboardStage(
@@ -231,7 +231,7 @@ object UserForgotPasswordService {
           .getUserDetails(authedUserResetPassword.userID)
           .someOrFail(
             ServiceError.InternalServerError.UnexpectedError(
-              s"No user details found for userID: [${authedUserResetPassword.userID}] or their account is archived"
+              s"No user details found for userID: [${authedUserResetPassword.userID}] or the user is archived"
             )
           )
         _ <- verifyOnboardStage(

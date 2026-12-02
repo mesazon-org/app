@@ -27,12 +27,18 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
     withContext { context =>
       import context.*
 
-      postgresClient.truncateTable(
-        repositoryConfig.schema,
-        repositoryConfig.userDetailsTable,
-        repositoryConfig.userOtpTable,
-        repositoryConfig.userActionAttemptTable,
-      )
+      for {
+        _ <- postgresClient.truncateTable(
+          repositoryConfig.schema,
+          repositoryConfig.userDetailsTable,
+          repositoryConfig.userOtpTable,
+          repositoryConfig.userActionAttemptTable,
+          repositoryConfig.userTokenTable,
+          repositoryConfig.organizationDetailsTable,
+          repositoryConfig.organizationUserTable,
+        )
+        _ <- mailHogClient.clearInbox()
+      } yield ()
     }
   }
 
@@ -1185,6 +1191,76 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
+      "successfully switch the account to a number an archived user still holds" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow  = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          phoneNumber = PhoneNumber(
+            PhoneRegion.assume("CY"),
+            PhoneCountryCode.assume("+357"),
+            PhoneNationalNumber.assume("99135215"),
+            PhoneNumberE164.assume("+35799135215"),
+          )
+          phoneNumberNew = PhoneNumber(
+            PhoneRegion.assume("GB"),
+            PhoneCountryCode.assume("+44"),
+            PhoneNationalNumber.assume("7734737752"),
+            PhoneNumberE164.assume("+447734737752"),
+          )
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(
+            fullName = Some(FullName.assume("Full Name")),
+            phoneNumber = Some(phoneNumber),
+            onboardStage = OnboardStage.PhoneVerified,
+          )
+          userDetailsRowArchived = arbitrarySample[UserDetailsRow].copy(
+            fullName = Some(FullName.assume("Full Name Archived")),
+            phoneNumber = Some(phoneNumberNew),
+            onboardStage = OnboardStage.PhoneVerified,
+            isArchived = true,
+          )
+          userOtpRow = arbitrarySample[UserOtpRow].copy(
+            userID = userDetailsRow.userID,
+            otpType = OtpType.PhoneNumberChange,
+            data = Some(UserOtpData.PhoneNumberChange(phoneNumberNew)),
+            createdAt = CreatedAt(instantNow.minusSeconds(10)),
+            updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
+            expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
+          )
+
+          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowArchived))
+          _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
+
+          userManagementUserPhoneNumberVerifyPutRequest =
+            smithy.UserManagementUserPhoneNumberVerifyPutRequest(
+              otpID = userOtpRow.otpID.value,
+              otp = userOtpRow.otp.value,
+            )
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          userManagementUserPhoneNumberVerifyPutResponse <- gatewayClient
+            .userManagementUserPhoneNumberVerifyPut[smithy.InternalServerError](
+              userManagementUserPhoneNumberVerifyPutRequest,
+              Some(accessJwt.accessToken),
+            )
+
+          _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.NoContent
+
+          userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+
+          _ = userDetailsRowsAll should have size 2
+          _ = userDetailsRowsAll should contain theSameElementsAs List(
+            userDetailsRow.copy(
+              phoneNumber = Some(phoneNumberNew),
+              updatedAt = userDetailsRowsAll.find(_.userID == userDetailsRow.userID).map(_.updatedAt).get,
+            ),
+            userDetailsRowArchived,
+          )
+        } yield ()
+      }
+
       "successfully switch the account to the new number on the last allowed attempt" in withContext { context =>
         import context.*
 
@@ -2035,6 +2111,890 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
       }
     }
 
+    "PUT /user-management/user/archive" should {
+      "successfully email a passcode and store it with both timers, leaving the user unchanged" in withContext {
+        context =>
+          import context.*
+
+          for {
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserArchivePutResponse <- gatewayClient
+              .userManagementUserArchivePut[smithy.InternalServerError](Some(accessJwt.accessToken))
+
+            _ = userManagementUserArchivePutResponse.code shouldBe StatusCode.Ok
+            _ = userManagementUserArchivePutResponse.body.value.otpExpiresInSeconds shouldBe 45L // application.conf
+            _ = userManagementUserArchivePutResponse.body.value.otpResendInSeconds shouldBe 30L  // application.conf
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll should have size 1
+            _ = userOtpRowsAll.head shouldBe UserOtpRow(
+              otpID = OtpID.assume(userManagementUserArchivePutResponse.body.value.otpID),
+              userID = userDetailsRow.userID,
+              otp = userOtpRowsAll.head.otp,
+              otpType = OtpType.UserArchive,
+              data = None,
+              createdAt = userOtpRowsAll.head.createdAt,
+              updatedAt = userOtpRowsAll.head.updatedAt,
+              expiresAt = userOtpRowsAll.head.expiresAt,
+            )
+            _ = ChronoUnit.SECONDS.between(
+              userOtpRowsAll.head.createdAt.value,
+              userOtpRowsAll.head.expiresAt.value,
+            ) shouldBe (45L +- 1L)
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = mailHogResponse.total shouldBe 1
+          } yield ()
+      }
+
+      "successfully email a new passcode once the resend timer has run out, replacing the pending one and resetting the wrong-try counter" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow        = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            userDetailsRow    = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+            userOtpRowPending = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRow.userID,
+              otpType = OtpType.UserArchive,
+              data = None,
+              createdAt = CreatedAt(instantNow.minusSeconds(31)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(31)),
+              expiresAt = ExpiresAt(instantNow.plusSeconds(14)),
+            )
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+              attempts = Attempts.assume(3),
+            )
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowPending))
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserArchivePutResponse <- gatewayClient
+              .userManagementUserArchivePut[smithy.InternalServerError](Some(accessJwt.accessToken))
+
+            _ = userManagementUserArchivePutResponse.code shouldBe StatusCode.Ok
+            _ = userManagementUserArchivePutResponse.body.value.otpExpiresInSeconds shouldBe 45L // application.conf
+            _ = userManagementUserArchivePutResponse.body.value.otpResendInSeconds shouldBe 30L  // application.conf
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll should have size 1
+            _ = userOtpRowsAll.head shouldBe UserOtpRow(
+              otpID = OtpID.assume(userManagementUserArchivePutResponse.body.value.otpID),
+              userID = userDetailsRow.userID,
+              otp = userOtpRowsAll.head.otp,
+              otpType = OtpType.UserArchive,
+              data = None,
+              createdAt = userOtpRowsAll.head.createdAt,
+              updatedAt = userOtpRowsAll.head.updatedAt,
+              expiresAt = userOtpRowsAll.head.expiresAt,
+            )
+            _ = ChronoUnit.SECONDS.between(
+              userOtpRowsAll.head.createdAt.value,
+              userOtpRowsAll.head.expiresAt.value,
+            ) shouldBe (45L +- 1L)
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = mailHogResponse.total shouldBe 1
+            _ = userOtpRowsAll.head.otpID shouldNot equal(userOtpRowPending.otpID)
+          } yield ()
+      }
+
+      "successfully email a passcode when the only owned organization is archived" in withContext { context =>
+        import context.*
+
+        for {
+          userDetailsRow         = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow].copy(isArchived = true)
+          organizationUserRow    = arbitrarySample[OrganizationUserRow].copy(
+            organizationID = organizationDetailsRow.organizationID,
+            userID = userDetailsRow.userID,
+            userRole = OrganizationUserRole.Owner,
+          )
+
+          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(
+            for {
+              _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+              _ <- organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
+            } yield ()
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          userManagementUserArchivePutResponse <- gatewayClient
+            .userManagementUserArchivePut[smithy.InternalServerError](Some(accessJwt.accessToken))
+
+          _ = userManagementUserArchivePutResponse.code shouldBe StatusCode.Ok
+          _ = userManagementUserArchivePutResponse.body.value.otpExpiresInSeconds shouldBe 45L // application.conf
+          _ = userManagementUserArchivePutResponse.body.value.otpResendInSeconds shouldBe 30L  // application.conf
+
+          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+          userActionAttemptRowsAll <- postgresClient.executeQuery(
+            userActionAttemptQueries.getAllUserActionAttemptsTesting
+          )
+          mailHogResponse <- mailHogClient.readInbox()
+
+          _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+          _ = userOtpRowsAll should have size 1
+          _ = userOtpRowsAll.head shouldBe UserOtpRow(
+            otpID = OtpID.assume(userManagementUserArchivePutResponse.body.value.otpID),
+            userID = userDetailsRow.userID,
+            otp = userOtpRowsAll.head.otp,
+            otpType = OtpType.UserArchive,
+            data = None,
+            createdAt = userOtpRowsAll.head.createdAt,
+            updatedAt = userOtpRowsAll.head.updatedAt,
+            expiresAt = userOtpRowsAll.head.expiresAt,
+          )
+          _ = ChronoUnit.SECONDS.between(
+            userOtpRowsAll.head.createdAt.value,
+            userOtpRowsAll.head.expiresAt.value,
+          ) shouldBe (45L +- 1L)
+          _ = userActionAttemptRowsAll shouldBe empty
+          _ = mailHogResponse.total shouldBe 1
+
+          organizationUserRowsAll <- postgresClient.executeQuery(
+            organizationManagementQueries.getAllOrganizationUserRowsTesting
+          )
+
+          _ = organizationUserRowsAll shouldBe List(organizationUserRow)
+        } yield ()
+      }
+
+      "fail with a Forbidden when the user owns an active organization, even inside the resend window, storing and sending nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow             = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            userDetailsRow         = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow].copy(isArchived = false)
+            organizationUserRow    = arbitrarySample[OrganizationUserRow].copy(
+              organizationID = organizationDetailsRow.organizationID,
+              userID = userDetailsRow.userID,
+              userRole = OrganizationUserRole.Owner,
+            )
+            userOtpRowPending = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRow.userID,
+              otpType = OtpType.UserArchive,
+              data = None,
+              createdAt = CreatedAt(instantNow.minusSeconds(10)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
+              expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
+            )
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(
+              for {
+                _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+                _ <- organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
+              } yield ()
+            )
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowPending))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserArchivePutResponse <- gatewayClient
+              .userManagementUserArchivePut[smithy.Forbidden](Some(accessJwt.accessToken))
+
+            _ = userManagementUserArchivePutResponse.code shouldBe StatusCode.Forbidden
+            _ = userManagementUserArchivePutResponse.body.left.value shouldBe smithy.Forbidden()
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe List(userOtpRowPending)
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+
+      "fail with a TooManyRequests when asked again before the resend timer runs out, sending and changing nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow        = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            userDetailsRow    = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+            userOtpRowPending = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRow.userID,
+              otpType = OtpType.UserArchive,
+              data = None,
+              createdAt = CreatedAt(instantNow.minusSeconds(10)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
+              expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
+            )
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowPending))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserArchivePutResponse <- gatewayClient
+              .userManagementUserArchivePut[smithy.TooManyRequests](Some(accessJwt.accessToken))
+
+            _ = userManagementUserArchivePutResponse.code shouldBe StatusCode.TooManyRequests
+            _ = userManagementUserArchivePutResponse.body.left.value shouldBe smithy.TooManyRequests()
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe List(userOtpRowPending)
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+
+    }
+
+    "PUT /user-management/user/archive/verify" should {
+      "successfully archive the user, changing nothing else and emailing the notice" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow             = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          userDetailsRow         = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow].copy(isArchived = false)
+          organizationUserRow    = arbitrarySample[OrganizationUserRow].copy(
+            organizationID = organizationDetailsRow.organizationID,
+            userID = userDetailsRow.userID,
+            userRole = OrganizationUserRole.Admin,
+          )
+          userOtpRow = arbitrarySample[UserOtpRow].copy(
+            userID = userDetailsRow.userID,
+            otp = Otp.assume("ABC123"),
+            otpType = OtpType.UserArchive,
+            data = None,
+            createdAt = CreatedAt(instantNow.minusSeconds(10)),
+            updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
+            expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
+          )
+          userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+            userID = userDetailsRow.userID,
+            actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+            attempts = Attempts.assume(2),
+          )
+          userTokenRow = arbitrarySample[UserTokenRow].copy(userID = userDetailsRow.userID)
+
+          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(
+            for {
+              _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+              _ <- organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
+            } yield ()
+          )
+          _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
+          _ <- postgresClient.executeQuery(
+            userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+          )
+          _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRow))
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          userManagementUserArchiveVerifyPutRequest = smithy.UserManagementUserArchiveVerifyPutRequest(
+            otpID = userOtpRow.otpID.value,
+            otp = userOtpRow.otp.value,
+          )
+
+          userManagementUserArchiveVerifyPutResponse <- gatewayClient
+            .userManagementUserArchiveVerifyPut[smithy.InternalServerError](
+              userManagementUserArchiveVerifyPutRequest,
+              Some(accessJwt.accessToken),
+            )
+
+          _ = userManagementUserArchiveVerifyPutResponse.code shouldBe StatusCode.NoContent
+
+          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+          userActionAttemptRowsAll <- postgresClient.executeQuery(
+            userActionAttemptQueries.getAllUserActionAttemptsTesting
+          )
+          mailHogResponse <- mailHogClient.readInbox()
+
+          organizationUserRowsAll <- postgresClient.executeQuery(
+            organizationManagementQueries.getAllOrganizationUserRowsTesting
+          )
+          userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+          _ = userDetailsRowsAll should have size 1
+          _ = userDetailsRowsAll.head shouldBe userDetailsRow.copy(
+            isArchived = true,
+            updatedAt = userDetailsRowsAll.head.updatedAt,
+          )
+          _ = userOtpRowsAll shouldBe List(userOtpRow)
+          _ = userActionAttemptRowsAll shouldBe List(
+            userActionAttemptRow.copy(
+              attempts = Attempts.assume(3),
+              updatedAt = userActionAttemptRowsAll.head.updatedAt,
+            )
+          )
+          _ = organizationUserRowsAll shouldBe List(organizationUserRow)
+          _ = userTokenRowsAll shouldBe List(userTokenRow)
+          _ = mailHogResponse.total shouldBe 1
+        } yield ()
+      }
+
+      "successfully archive the user on the last allowed attempt" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+          userOtpRow     = arbitrarySample[UserOtpRow].copy(
+            userID = userDetailsRow.userID,
+            otp = Otp.assume("ABC123"),
+            otpType = OtpType.UserArchive,
+            data = None,
+            createdAt = CreatedAt(instantNow.minusSeconds(10)),
+            updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
+            expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
+          )
+          userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+            userID = userDetailsRow.userID,
+            actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+            attempts = Attempts.assume(5),
+          )
+
+          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
+          _ <- postgresClient.executeQuery(
+            userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          userManagementUserArchiveVerifyPutRequest = smithy.UserManagementUserArchiveVerifyPutRequest(
+            otpID = userOtpRow.otpID.value,
+            otp = userOtpRow.otp.value,
+          )
+
+          userManagementUserArchiveVerifyPutResponse <- gatewayClient
+            .userManagementUserArchiveVerifyPut[smithy.InternalServerError](
+              userManagementUserArchiveVerifyPutRequest,
+              Some(accessJwt.accessToken),
+            )
+
+          _ = userManagementUserArchiveVerifyPutResponse.code shouldBe StatusCode.NoContent
+
+          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+          userActionAttemptRowsAll <- postgresClient.executeQuery(
+            userActionAttemptQueries.getAllUserActionAttemptsTesting
+          )
+          mailHogResponse <- mailHogClient.readInbox()
+
+          _ = userDetailsRowsAll should have size 1
+          _ = userDetailsRowsAll.head.isArchived shouldBe true
+          _ = userOtpRowsAll shouldBe List(userOtpRow)
+          _ = userActionAttemptRowsAll.map(_.attempts) shouldBe List(Attempts.assume(6))
+          _ = mailHogResponse.total shouldBe 1
+        } yield ()
+      }
+
+      "fail with a BadRequest when the passcode is wrong, keeping the passcode and counting the try" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+            userOtpRow     = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRow.userID,
+              otp = Otp.assume("ABC123"),
+              otpType = OtpType.UserArchive,
+              data = None,
+              createdAt = CreatedAt(instantNow.minusSeconds(10)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
+              expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
+            )
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserArchiveVerifyPutRequest = smithy.UserManagementUserArchiveVerifyPutRequest(
+              otpID = userOtpRow.otpID.value,
+              otp = "XYZ789",
+            )
+
+            userManagementUserArchiveVerifyPutResponse <- gatewayClient
+              .userManagementUserArchiveVerifyPut[smithy.BadRequest](
+                userManagementUserArchiveVerifyPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserArchiveVerifyPutResponse.code shouldBe StatusCode.BadRequest
+            _ = userManagementUserArchiveVerifyPutResponse.body.left.value shouldBe smithy.BadRequest()
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe List(userOtpRow)
+            _ = userActionAttemptRowsAll.map(_.attempts) shouldBe List(Attempts.assume(2))
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+
+      "fail with a ValidationError when the OTP is invalid, counting nothing" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+          userOtpRow     = arbitrarySample[UserOtpRow].copy(
+            userID = userDetailsRow.userID,
+            otp = Otp.assume("ABC123"),
+            otpType = OtpType.UserArchive,
+            data = None,
+            createdAt = CreatedAt(instantNow.minusSeconds(10)),
+            updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
+            expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
+          )
+
+          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          userManagementUserArchiveVerifyPutRequest = smithy.UserManagementUserArchiveVerifyPutRequest(
+            otpID = userOtpRow.otpID.value,
+            otp = "invalid-otp",
+          )
+
+          userManagementUserArchiveVerifyPutResponse <- gatewayClient
+            .userManagementUserArchiveVerifyPut[smithy.ValidationError](
+              userManagementUserArchiveVerifyPutRequest,
+              Some(accessJwt.accessToken),
+            )
+
+          _ = userManagementUserArchiveVerifyPutResponse.code shouldBe StatusCode.BadRequest
+          _ = userManagementUserArchiveVerifyPutResponse.body.left.value shouldBe smithy.ValidationError(fields =
+            List("otp")
+          )
+
+          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+          userActionAttemptRowsAll <- postgresClient.executeQuery(
+            userActionAttemptQueries.getAllUserActionAttemptsTesting
+          )
+          mailHogResponse <- mailHogClient.readInbox()
+
+          _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+          _ = userOtpRowsAll shouldBe List(userOtpRow)
+          _ = userActionAttemptRowsAll shouldBe empty
+          _ = mailHogResponse.total shouldBe 0
+        } yield ()
+      }
+
+      "fail with an UnauthorizedOtp and delete the passcode when it has expired, counting the try" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+            userOtpRow     = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRow.userID,
+              otp = Otp.assume("ABC123"),
+              otpType = OtpType.UserArchive,
+              data = None,
+              createdAt = CreatedAt(instantNow.minusSeconds(50)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(50)),
+              expiresAt = ExpiresAt(instantNow.minusSeconds(5)),
+            )
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserArchiveVerifyPutRequest = smithy.UserManagementUserArchiveVerifyPutRequest(
+              otpID = userOtpRow.otpID.value,
+              otp = userOtpRow.otp.value,
+            )
+
+            userManagementUserArchiveVerifyPutResponse <- gatewayClient
+              .userManagementUserArchiveVerifyPut[smithy.UnauthorizedOtp](
+                userManagementUserArchiveVerifyPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserArchiveVerifyPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserArchiveVerifyPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe empty
+            _ = userActionAttemptRowsAll.map(_.attempts) shouldBe List(Attempts.assume(2))
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+
+      "fail with an UnauthorizedOtp and delete the passcode when the tries are over the limit, even with the correct passcode" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+            userOtpRow     = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRow.userID,
+              otp = Otp.assume("ABC123"),
+              otpType = OtpType.UserArchive,
+              data = None,
+              createdAt = CreatedAt(instantNow.minusSeconds(10)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
+              expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
+            )
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+              attempts = Attempts.assume(6),
+            )
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserArchiveVerifyPutRequest = smithy.UserManagementUserArchiveVerifyPutRequest(
+              otpID = userOtpRow.otpID.value,
+              otp = userOtpRow.otp.value,
+            )
+
+            userManagementUserArchiveVerifyPutResponse <- gatewayClient
+              .userManagementUserArchiveVerifyPut[smithy.UnauthorizedOtp](
+                userManagementUserArchiveVerifyPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserArchiveVerifyPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserArchiveVerifyPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe empty
+            _ = userActionAttemptRowsAll.map(_.attempts) shouldBe List(Attempts.assume(7))
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+
+      "fail with an UnauthorizedOtp when the OTP ID belongs to a replaced or unknown passcode, deleting and counting nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+            userOtpRow     = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRow.userID,
+              otp = Otp.assume("ABC123"),
+              otpType = OtpType.UserArchive,
+              data = None,
+              createdAt = CreatedAt(instantNow.minusSeconds(10)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
+              expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
+            )
+            otpIDUnknown = arbitrarySample[OtpID]
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserArchiveVerifyPutRequest = smithy.UserManagementUserArchiveVerifyPutRequest(
+              otpID = otpIDUnknown.value,
+              otp = userOtpRow.otp.value,
+            )
+
+            userManagementUserArchiveVerifyPutResponse <- gatewayClient
+              .userManagementUserArchiveVerifyPut[smithy.UnauthorizedOtp](
+                userManagementUserArchiveVerifyPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserArchiveVerifyPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserArchiveVerifyPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe List(userOtpRow)
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+
+      "fail with an UnauthorizedOtp when no archive is waiting, counting nothing" in withContext { context =>
+        import context.*
+
+        for {
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+
+          _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          userManagementUserArchiveVerifyPutRequest = smithy.UserManagementUserArchiveVerifyPutRequest(
+            otpID = arbitrarySample[OtpID].value,
+            otp = "ABC123",
+          )
+
+          userManagementUserArchiveVerifyPutResponse <- gatewayClient
+            .userManagementUserArchiveVerifyPut[smithy.UnauthorizedOtp](
+              userManagementUserArchiveVerifyPutRequest,
+              Some(accessJwt.accessToken),
+            )
+
+          _ = userManagementUserArchiveVerifyPutResponse.code shouldBe StatusCode.Unauthorized
+          _ = userManagementUserArchiveVerifyPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+
+          userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+          userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+          userActionAttemptRowsAll <- postgresClient.executeQuery(
+            userActionAttemptQueries.getAllUserActionAttemptsTesting
+          )
+          mailHogResponse <- mailHogClient.readInbox()
+
+          _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+          _ = userOtpRowsAll shouldBe empty
+          _ = userActionAttemptRowsAll shouldBe empty
+          _ = mailHogResponse.total shouldBe 0
+        } yield ()
+      }
+
+      "fail with an UnauthorizedOtp when the OTP ID belongs to another user's archive passcode, deleting and counting nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow          = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            userDetailsRow      = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+            userDetailsRowOther = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+            userOtpRowOther     = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRowOther.userID,
+              otp = Otp.assume("ABC123"),
+              otpType = OtpType.UserArchive,
+              data = None,
+              createdAt = CreatedAt(instantNow.minusSeconds(10)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
+              expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
+            )
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRowOther))
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowOther))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserArchiveVerifyPutRequest = smithy.UserManagementUserArchiveVerifyPutRequest(
+              otpID = userOtpRowOther.otpID.value,
+              otp = userOtpRowOther.otp.value,
+            )
+
+            userManagementUserArchiveVerifyPutResponse <- gatewayClient
+              .userManagementUserArchiveVerifyPut[smithy.UnauthorizedOtp](
+                userManagementUserArchiveVerifyPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserArchiveVerifyPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserArchiveVerifyPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = userDetailsRowsAll should contain theSameElementsAs List(userDetailsRow, userDetailsRowOther)
+            _ = userOtpRowsAll shouldBe List(userOtpRowOther)
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+
+      "fail with an UnauthorizedOtp when the OTP ID belongs to the user's own passcode of another type, deleting and counting nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+            userOtpRowPhoneNumberChange = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRow.userID,
+              otp = Otp.assume("ABC123"),
+              otpType = OtpType.PhoneNumberChange,
+              data = Some(UserOtpData.PhoneNumberChange(arbitrarySample[PhoneNumber])),
+              createdAt = CreatedAt(instantNow.minusSeconds(10)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
+              expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
+            )
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRowPhoneNumberChange))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserArchiveVerifyPutRequest = smithy.UserManagementUserArchiveVerifyPutRequest(
+              otpID = userOtpRowPhoneNumberChange.otpID.value,
+              otp = userOtpRowPhoneNumberChange.otp.value,
+            )
+
+            userManagementUserArchiveVerifyPutResponse <- gatewayClient
+              .userManagementUserArchiveVerifyPut[smithy.UnauthorizedOtp](
+                userManagementUserArchiveVerifyPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserArchiveVerifyPutResponse.code shouldBe StatusCode.Unauthorized
+            _ = userManagementUserArchiveVerifyPutResponse.body.left.value shouldBe smithy.UnauthorizedOtp()
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe List(userOtpRowPhoneNumberChange)
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+
+      "fail with a Forbidden when the user owns an active organization again, keeping the passcode and counting the try" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow             = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            userDetailsRow         = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow].copy(isArchived = false)
+            organizationUserRow    = arbitrarySample[OrganizationUserRow].copy(
+              organizationID = organizationDetailsRow.organizationID,
+              userID = userDetailsRow.userID,
+              userRole = OrganizationUserRole.Owner,
+            )
+            userOtpRow = arbitrarySample[UserOtpRow].copy(
+              userID = userDetailsRow.userID,
+              otp = Otp.assume("ABC123"),
+              otpType = OtpType.UserArchive,
+              data = None,
+              createdAt = CreatedAt(instantNow.minusSeconds(10)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
+              expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
+            )
+
+            _ <- postgresClient.executeQuery(userDetailsQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(
+              for {
+                _ <- organizationManagementQueries.insertOrganizationDetailsRow(organizationDetailsRow)
+                _ <- organizationManagementQueries.insertOrganizationUserRow(organizationUserRow)
+              } yield ()
+            )
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserArchiveVerifyPutRequest = smithy.UserManagementUserArchiveVerifyPutRequest(
+              otpID = userOtpRow.otpID.value,
+              otp = userOtpRow.otp.value,
+            )
+
+            userManagementUserArchiveVerifyPutResponse <- gatewayClient
+              .userManagementUserArchiveVerifyPut[smithy.Forbidden](
+                userManagementUserArchiveVerifyPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserArchiveVerifyPutResponse.code shouldBe StatusCode.Forbidden
+            _ = userManagementUserArchiveVerifyPutResponse.body.left.value shouldBe smithy.Forbidden()
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            mailHogResponse <- mailHogClient.readInbox()
+
+            organizationUserRowsAll <- postgresClient.executeQuery(
+              organizationManagementQueries.getAllOrganizationUserRowsTesting
+            )
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe List(userOtpRow)
+            _ = userActionAttemptRowsAll.map(_.attempts) shouldBe List(Attempts.assume(2))
+            _ = organizationUserRowsAll shouldBe List(organizationUserRow)
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+
+    }
+
     "middleware" should {
       "fail with an Unauthorized when the access token is missing on every endpoint" in withContext { context =>
         import context.*
@@ -2045,6 +3005,10 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             arbitrarySample[smithy.UserManagementUserPhoneNumberPutRequest]
           userManagementUserPhoneNumberVerifyPutRequest =
             arbitrarySample[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
+
+          userManagementUserArchiveVerifyPutRequest =
+
+            arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
 
           responses <- ZIO.collectAllPar(
             List(
@@ -2058,11 +3022,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 userManagementUserPhoneNumberVerifyPutRequest,
                 None,
               ),
+              gatewayClient.userManagementUserArchivePut[smithy.Unauthorized](None),
+              gatewayClient.userManagementUserArchiveVerifyPut[smithy.Unauthorized](
+                userManagementUserArchiveVerifyPutRequest,
+                None,
+              ),
             )
           )
 
-          _ = responses.map(_.code) shouldBe List.fill(4)(StatusCode.Unauthorized)
-          _ = responses.map(_.body.left.toOption) shouldBe List.fill(4)(Some(smithy.Unauthorized()))
+          _ = responses.map(_.code) shouldBe List.fill(6)(StatusCode.Unauthorized)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(6)(Some(smithy.Unauthorized()))
 
           userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
           userOtpRowsAll     <- postgresClient.executeQuery(
@@ -2089,6 +3058,10 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             arbitrarySample[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
           accessTokenInvalid = AccessToken("invalidtoken")
 
+          userManagementUserArchiveVerifyPutRequest =
+
+            arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
+
           responses <- ZIO.collectAllPar(
             List(
               gatewayClient.userManagementUserGet[smithy.Unauthorized](Some(accessTokenInvalid)),
@@ -2104,11 +3077,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 userManagementUserPhoneNumberVerifyPutRequest,
                 Some(accessTokenInvalid),
               ),
+              gatewayClient.userManagementUserArchivePut[smithy.Unauthorized](Some(accessTokenInvalid)),
+              gatewayClient.userManagementUserArchiveVerifyPut[smithy.Unauthorized](
+                userManagementUserArchiveVerifyPutRequest,
+                Some(accessTokenInvalid),
+              ),
             )
           )
 
-          _ = responses.map(_.code) shouldBe List.fill(4)(StatusCode.Unauthorized)
-          _ = responses.map(_.body.left.toOption) shouldBe List.fill(4)(Some(smithy.Unauthorized()))
+          _ = responses.map(_.code) shouldBe List.fill(6)(StatusCode.Unauthorized)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(6)(Some(smithy.Unauthorized()))
 
           userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
           userOtpRowsAll     <- postgresClient.executeQuery(
@@ -2178,6 +3156,10 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
+          userManagementUserArchiveVerifyPutRequest =
+
+            arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
+
           responses <- ZIO.collectAllPar(
             List(
               gatewayClient.userManagementUserGet[smithy.Forbidden](Some(accessJwt.accessToken)),
@@ -2193,11 +3175,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 userManagementUserPhoneNumberVerifyPutRequest,
                 Some(accessJwt.accessToken),
               ),
+              gatewayClient.userManagementUserArchivePut[smithy.Forbidden](Some(accessJwt.accessToken)),
+              gatewayClient.userManagementUserArchiveVerifyPut[smithy.Forbidden](
+                userManagementUserArchiveVerifyPutRequest,
+                Some(accessJwt.accessToken),
+              ),
             )
           )
 
-          _ = responses.map(_.code) shouldBe List.fill(4)(StatusCode.Forbidden)
-          _ = responses.map(_.body.left.toOption) shouldBe List.fill(4)(Some(smithy.Forbidden()))
+          _ = responses.map(_.code) shouldBe List.fill(6)(StatusCode.Forbidden)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(6)(Some(smithy.Forbidden()))
 
           userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
           userOtpRowsAll     <- postgresClient.executeQuery(
@@ -2228,6 +3215,10 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             accessJwt <- jwtService.generateAccessToken(userID)
 
+            userManagementUserArchiveVerifyPutRequest =
+
+              arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
+
             responses <- ZIO.collectAllPar(
               List(
                 gatewayClient.userManagementUserGet[smithy.InternalServerError](Some(accessJwt.accessToken)),
@@ -2243,11 +3234,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                   userManagementUserPhoneNumberVerifyPutRequest,
                   Some(accessJwt.accessToken),
                 ),
+                gatewayClient.userManagementUserArchivePut[smithy.InternalServerError](Some(accessJwt.accessToken)),
+                gatewayClient.userManagementUserArchiveVerifyPut[smithy.InternalServerError](
+                  userManagementUserArchiveVerifyPutRequest,
+                  Some(accessJwt.accessToken),
+                ),
               )
             )
 
-            _ = responses.map(_.code) shouldBe List.fill(4)(StatusCode.InternalServerError)
-            _ = responses.map(_.body.left.toOption) shouldBe List.fill(4)(Some(smithy.InternalServerError()))
+            _ = responses.map(_.code) shouldBe List.fill(6)(StatusCode.InternalServerError)
+            _ = responses.map(_.body.left.toOption) shouldBe List.fill(6)(Some(smithy.InternalServerError()))
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -2284,6 +3280,10 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             accessJwt <- jwtService.generateAccessToken(userID)
 
+            userManagementUserArchiveVerifyPutRequest =
+
+              arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
+
             responses <- ZIO.collectAllPar(
               List(
                 gatewayClient.userManagementUserGet[smithy.InternalServerError](Some(accessJwt.accessToken)),
@@ -2299,11 +3299,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                   userManagementUserPhoneNumberVerifyPutRequest,
                   Some(accessJwt.accessToken),
                 ),
+                gatewayClient.userManagementUserArchivePut[smithy.InternalServerError](Some(accessJwt.accessToken)),
+                gatewayClient.userManagementUserArchiveVerifyPut[smithy.InternalServerError](
+                  userManagementUserArchiveVerifyPutRequest,
+                  Some(accessJwt.accessToken),
+                ),
               )
             )
 
-            _ = responses.map(_.code) shouldBe List.fill(4)(StatusCode.InternalServerError)
-            _ = responses.map(_.body.left.toOption) shouldBe List.fill(4)(Some(smithy.InternalServerError()))
+            _ = responses.map(_.code) shouldBe List.fill(6)(StatusCode.InternalServerError)
+            _ = responses.map(_.body.left.toOption) shouldBe List.fill(6)(Some(smithy.InternalServerError()))
 
             userDetailsRowsAll <- postgresClient.executeQuery(userDetailsQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(

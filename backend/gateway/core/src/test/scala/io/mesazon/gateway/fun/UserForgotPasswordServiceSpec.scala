@@ -695,7 +695,7 @@ class UserForgotPasswordServiceSpec
         serviceError
           .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
           .UnexpectedError(
-            s"No user details found for userID: [${userOtpRow.userID}] and otpID: [${userOtpRow.otpID}] or their account is archived"
+            s"No user details found for userID: [${userOtpRow.userID}] and otpID: [${userOtpRow.otpID}] or the user is archived"
           )
       }
 
@@ -1126,7 +1126,7 @@ class UserForgotPasswordServiceSpec
         serviceError
           .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
           .UnexpectedError(
-            s"No user details found for userID: [${authedUserResetPassword.userID.value}] or their account is archived"
+            s"No user details found for userID: [${authedUserResetPassword.userID.value}] or the user is archived"
           )
       }
 

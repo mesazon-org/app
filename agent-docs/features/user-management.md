@@ -22,7 +22,7 @@ The design below reflects those answers. The revised skeleton (slice 1R) removed
 | `updateUserDetails` returns `Unit` | `UserDetailsQueries.updateUserDetails` has no `RETURNING` (`.update.run.void`); `updateUserDetails` and `updateUserDetailsOptional` return `Unit`, and a missing user is a silent no-op (user decision, issue 607); `UserSignUpService` and `UserOnboardService` use the row they read before the update; `UserDetailsRepositorySpec`, `UserSignUpServiceSpec` and `UserOnboardServiceSpec` adapted | — |
 | Atomic request counter | `UserActionAttemptQueries.getAndIncrease` is one repository call, made atomic by a row lock (one upsert that locks and returns the current row, then the increment; user decision, issue 607), so simultaneous callers get distinct numbers and a deleted counter is recreated; the window reset stays delete-then-recount; `UserActionAttemptRepositorySpec` pins the first and later returned values, a counter deleted between attempts starting again at 1, and ten parallel attempts | — |
 | Archived accounts (slice 4, round A) | `user_details.is_archived`, `uq_user_details_email`, the partial index `uq_user_details_phone_number`; `UserDetailsRow.isArchived`; every `UserDetailsQueries` read and update and both `AuthorizationQueries` reads skip archived rows; `UserDetailsRepository.archiveUserDetails`; the sign-up look-alike on `uq_user_details_email`; Organization Management leaves archived members out and treats them as outside the organization; tests listed under [Tests](#tests) | — |
-| Archive endpoints (slice 4, round B) | — | Ask (`PUT /user-management/user/archive`, emails a passcode, `429` inside the resend window; no daily cap, which applies to the phone change only) and verify (`PUT /user-management/user/archive/verify`, sets `is_archived` only): Smithy, validator, config, passcode and notice emails, handlers, tests |
+| Archive endpoints (slice 4, round B) | Ask (`PUT /user-management/user/archive`, emails a passcode, `429` inside the resend window; no daily cap, which applies to the phone change only) and verify (`PUT /user-management/user/archive/verify`, sets `is_archived` only): `UserManagementUserArchivePut`/`UserManagementUserArchiveVerifyPut` and their shapes, `UserManagementUserArchiveVerifyPutRequest` with its validator and arbitraries, `OtpType.UserArchive`, `ActionAttemptType.UserArchiveVerifyOTP`, the six `user-archive` config keys, `EmailClient.sendUserArchiveOtpEmail`/`sendUserArchivedEmail` with `UserArchiveOtpHTML`/`UserArchivedHTML`, the two handlers, `GatewayClient` methods and the tests under [Tests](#tests). Code names say "user", never "account" (user decision, issue 607); the email text keeps the agreed customer wording | — |
 | Rename (slice 5) | — | `UserDetailsRepository`/`UserDetailsQueries` → `UserManagementRepository`/`UserManagementQueries` everywhere (last slice); until then the new queries live in `UserDetailsQueries`/`UserDetailsRepository` |
 
 Until a body is implemented, its still-unused constructor dependencies carry `scala.annotation.unused`, because `-Wunused:all` with fatal warnings rejects an unused parameter; each annotation goes when its body uses the dependency. Since slice 3 every `UserManagementService` dependency is used and none carries it.
@@ -72,7 +72,7 @@ All of them run before the request body is validated, so a person who has not fi
 
 `authState.get` → `userDetailsRepository.getUserDetails(userID)` → response from `user_details` only, so a pending phone change is never shown. The types allow three cases that onboarding rules out (`PhoneVerified` always has a row, a name and a number). Each fails `500 UnexpectedError` with its own message:
 
-- `User details not found for userID: [<userID>] or their account is archived`
+- `User details not found for userID: [<userID>] or the user is archived`
 - `Full name not found for userID: [<userID>]`
 - `Phone number not found for userID: [<userID>]`
 
@@ -102,7 +102,7 @@ The steps run in this order (user decision, issue 607). The request never checks
 
 1. Validate `phoneNumber` with `PhoneNumberDomainValidator`. A failure is `400 ValidationError` (`phoneCountryCode`/`phoneNationalNumber`), before any read.
 2. Read the person's own row with `userDetailsRepository.getUserDetails(userID)` (`AuthedUser` carries only the `userID`). The types allow two cases that onboarding rules out (`PhoneVerified` always has a row and a number); each fails `500 UnexpectedError` with the same message as the profile read:
-   - `None` → `User details not found for userID: [<userID>] or their account is archived`;
+   - `None` → `User details not found for userID: [<userID>] or the user is archived`;
    - no phone number → `Phone number not found for userID: [<userID>]`.
 3. **Own number:** the requested `phoneNumberE164` equals the row's current one → `400 ValidationError` with one `InvalidFieldError("phoneNumber", "The phone number is already on this account", Seq(<e164>))`, like Organization Management's handover-to-self rule. Nothing else is read.
 4. **Resend freeze:** read any pending change with `userOtpRepository.getUserOtpByUserID(userID, OtpType.PhoneNumberChange)`, then `timeProvider.instantNow`. If one exists and `instantNow.isBefore(createdAt + otpPhoneNumberChangeResendAtOffset)`, fail `429 TOO_MANY_REQUESTS_ERROR` with `ServiceError.TooManyRequestsError.OtpResendNotAllowedError(userID, OtpType.PhoneNumberChange, <createdAt + resendAtOffset>)`; nothing is counted, texted or written.
@@ -210,12 +210,12 @@ Product rules: epic [step 5, ask](../../pages/epics/09-user-management.md#5-user
 - Wrong tries use `ActionAttemptType.UserArchiveVerifyOTP`.
 - The passcode rules mirror the phone change exactly.
 
-**Ask: `PUT /user-management/user/archive`** (round B), in order, after the middleware (bearer, completed stage):
+**Ask: `PUT /user-management/user/archive`**, in order, after the middleware (bearer, completed stage):
 
 1. `organizationManagementRepository.getUserOrganizations(userID)` (existing: current memberships in active organizations). Any `Owner` role → `403 FORBIDDEN_ERROR` (`ForbiddenError.InvalidAction("archiveUserDetails", "User [<userID>] owns organizations [<organizationIDs>]; hand over ownership or archive them first")`); nothing is sent and nothing changes. This runs before the resend timer is considered. Verify checks it again the same way.
 2. `userOtpRepository.getUserOtpByUserID(userID, OtpType.UserArchive)`. If one exists and `instantNow.isBefore(createdAt + otpUserArchiveResendAtOffset)`, fail `429 TOO_MANY_REQUESTS_ERROR` with `OtpResendNotAllowedError(userID, OtpType.UserArchive, <resend instant>)`, exactly as for the phone change (user decision, issue 607); nothing is sent or written. The phone change's daily cap does not apply to the archive request (user decision, issue 607: the cap was asked for the phone change only).
 3. Otherwise:
-   1. `userDetailsRepository.getUserDetails(userID)` for the email. `None` → the type-forced `500` (`User details not found for userID: [<userID>] or their account is archived`).
+   1. `userDetailsRepository.getUserDetails(userID)` for the email. `None` → the type-forced `500` (`User details not found for userID: [<userID>] or the user is archived`).
    2. `userActionAttemptRepository.deleteUserActionAttempt(userID, UserArchiveVerifyOTP)`: the wrong-try counter is reset only right before a new code goes out, as in the phone change (user decision, issue 607). If the reset fails, the request is `500` and nothing is emailed or stored.
    3. `otpGenerator.generateOtp`.
    4. `emailClient.sendUserArchiveOtpEmail(email, otp)`, retried with `Schedule.recurs(sendUserArchiveOtpEmailMaxRetries) && Schedule.exponential(sendUserArchiveOtpEmailRetryDelay)`. A final failure fails the request (`500`) and nothing is stored (the counter has already been reset), the same "send first, then store" rule as the phone change.
@@ -224,7 +224,7 @@ Product rules: epic [step 5, ask](../../pages/epics/09-user-management.md#5-user
 
    The email is sent in dev mode too, as sign up and forgot password do.
 
-**Verify: `PUT /user-management/user/archive/verify`** (round B), in order, after the middleware:
+**Verify: `PUT /user-management/user/archive/verify`**, in order, after the middleware:
 
 1. Validate `otpID` and `otp` → `400 ValidationError`.
 2. `userOtpRepository.getUserOtp(otpID, userID, OtpType.UserArchive)`; none → `401 UnauthorizedOtp`, nothing deleted, nothing counted.
@@ -279,12 +279,12 @@ It is a pure rename with no behaviour change. `UserDetailsRow`, the `user_detail
 - Smithy: `backend/gateway/core/src/main/smithy/UserManagementService.smithy`, `.../smithy/domain/UserManagement.smithy`
 - Domain requests: `backend/domain/src/main/scala/io/mesazon/domain/gateway/UserManagement.scala` (`UserManagementUserPutRequest(fullName)`, `UserManagementUserPhoneNumberPutRequest(phoneNumber)`, `UserManagementUserPhoneNumberVerifyPutRequest(otpID, otp)`); no new newtypes
 - Shared domain additions:
-  - `OtpType.PhoneNumberChange`;
-  - `ActionAttemptType.PhoneNumberChangeVerifyOTP` and `ActionAttemptType.PhoneNumberChangeRequest`;
+  - `OtpType.PhoneNumberChange` and `OtpType.UserArchive`;
+  - `ActionAttemptType.PhoneNumberChangeVerifyOTP`, `ActionAttemptType.PhoneNumberChangeRequest` and `ActionAttemptType.UserArchiveVerifyOTP`;
   - `ServiceError.TooManyRequestsError` (`OtpResendNotAllowedError`, `OtpRequestLimitReachedError`) for the `429`;
   - `UserOtpData` (`backend/domain/src/main/scala/io/mesazon/domain/gateway/UserOtpData.scala`: `enum UserOtpData { case PhoneNumberChange(phoneNumber: PhoneNumber) }`).
-- Validator: `validation/service/UserManagementRequestValidator.scala` (`validatedUserManagementUserPutRequest`, `validatedUserManagementUserPhoneNumberPutRequest`, `validatedUserManagementUserPhoneNumberVerifyPutRequest`; depends on `PhoneNumberDomainValidator`). The GET has no input and no validator.
-- Service: `service/UserManagementService.scala` (`.local`/`.observed`/`.live`), depending on `UserManagementConfig`, `AuthState`, `UserDetailsRepository`, `UserOtpRepository`, `UserActionAttemptRepository`, `TwilioClient`, `TimeProvider`, `OtpGenerator` and `UserManagementRequestValidator`, plus `OrganizationManagementRepository`, `UserTokenRepository` and `EmailClient` from slice 4. It is wired in `Main.scala`, `HttpApp.externalSmithyRoutes` and the Smithy docs list.
+- Validator: `validation/service/UserManagementRequestValidator.scala` (`validatedUserManagementUserPutRequest`, `validatedUserManagementUserPhoneNumberPutRequest`, `validatedUserManagementUserPhoneNumberVerifyPutRequest`, `validatedUserManagementUserArchiveVerifyPutRequest`; depends on `PhoneNumberDomainValidator`). The GET and the archive ask have no input and no validator.
+- Service: `service/UserManagementService.scala` (`.local`/`.observed`/`.live`), depending on `UserManagementConfig`, `AuthState`, `UserDetailsRepository`, `UserOtpRepository`, `UserActionAttemptRepository`, `TwilioClient`, `TimeProvider`, `OtpGenerator` and `UserManagementRequestValidator`, plus `OrganizationManagementRepository` (the ownership check) and `EmailClient` (the archive passcode and notice) from slice 4. Emails: `clients/EmailClient.scala` with `twirl/UserArchiveOtpHTML.scala.html` and `twirl/UserArchivedHTML.scala.html`. It is wired in `Main.scala`, `HttpApp.externalSmithyRoutes` and the Smithy docs list.
 - Config: `config/UserManagementConfig.scala`, block `user-management` in `gateway/core/src/main/resources/application.conf`:
 
 | Key | Default | Env override |
@@ -302,7 +302,7 @@ Every override is optional, so Terraform needs no change. The onboarding keys ar
 
 ## Tests
 
-Built for the profile, name and phone-change endpoints (slices 1–3) and for archived accounts (slice 4, round A); the archive endpoint tests are planned for round B. Each layer proves the rules listed.
+Built for the profile, name and phone-change endpoints (slices 1–3), for archived accounts (slice 4, round A) and for the archive endpoints (slice 4, round B). Each layer proves the rules listed.
 
 - **Unit** `unit/validation/service/UserManagementRequestValidatorSpec.scala`: round-trip and accumulation for each of the three validators. Phone edge cases stay in `PhoneNumberDomainValidatorSpec`.
 - **Integration**
@@ -359,15 +359,17 @@ Built for the profile, name and phone-change endpoints (slices 1–3) and for ar
     - `OrganizationManagementApiSpec`: an archived member left out of the read; role change, removal and handover each `403`, with every membership unchanged.
     - Not tested: refresh for an archived account. It still succeeds, because the refresh flow is unchanged; a test would pin behaviour nobody asked for.
   - **Test data:** `arbUserDetailsRow` generates `isArchived = false`. An archived row is only ever an explicit `.copy(isArchived = true)`; otherwise every seeded user would randomly be archived.
-- **Archive endpoints (slice 4, round B, planned):**
+- **Archive endpoints (slice 4, round B, built):**
+  - **Unit** `unit/validation/service/UserManagementRequestValidatorSpec`: the archive verify request round-trips; an invalid OTP gives the `otp` field error.
+  - **Integration** `it/EmailClientSpec`: `sendUserArchiveOtpEmail` and `sendUserArchivedEmail` each deliver one email to MailHog.
   - **Functional** `fun/UserManagementServiceSpec`:
-    - ask: passcode issued (call order: ownership read, passcode read, details, counter reset, generate, email, store); owner `403` (nothing after it called); early repeat inside the resend window `429` (nothing sent or stored), the resend boundary at exactly `createdAt + 30s`, after expiry; passcode email retried then sent; final email failure (`500`, nothing stored).
-    - verify: the archive call sequence (details, ownership read, archive, notice); unknown or replaced id `401` (nothing deleted or counted); too many tries `401` (deleted, code not checked); expired `401` (deleted); the expiry boundary; wrong `400`; dev code accepted; the last allowed attempt succeeding; owner at verify `403` (passcode kept, nothing after the ownership read); notice email failure tolerated (`maxRetries + 1` calls, still `204`); dependency failures propagated.
-  - **Integration** `it/EmailClientSpec`: `sendUserArchiveOtpEmail` and `sendUserArchivedEmail`.
-  - **Acceptance** `it/UserManagementApiSpec`:
-    - ask: success (passcode stored with `data = None`, both timers, one email, account unchanged); after the resend timer (a new passcode and email, counter reset); before the resend timer `429` (no email, nothing stored); allowed when the only owned organization is archived; `403` when owning an active organization, also inside the resend window (nothing stored, no email).
-    - verify: success (only `is_archived` set; memberships, tokens, passcodes and counters unchanged; one notice email); the last allowed attempt; `400` wrong code (passcode kept); `400` validation; `401` expired (deleted); `401` too many tries (deleted); `401` replaced or unknown id; `401` nothing pending; `401` another account's id; `401` the person's own passcode of another type; `403` owning an active organization again (nothing changed, passcode kept, no email).
-    - phone change: verify switches to an archived account's number (no `409`).
+    - ask: passcode issued with no organization owned (call order: ownership read, passcode read, clock, details, counter reset, generate, email, store); the resend boundary at exactly `createdAt + 30s`; the passcode email retried then sent (`maxRetries + 1` calls); owner of an active organization `403` with nothing after the ownership read; early repeat inside the resend window `429`; missing user details `500`; final email failure (`500`, nothing stored after the counter reset).
+    - verify: the archive call sequence (passcode read, counter, clock, details, ownership read, archive, notice) with nothing deleted; the expiry boundary; the last allowed attempt; the dev code; the notice email failing after every retry (`maxRetries + 1` calls, still `204`); wrong `400` (nothing deleted); validation `400`; unknown id `401` (nothing counted or deleted); too many tries `401` (deleted, code not checked); expired `401` (deleted); owner at verify `403` (passcode kept, nothing archived); missing user details `500`.
+  - **Acceptance** `it/UserManagementApiSpec` (MailHog cleared and organization and token tables truncated before each test):
+    - ask: success (one stored `UserArchive` passcode with `data = None`, 45 s apart from its creation, both timers, one email, user unchanged); after the resend timer (a new passcode and email, the wrong-try counter reset); allowed when the only owned organization is archived; `403` when owning an active organization, also inside the resend window (nothing stored, no email); `429` before the resend timer (no email, nothing changed).
+    - verify: success (only `is_archived` and `updated_at` set; the membership, token, passcode and counter kept, the counter counting the try; one notice email); the last allowed attempt; `400` wrong code (passcode kept, try counted); `400` validation; `401` expired (deleted); `401` too many tries (deleted); `401` replaced or unknown id; `401` nothing waiting; `401` another user's archive passcode; `401` the user's own passcode of another type; `403` owning an active organization again (passcode kept, try counted, no email).
+    - phone change: verify switches to a number an archived user still holds (no `409`).
+    - the middleware section covers all six endpoints in each gate.
 - **Not covered at acceptance, by design**: that the text is actually sent, to which number, and that none is sent on an early request. As in onboarding, the acceptance suite does not read WireMock's journal. `fun/UserManagementServiceSpec` proves when the service sends, and `it/TwilioClientSpec` proves the request itself.
 
 **Test data:**

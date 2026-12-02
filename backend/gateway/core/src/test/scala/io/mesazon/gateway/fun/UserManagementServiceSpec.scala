@@ -3,10 +3,15 @@ package io.mesazon.gateway.fun
 import io.mesazon.clock.TimeProvider
 import io.mesazon.domain.gateway.*
 import io.mesazon.domain.gateway.ServiceError.BadRequestError.InvalidFieldError
-import io.mesazon.gateway.clients.TwilioClient
+import io.mesazon.gateway.clients.{EmailClient, TwilioClient}
 import io.mesazon.gateway.config.*
 import io.mesazon.gateway.repository.domain.*
-import io.mesazon.gateway.repository.{UserActionAttemptRepository, UserDetailsRepository, UserOtpRepository}
+import io.mesazon.gateway.repository.{
+  OrganizationManagementRepository,
+  UserActionAttemptRepository,
+  UserDetailsRepository,
+  UserOtpRepository,
+}
 import io.mesazon.gateway.service.*
 import io.mesazon.gateway.smithy
 import io.mesazon.gateway.state.AuthState
@@ -77,7 +82,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           serviceError = userManagementUserGetResult.left.value
 
           _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-            s"User details not found for userID: [${authedUser.userID}] or their account is archived"
+            s"User details not found for userID: [${authedUser.userID}] or the user is archived"
           )
         } yield ()
       }
@@ -989,7 +994,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
             serviceError = userManagementUserPhoneNumberPutRequestResult.left.value
 
             _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
-              s"User details not found for userID: [${authedUser.userID}] or their account is archived"
+              s"User details not found for userID: [${authedUser.userID}] or the user is archived"
             )
           } yield ()
       }
@@ -2298,6 +2303,1000 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
           } yield ()
       }
     }
+
+    "userManagementUserArchivePut" should {
+      "successfully email a new passcode and store it when none is pending, owning no active organization" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow                         = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser                         = arbitrarySample[AuthedUser]
+            userDetailsRow                     = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+            organizationAndUserDetailsRowAdmin = arbitrarySample[OrganizationAndUserDetailsRow]
+              .copy(userRole = OrganizationUserRole.Admin)
+            otp           = arbitrarySample[Otp]
+            userOtpRowNew = arbitrarySample[UserOtpRow].copy(
+              userID = authedUser.userID,
+              otp = otp,
+              otpType = OtpType.UserArchive,
+              data = None,
+            )
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              organizationManagementRepositoryMock.getUserOrganizations
+                .expects(authedUser.userID)
+                .returningZIO(List(organizationAndUserDetailsRowAdmin))
+                .once(),
+              userOtpRepositoryMock.getUserOtpByUserID
+                .expects(authedUser.userID, OtpType.UserArchive)
+                .returningZIO(None)
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+              userDetailsRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+                .returnsZIOUnit
+                .once(),
+              (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
+              emailClientMock.sendUserArchiveOtpEmail
+                .expects(userDetailsRow.email, otp)
+                .returnsZIOUnit
+                .once(),
+              userOtpRepositoryMock.upsertUserOtp
+                .expects(
+                  authedUser.userID,
+                  OtpType.UserArchive,
+                  otp,
+                  ExpiresAt(instantNow.plusSeconds(userManagementConfig.otpUserArchiveExpiresAtOffset.toSeconds)),
+                  None,
+                )
+                .returningZIO(userOtpRowNew)
+                .once(),
+            )
+
+            userManagementUserArchivePutResponse <- userManagementService.userManagementUserArchivePut()
+
+            _ = userManagementUserArchivePutResponse shouldBe smithy.UserManagementUserArchivePutResponse(
+              otpID = userOtpRowNew.otpID.value,
+              otpExpiresInSeconds = userManagementConfig.otpUserArchiveExpiresAtOffset.toSeconds,
+              otpResendInSeconds = userManagementConfig.otpUserArchiveResendAtOffset.toSeconds,
+            )
+          } yield ()
+      }
+
+      "successfully email a new passcode and replace the pending one once the resend timer has run out, at exactly its end" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow        = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser        = arbitrarySample[AuthedUser]
+            userDetailsRow    = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+            createdAtPending  = instantNow.minusSeconds(userManagementConfig.otpUserArchiveResendAtOffset.toSeconds)
+            userOtpRowPending = arbitrarySample[UserOtpRow].copy(
+              userID = authedUser.userID,
+              otpType = OtpType.UserArchive,
+              data = None,
+              createdAt = CreatedAt(createdAtPending),
+              updatedAt = UpdatedAt(createdAtPending),
+              expiresAt = ExpiresAt(
+                createdAtPending.plusSeconds(userManagementConfig.otpUserArchiveExpiresAtOffset.toSeconds)
+              ),
+            )
+            otp           = arbitrarySample[Otp]
+            userOtpRowNew = arbitrarySample[UserOtpRow].copy(
+              userID = authedUser.userID,
+              otp = otp,
+              otpType = OtpType.UserArchive,
+              data = None,
+            )
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              organizationManagementRepositoryMock.getUserOrganizations
+                .expects(authedUser.userID)
+                .returningZIO(Nil)
+                .once(),
+              userOtpRepositoryMock.getUserOtpByUserID
+                .expects(authedUser.userID, OtpType.UserArchive)
+                .returningZIO(Some(userOtpRowPending))
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+              userDetailsRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+                .returnsZIOUnit
+                .once(),
+              (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
+              emailClientMock.sendUserArchiveOtpEmail
+                .expects(userDetailsRow.email, otp)
+                .returnsZIOUnit
+                .once(),
+              userOtpRepositoryMock.upsertUserOtp
+                .expects(
+                  authedUser.userID,
+                  OtpType.UserArchive,
+                  otp,
+                  ExpiresAt(instantNow.plusSeconds(userManagementConfig.otpUserArchiveExpiresAtOffset.toSeconds)),
+                  None,
+                )
+                .returningZIO(userOtpRowNew)
+                .once(),
+            )
+
+            userManagementUserArchivePutResponse <- userManagementService.userManagementUserArchivePut()
+
+            _ = userManagementUserArchivePutResponse shouldBe smithy.UserManagementUserArchivePutResponse(
+              otpID = userOtpRowNew.otpID.value,
+              otpExpiresInSeconds = userManagementConfig.otpUserArchiveExpiresAtOffset.toSeconds,
+              otpResendInSeconds = userManagementConfig.otpUserArchiveResendAtOffset.toSeconds,
+            )
+          } yield ()
+      }
+
+      "successfully email a new passcode after the email fails and is retried" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser     = arbitrarySample[AuthedUser]
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+          otp            = arbitrarySample[Otp]
+          userOtpRowNew  = arbitrarySample[UserOtpRow].copy(
+            userID = authedUser.userID,
+            otp = otp,
+            otpType = OtpType.UserArchive,
+            data = None,
+          )
+
+          sendUserArchiveOtpEmailCounter <- counterRef
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            organizationManagementRepositoryMock.getUserOrganizations
+              .expects(authedUser.userID)
+              .returningZIO(Nil)
+              .once(),
+            userOtpRepositoryMock.getUserOtpByUserID
+              .expects(authedUser.userID, OtpType.UserArchive)
+              .returningZIO(None)
+              .once(),
+            (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            userDetailsRepositoryMock.getUserDetails
+              .expects(authedUser.userID)
+              .returningZIO(Some(userDetailsRow))
+              .once(),
+            userActionAttemptRepositoryMock.deleteUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+              .returnsZIOUnit
+              .once(),
+            (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
+            emailClientMock.sendUserArchiveOtpEmail
+              .expects(userDetailsRow.email, otp)
+              .returns(
+                sendUserArchiveOtpEmailCounter.incrementAndGet.flatMap(sendUserArchiveOtpEmailCount =>
+                  ZIO
+                    .when(sendUserArchiveOtpEmailCount <= userManagementConfig.sendUserArchiveOtpEmailMaxRetries)(
+                      ZIO.fail(ServiceError.InternalServerError.UnexpectedError("Failed to send email"))
+                    )
+                    .unit
+                )
+              )
+              .once(),
+            userOtpRepositoryMock.upsertUserOtp
+              .expects(
+                authedUser.userID,
+                OtpType.UserArchive,
+                otp,
+                ExpiresAt(instantNow.plusSeconds(userManagementConfig.otpUserArchiveExpiresAtOffset.toSeconds)),
+                None,
+              )
+              .returningZIO(userOtpRowNew)
+              .once(),
+          )
+
+          userManagementUserArchivePutResponse <- userManagementService.userManagementUserArchivePut()
+
+          _ = userManagementUserArchivePutResponse shouldBe smithy.UserManagementUserArchivePutResponse(
+            otpID = userOtpRowNew.otpID.value,
+            otpExpiresInSeconds = userManagementConfig.otpUserArchiveExpiresAtOffset.toSeconds,
+            otpResendInSeconds = userManagementConfig.otpUserArchiveResendAtOffset.toSeconds,
+          )
+
+          sendUserArchiveOtpEmailCount <- sendUserArchiveOtpEmailCounter.get
+
+          _ = sendUserArchiveOtpEmailCount shouldBe userManagementConfig.sendUserArchiveOtpEmailMaxRetries + 1
+        } yield ()
+      }
+
+      "fail with a ForbiddenError when the user owns an active organization, reading, emailing and storing nothing else" in withContext {
+        context =>
+          import context.*
+
+          for {
+            authedUser                         = arbitrarySample[AuthedUser]
+            organizationAndUserDetailsRowOwner = arbitrarySample[OrganizationAndUserDetailsRow]
+              .copy(userRole = OrganizationUserRole.Owner)
+            organizationAndUserDetailsRowUser = arbitrarySample[OrganizationAndUserDetailsRow]
+              .copy(userRole = OrganizationUserRole.User)
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              organizationManagementRepositoryMock.getUserOrganizations
+                .expects(authedUser.userID)
+                .returningZIO(List(organizationAndUserDetailsRowOwner, organizationAndUserDetailsRowUser))
+                .once(),
+            )
+
+            userManagementUserArchivePutResult <- userManagementService.userManagementUserArchivePut().either
+            serviceError = userManagementUserArchivePutResult.left.value
+
+            _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
+              "archiveUserDetails",
+              s"User [${authedUser.userID}] owns organizations [${organizationAndUserDetailsRowOwner.organizationID}]; hand over ownership or archive them first",
+            )
+          } yield ()
+      }
+
+      "fail with an OtpResendNotAllowedError when asked again before the resend timer runs out, emailing and storing nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow        = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser        = arbitrarySample[AuthedUser]
+            createdAtPending  = instantNow.minusSeconds(10)
+            userOtpRowPending = arbitrarySample[UserOtpRow].copy(
+              userID = authedUser.userID,
+              otpType = OtpType.UserArchive,
+              data = None,
+              createdAt = CreatedAt(createdAtPending),
+              updatedAt = UpdatedAt(createdAtPending),
+              expiresAt = ExpiresAt(
+                createdAtPending.plusSeconds(userManagementConfig.otpUserArchiveExpiresAtOffset.toSeconds)
+              ),
+            )
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              organizationManagementRepositoryMock.getUserOrganizations
+                .expects(authedUser.userID)
+                .returningZIO(Nil)
+                .once(),
+              userOtpRepositoryMock.getUserOtpByUserID
+                .expects(authedUser.userID, OtpType.UserArchive)
+                .returningZIO(Some(userOtpRowPending))
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            )
+
+            userManagementUserArchivePutResult <- userManagementService.userManagementUserArchivePut().either
+            serviceError = userManagementUserArchivePutResult.left.value
+
+            _ = serviceError shouldBe ServiceError.TooManyRequestsError.OtpResendNotAllowedError(
+              authedUser.userID,
+              OtpType.UserArchive,
+              createdAtPending.plusSeconds(userManagementConfig.otpUserArchiveResendAtOffset.toSeconds),
+            )
+          } yield ()
+      }
+
+      "fail with an UnexpectedError when the user details do not exist, emailing and storing nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser = arbitrarySample[AuthedUser]
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              organizationManagementRepositoryMock.getUserOrganizations
+                .expects(authedUser.userID)
+                .returningZIO(Nil)
+                .once(),
+              userOtpRepositoryMock.getUserOtpByUserID
+                .expects(authedUser.userID, OtpType.UserArchive)
+                .returningZIO(None)
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+              userDetailsRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(None)
+                .once(),
+            )
+
+            userManagementUserArchivePutResult <- userManagementService.userManagementUserArchivePut().either
+            serviceError = userManagementUserArchivePutResult.left.value
+
+            _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
+              s"User details not found for userID: [${authedUser.userID}] or the user is archived"
+            )
+          } yield ()
+      }
+
+      "fail with an UnexpectedError when the passcode email fails after every retry, storing nothing after resetting the counter" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow        = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser        = arbitrarySample[AuthedUser]
+            userDetailsRow    = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+            otp               = arbitrarySample[Otp]
+            serviceErrorEmail = ServiceError.InternalServerError.UnexpectedError("Failed to send email")
+
+            sendUserArchiveOtpEmailCounter <- counterRef
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              organizationManagementRepositoryMock.getUserOrganizations
+                .expects(authedUser.userID)
+                .returningZIO(Nil)
+                .once(),
+              userOtpRepositoryMock.getUserOtpByUserID
+                .expects(authedUser.userID, OtpType.UserArchive)
+                .returningZIO(None)
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+              userDetailsRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+                .returnsZIOUnit
+                .once(),
+              (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
+              emailClientMock.sendUserArchiveOtpEmail
+                .expects(userDetailsRow.email, otp)
+                .returns(sendUserArchiveOtpEmailCounter.incrementAndGet *> ZIO.fail(serviceErrorEmail))
+                .once(),
+            )
+
+            userManagementUserArchivePutResult <- userManagementService.userManagementUserArchivePut().either
+            serviceError = userManagementUserArchivePutResult.left.value
+
+            _ = serviceError shouldBe serviceErrorEmail
+
+            sendUserArchiveOtpEmailCount <- sendUserArchiveOtpEmailCounter.get
+
+            _ = sendUserArchiveOtpEmailCount shouldBe userManagementConfig.sendUserArchiveOtpEmailMaxRetries + 1
+          } yield ()
+      }
+    }
+
+    "userManagementUserArchiveVerifyPut" should {
+      "successfully archive the user and email the notice, deleting nothing" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser     = arbitrarySample[AuthedUser]
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+          userOtpRow     = arbitrarySample[UserOtpRow].copy(
+            userID = authedUser.userID,
+            otp = Otp.assume("ABC123"),
+            otpType = OtpType.UserArchive,
+            data = None,
+            expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
+          )
+          userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+          userManagementUserArchiveVerifyPutRequestSmithy = smithy.UserManagementUserArchiveVerifyPutRequest(
+            otpID = userOtpRow.otpID.value,
+            otp = userOtpRow.otp.value,
+          )
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userOtpRepositoryMock.getUserOtp
+              .expects(userOtpRow.otpID, authedUser.userID, OtpType.UserArchive)
+              .returningZIO(Some(userOtpRow))
+              .once(),
+            userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+              .returningZIO(userActionAttemptRow)
+              .once(),
+            (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            userDetailsRepositoryMock.getUserDetails
+              .expects(authedUser.userID)
+              .returningZIO(Some(userDetailsRow))
+              .once(),
+            organizationManagementRepositoryMock.getUserOrganizations
+              .expects(authedUser.userID)
+              .returningZIO(Nil)
+              .once(),
+            userDetailsRepositoryMock.archiveUserDetails
+              .expects(authedUser.userID)
+              .returnsZIOUnit
+              .once(),
+            emailClientMock.sendUserArchivedEmail
+              .expects(userDetailsRow.email)
+              .returnsZIOUnit
+              .once(),
+          )
+
+          _ <- userManagementService.userManagementUserArchiveVerifyPut(
+            userManagementUserArchiveVerifyPutRequestSmithy
+          )
+        } yield ()
+      }
+
+      "successfully archive the user with a passcode at exactly its expiry" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser     = arbitrarySample[AuthedUser]
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+          userOtpRow     = arbitrarySample[UserOtpRow].copy(
+            userID = authedUser.userID,
+            otp = Otp.assume("ABC123"),
+            otpType = OtpType.UserArchive,
+            data = None,
+            expiresAt = ExpiresAt(instantNow),
+          )
+          userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+          userManagementUserArchiveVerifyPutRequestSmithy = smithy.UserManagementUserArchiveVerifyPutRequest(
+            otpID = userOtpRow.otpID.value,
+            otp = userOtpRow.otp.value,
+          )
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userOtpRepositoryMock.getUserOtp
+              .expects(userOtpRow.otpID, authedUser.userID, OtpType.UserArchive)
+              .returningZIO(Some(userOtpRow))
+              .once(),
+            userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+              .returningZIO(userActionAttemptRow)
+              .once(),
+            (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            userDetailsRepositoryMock.getUserDetails
+              .expects(authedUser.userID)
+              .returningZIO(Some(userDetailsRow))
+              .once(),
+            organizationManagementRepositoryMock.getUserOrganizations
+              .expects(authedUser.userID)
+              .returningZIO(Nil)
+              .once(),
+            userDetailsRepositoryMock.archiveUserDetails
+              .expects(authedUser.userID)
+              .returnsZIOUnit
+              .once(),
+            emailClientMock.sendUserArchivedEmail
+              .expects(userDetailsRow.email)
+              .returnsZIOUnit
+              .once(),
+          )
+
+          _ <- userManagementService.userManagementUserArchiveVerifyPut(
+            userManagementUserArchiveVerifyPutRequestSmithy
+          )
+        } yield ()
+      }
+
+      "successfully archive the user on the last allowed attempt" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser     = arbitrarySample[AuthedUser]
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+          userOtpRow     = arbitrarySample[UserOtpRow].copy(
+            userID = authedUser.userID,
+            otp = Otp.assume("ABC123"),
+            otpType = OtpType.UserArchive,
+            data = None,
+            expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
+          )
+          userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+            attempts = Attempts.assume(userManagementConfig.otpVerifyAttemptsMaxRetries),
+          )
+          userManagementUserArchiveVerifyPutRequestSmithy = smithy.UserManagementUserArchiveVerifyPutRequest(
+            otpID = userOtpRow.otpID.value,
+            otp = userOtpRow.otp.value,
+          )
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userOtpRepositoryMock.getUserOtp
+              .expects(userOtpRow.otpID, authedUser.userID, OtpType.UserArchive)
+              .returningZIO(Some(userOtpRow))
+              .once(),
+            userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+              .returningZIO(userActionAttemptRow)
+              .once(),
+            (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            userDetailsRepositoryMock.getUserDetails
+              .expects(authedUser.userID)
+              .returningZIO(Some(userDetailsRow))
+              .once(),
+            organizationManagementRepositoryMock.getUserOrganizations
+              .expects(authedUser.userID)
+              .returningZIO(Nil)
+              .once(),
+            userDetailsRepositoryMock.archiveUserDetails
+              .expects(authedUser.userID)
+              .returnsZIOUnit
+              .once(),
+            emailClientMock.sendUserArchivedEmail
+              .expects(userDetailsRow.email)
+              .returnsZIOUnit
+              .once(),
+          )
+
+          _ <- userManagementService.userManagementUserArchiveVerifyPut(
+            userManagementUserArchiveVerifyPutRequestSmithy
+          )
+        } yield ()
+      }
+
+      "successfully archive the user with the dev passcode in dev mode" in withDevContext { context =>
+        import context.*
+
+        for {
+          instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser     = arbitrarySample[AuthedUser]
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+          userOtpRow     = arbitrarySample[UserOtpRow].copy(
+            userID = authedUser.userID,
+            otp = Otp.assume("ABC123"),
+            otpType = OtpType.UserArchive,
+            data = None,
+            expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
+          )
+          userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+          userManagementUserArchiveVerifyPutRequestSmithy = smithy.UserManagementUserArchiveVerifyPutRequest(
+            otpID = userOtpRow.otpID.value,
+            otp = "123QWE",
+          )
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userOtpRepositoryMock.getUserOtp
+              .expects(userOtpRow.otpID, authedUser.userID, OtpType.UserArchive)
+              .returningZIO(Some(userOtpRow))
+              .once(),
+            userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+              .returningZIO(userActionAttemptRow)
+              .once(),
+            (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            userDetailsRepositoryMock.getUserDetails
+              .expects(authedUser.userID)
+              .returningZIO(Some(userDetailsRow))
+              .once(),
+            organizationManagementRepositoryMock.getUserOrganizations
+              .expects(authedUser.userID)
+              .returningZIO(Nil)
+              .once(),
+            userDetailsRepositoryMock.archiveUserDetails
+              .expects(authedUser.userID)
+              .returnsZIOUnit
+              .once(),
+            emailClientMock.sendUserArchivedEmail
+              .expects(userDetailsRow.email)
+              .returnsZIOUnit
+              .once(),
+          )
+
+          _ <- userManagementService.userManagementUserArchiveVerifyPut(
+            userManagementUserArchiveVerifyPutRequestSmithy
+          )
+        } yield ()
+      }
+
+      "successfully archive the user even when the notice email fails after every retry" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser     = arbitrarySample[AuthedUser]
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+          userOtpRow     = arbitrarySample[UserOtpRow].copy(
+            userID = authedUser.userID,
+            otp = Otp.assume("ABC123"),
+            otpType = OtpType.UserArchive,
+            data = None,
+            expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
+          )
+          userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+          userManagementUserArchiveVerifyPutRequestSmithy = smithy.UserManagementUserArchiveVerifyPutRequest(
+            otpID = userOtpRow.otpID.value,
+            otp = userOtpRow.otp.value,
+          )
+
+          sendUserArchivedEmailCounter <- counterRef
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userOtpRepositoryMock.getUserOtp
+              .expects(userOtpRow.otpID, authedUser.userID, OtpType.UserArchive)
+              .returningZIO(Some(userOtpRow))
+              .once(),
+            userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+              .returningZIO(userActionAttemptRow)
+              .once(),
+            (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            userDetailsRepositoryMock.getUserDetails
+              .expects(authedUser.userID)
+              .returningZIO(Some(userDetailsRow))
+              .once(),
+            organizationManagementRepositoryMock.getUserOrganizations
+              .expects(authedUser.userID)
+              .returningZIO(Nil)
+              .once(),
+            userDetailsRepositoryMock.archiveUserDetails
+              .expects(authedUser.userID)
+              .returnsZIOUnit
+              .once(),
+            emailClientMock.sendUserArchivedEmail
+              .expects(userDetailsRow.email)
+              .returns(
+                sendUserArchivedEmailCounter.incrementAndGet *> ZIO.fail(
+                  ServiceError.InternalServerError.UnexpectedError("Failed to send email")
+                )
+              )
+              .once(),
+          )
+
+          _ <- userManagementService.userManagementUserArchiveVerifyPut(
+            userManagementUserArchiveVerifyPutRequestSmithy
+          )
+
+          sendUserArchivedEmailCount <- sendUserArchivedEmailCounter.get
+
+          _ = sendUserArchivedEmailCount shouldBe userManagementConfig.sendUserArchivedEmailMaxRetries + 1
+        } yield ()
+      }
+
+      "fail with an OtpVerifyError when the passcode is wrong, deleting and archiving nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser = arbitrarySample[AuthedUser]
+            userOtpRow = arbitrarySample[UserOtpRow].copy(
+              userID = authedUser.userID,
+              otp = Otp.assume("ABC123"),
+              otpType = OtpType.UserArchive,
+              data = None,
+              expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
+            )
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = authedUser.userID,
+              actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+              attempts = Attempts.assume(1),
+            )
+            userManagementUserArchiveVerifyPutRequestSmithy = smithy.UserManagementUserArchiveVerifyPutRequest(
+              otpID = userOtpRow.otpID.value,
+              otp = "XYZ789",
+            )
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userOtpRepositoryMock.getUserOtp
+                .expects(userOtpRow.otpID, authedUser.userID, OtpType.UserArchive)
+                .returningZIO(Some(userOtpRow))
+                .once(),
+              userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+                .returningZIO(userActionAttemptRow)
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            )
+
+            userManagementUserArchiveVerifyPutResult <- userManagementService
+              .userManagementUserArchiveVerifyPut(userManagementUserArchiveVerifyPutRequestSmithy)
+              .either
+            serviceError = userManagementUserArchiveVerifyPutResult.left.value
+
+            _ = serviceError shouldBe ServiceError.BadRequestError.OtpVerifyError(
+              s"Wrong OTP provided for otpID: [${userOtpRow.otpID}]"
+            )
+          } yield ()
+      }
+
+      "fail with a ValidationError when the OTP is invalid, reading nothing" in withContext { context =>
+        import context.*
+
+        for {
+          authedUser                                      = arbitrarySample[AuthedUser]
+          userManagementUserArchiveVerifyPutRequestSmithy =
+            arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest].copy(otp = "invalid-otp")
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once()
+          )
+
+          userManagementUserArchiveVerifyPutResult <- userManagementService
+            .userManagementUserArchiveVerifyPut(userManagementUserArchiveVerifyPutRequestSmithy)
+            .either
+          serviceError = userManagementUserArchiveVerifyPutResult.left.value
+
+          _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
+            invalidFields = List(InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("invalid-otp")))
+          )
+        } yield ()
+      }
+
+      "fail with an OtpVerificationFailedError when no user archive passcode of the user matches the OTP ID, counting and deleting nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            authedUser                                      = arbitrarySample[AuthedUser]
+            userManagementUserArchiveVerifyPutRequestSmithy =
+              arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userOtpRepositoryMock.getUserOtp
+                .expects(
+                  OtpID.assume(userManagementUserArchiveVerifyPutRequestSmithy.otpID),
+                  authedUser.userID,
+                  OtpType.UserArchive,
+                )
+                .returningZIO(None)
+                .once(),
+            )
+
+            userManagementUserArchiveVerifyPutResult <- userManagementService
+              .userManagementUserArchiveVerifyPut(userManagementUserArchiveVerifyPutRequestSmithy)
+              .either
+            serviceError = userManagementUserArchiveVerifyPutResult.left.value
+
+            _ = serviceError shouldBe ServiceError.UnauthorizedError.OtpVerificationFailedError(
+              s"No OTP found for otpID: [${userManagementUserArchiveVerifyPutRequestSmithy.otpID}]"
+            )
+          } yield ()
+      }
+
+      "fail with an OtpVerificationFailedError and delete the passcode when the attempts are over the limit, without checking the passcode" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser = arbitrarySample[AuthedUser]
+            userOtpRow = arbitrarySample[UserOtpRow].copy(
+              userID = authedUser.userID,
+              otp = Otp.assume("ABC123"),
+              otpType = OtpType.UserArchive,
+              data = None,
+              expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
+            )
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = authedUser.userID,
+              actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+              attempts = Attempts.assume(userManagementConfig.otpVerifyAttemptsMaxRetries + 1),
+            )
+            userManagementUserArchiveVerifyPutRequestSmithy = smithy.UserManagementUserArchiveVerifyPutRequest(
+              otpID = userOtpRow.otpID.value,
+              otp = userOtpRow.otp.value,
+            )
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userOtpRepositoryMock.getUserOtp
+                .expects(userOtpRow.otpID, authedUser.userID, OtpType.UserArchive)
+                .returningZIO(Some(userOtpRow))
+                .once(),
+              userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+                .returningZIO(userActionAttemptRow)
+                .once(),
+              userOtpRepositoryMock.deleteUserOtp
+                .expects(userOtpRow.otpID, authedUser.userID, OtpType.UserArchive)
+                .returnsZIOUnit
+                .once(),
+            )
+
+            userManagementUserArchiveVerifyPutResult <- userManagementService
+              .userManagementUserArchiveVerifyPut(userManagementUserArchiveVerifyPutRequestSmithy)
+              .either
+            serviceError = userManagementUserArchiveVerifyPutResult.left.value
+
+            _ = serviceError shouldBe ServiceError.UnauthorizedError.OtpVerificationFailedError(
+              s"OTP validation attempts exceeded for otpID: [${userOtpRow.otpID}]: attempts [${userActionAttemptRow.attempts.value}] reached max [${userManagementConfig.otpVerifyAttemptsMaxRetries}]"
+            )
+          } yield ()
+      }
+
+      "fail with an OtpVerificationFailedError and delete the passcode when it has expired" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser = arbitrarySample[AuthedUser]
+          userOtpRow = arbitrarySample[UserOtpRow].copy(
+            userID = authedUser.userID,
+            otp = Otp.assume("ABC123"),
+            otpType = OtpType.UserArchive,
+            data = None,
+            expiresAt = ExpiresAt(instantNow.minusMillis(1)),
+          )
+          userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+          userManagementUserArchiveVerifyPutRequestSmithy = smithy.UserManagementUserArchiveVerifyPutRequest(
+            otpID = userOtpRow.otpID.value,
+            otp = userOtpRow.otp.value,
+          )
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userOtpRepositoryMock.getUserOtp
+              .expects(userOtpRow.otpID, authedUser.userID, OtpType.UserArchive)
+              .returningZIO(Some(userOtpRow))
+              .once(),
+            userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+              .returningZIO(userActionAttemptRow)
+              .once(),
+            (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            userOtpRepositoryMock.deleteUserOtp
+              .expects(userOtpRow.otpID, authedUser.userID, OtpType.UserArchive)
+              .returnsZIOUnit
+              .once(),
+          )
+
+          userManagementUserArchiveVerifyPutResult <- userManagementService
+            .userManagementUserArchiveVerifyPut(userManagementUserArchiveVerifyPutRequestSmithy)
+            .either
+          serviceError = userManagementUserArchiveVerifyPutResult.left.value
+
+          _ = serviceError shouldBe ServiceError.UnauthorizedError.OtpVerificationFailedError(
+            s"Expired OTP provided for otpID: [${userOtpRow.otpID}]"
+          )
+        } yield ()
+      }
+
+      "fail with a ForbiddenError when the user owns an active organization again, keeping the passcode and archiving nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser     = arbitrarySample[AuthedUser]
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+            userOtpRow     = arbitrarySample[UserOtpRow].copy(
+              userID = authedUser.userID,
+              otp = Otp.assume("ABC123"),
+              otpType = OtpType.UserArchive,
+              data = None,
+              expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
+            )
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = authedUser.userID,
+              actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+              attempts = Attempts.assume(1),
+            )
+            userManagementUserArchiveVerifyPutRequestSmithy = smithy.UserManagementUserArchiveVerifyPutRequest(
+              otpID = userOtpRow.otpID.value,
+              otp = userOtpRow.otp.value,
+            )
+            organizationAndUserDetailsRowOwner = arbitrarySample[OrganizationAndUserDetailsRow]
+              .copy(userRole = OrganizationUserRole.Owner)
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userOtpRepositoryMock.getUserOtp
+                .expects(userOtpRow.otpID, authedUser.userID, OtpType.UserArchive)
+                .returningZIO(Some(userOtpRow))
+                .once(),
+              userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+                .returningZIO(userActionAttemptRow)
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+              userDetailsRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              organizationManagementRepositoryMock.getUserOrganizations
+                .expects(authedUser.userID)
+                .returningZIO(List(organizationAndUserDetailsRowOwner))
+                .once(),
+            )
+
+            userManagementUserArchiveVerifyPutResult <- userManagementService
+              .userManagementUserArchiveVerifyPut(userManagementUserArchiveVerifyPutRequestSmithy)
+              .either
+            serviceError = userManagementUserArchiveVerifyPutResult.left.value
+
+            _ = serviceError shouldBe ServiceError.ForbiddenError.InvalidAction(
+              "archiveUserDetails",
+              s"User [${authedUser.userID}] owns organizations [${organizationAndUserDetailsRowOwner.organizationID}]; hand over ownership or archive them first",
+            )
+          } yield ()
+      }
+
+      "fail with an UnexpectedError when the user details do not exist, archiving nothing" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser = arbitrarySample[AuthedUser]
+          userOtpRow = arbitrarySample[UserOtpRow].copy(
+            userID = authedUser.userID,
+            otp = Otp.assume("ABC123"),
+            otpType = OtpType.UserArchive,
+            data = None,
+            expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
+          )
+          userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+          userManagementUserArchiveVerifyPutRequestSmithy = smithy.UserManagementUserArchiveVerifyPutRequest(
+            otpID = userOtpRow.otpID.value,
+            otp = userOtpRow.otp.value,
+          )
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userOtpRepositoryMock.getUserOtp
+              .expects(userOtpRow.otpID, authedUser.userID, OtpType.UserArchive)
+              .returningZIO(Some(userOtpRow))
+              .once(),
+            userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.UserArchiveVerifyOTP)
+              .returningZIO(userActionAttemptRow)
+              .once(),
+            (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            userDetailsRepositoryMock.getUserDetails
+              .expects(authedUser.userID)
+              .returningZIO(None)
+              .once(),
+          )
+
+          userManagementUserArchiveVerifyPutResult <- userManagementService
+            .userManagementUserArchiveVerifyPut(userManagementUserArchiveVerifyPutRequestSmithy)
+            .either
+          serviceError = userManagementUserArchiveVerifyPutResult.left.value
+
+          _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
+            s"User details not found for userID: [${authedUser.userID}] or the user is archived"
+          )
+        } yield ()
+      }
+
+    }
   }
 
   private final case class Context(
@@ -2306,7 +3305,9 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
       userDetailsRepositoryMock: UserDetailsRepository,
       userOtpRepositoryMock: UserOtpRepository,
       userActionAttemptRepositoryMock: UserActionAttemptRepository,
+      organizationManagementRepositoryMock: OrganizationManagementRepository,
       twilioClientMock: TwilioClient,
+      emailClientMock: EmailClient,
       timeProviderMock: TimeProvider,
       otpGeneratorMock: OtpGenerator,
       userManagementService: smithy.UserManagementService[ServiceTask],
@@ -2333,6 +3334,12 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
             otpVerifyAttemptsMaxRetries = 5,
             phoneNumberChangeRequestMaxAttempts = 4,
             phoneNumberChangeRequestAttemptsWindow = 24.hours,
+            otpUserArchiveExpiresAtOffset = 45.seconds,
+            otpUserArchiveResendAtOffset = 30.seconds,
+            sendUserArchiveOtpEmailMaxRetries = 3,
+            sendUserArchiveOtpEmailRetryDelay = 100.millis,
+            sendUserArchivedEmailMaxRetries = 5,
+            sendUserArchivedEmailRetryDelay = 100.millis,
           )
         ),
         ZLayer.succeed(PhoneNumberValidatorConfig(supportedPhoneRegions = Set("GB", "CY"))),
@@ -2340,7 +3347,9 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
         ZLayer.succeed(mock[UserDetailsRepository]),
         ZLayer.succeed(mock[UserOtpRepository]),
         ZLayer.succeed(mock[UserActionAttemptRepository]),
+        ZLayer.succeed(mock[OrganizationManagementRepository]),
         ZLayer.succeed(mock[TwilioClient]),
+        ZLayer.succeed(mock[EmailClient]),
         ZLayer.succeed(mock[TimeProvider]),
         ZLayer.succeed(mock[OtpGenerator]),
         UserManagementService.local,
