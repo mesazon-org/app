@@ -199,7 +199,7 @@ Concurrency (default READ COMMITTED; `FOR UPDATE` re-evaluates each row after a 
 
 ### Account archive (issue 607)
 
-Archiving an account ([User Management](user-management.md#archive-put-user-managementuserarchive)) sets only `user_details.is_archived = true`; it archives no membership and deletes nothing (user decision). Organization Management's queries stay off the user tables (user decision, 2026-11-29); archived accounts are filtered in the service through `UserManagementRepository`, which never returns them:
+Archiving an account ([User Management](user-management.md#archive-put-user-managementuserarchive)) sets `user_details.is_archived = true` and deletes all of the user's stored tokens; it archives no membership (user decision). Organization Management's queries stay off the user tables (user decision, 2026-11-29); archived accounts are filtered in the service through `UserManagementRepository`, which never returns them:
 
 - **Read:** an archived member is left out of the organization's user list (step 4 of [Read](#read--organizationmanagementorganizationget)).
 - **Update:** an archived member counts as a user outside the organization: a role item or a removal item naming one → `403`, nothing applied ([Update service design](#update-service-design)).

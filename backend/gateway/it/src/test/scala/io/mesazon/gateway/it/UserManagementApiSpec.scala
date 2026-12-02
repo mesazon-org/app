@@ -2382,7 +2382,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
     }
 
     "PUT /user-management/user/archive/verify" should {
-      "successfully archive the user, changing nothing else and emailing the notice" in withContext { context =>
+      "successfully archive the user, deleting all their tokens and emailing the notice" in withContext { context =>
         import context.*
 
         for {
@@ -2408,7 +2408,13 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             actionAttemptType = ActionAttemptType.UserArchiveVerifyOTP,
             attempts = Attempts.assume(2),
           )
-          userTokenRow = arbitrarySample[UserTokenRow].copy(userID = userDetailsRow.userID)
+          userTokenRowRefresh = arbitrarySample[UserTokenRow]
+            .copy(userID = userDetailsRow.userID, tokenType = TokenType.RefreshToken)
+          userTokenRowResetPassword = arbitrarySample[UserTokenRow]
+            .copy(userID = userDetailsRow.userID, tokenType = TokenType.ResetPasswordToken)
+          userIDOther              = arbitrarySample[UserID]
+          userTokenRowRefreshOther = arbitrarySample[UserTokenRow]
+            .copy(userID = userIDOther, tokenType = TokenType.RefreshToken)
 
           _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(
@@ -2421,7 +2427,13 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ <- postgresClient.executeQuery(
             userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
           )
-          _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRow))
+          _ <- postgresClient.executeQuery(
+            for {
+              _ <- userTokenQueries.insertUserToken(userTokenRowRefresh)
+              _ <- userTokenQueries.insertUserToken(userTokenRowResetPassword)
+              _ <- userTokenQueries.insertUserToken(userTokenRowRefreshOther)
+            } yield ()
+          )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -2463,7 +2475,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
           _ = organizationUserRowsAll shouldBe List(organizationUserRow)
-          _ = userTokenRowsAll shouldBe List(userTokenRow)
+          _ = userTokenRowsAll shouldBe List(userTokenRowRefreshOther)
           _ = mailHogResponse.total shouldBe 1
         } yield ()
       }
@@ -2545,6 +2557,11 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
 
+            userTokenRowRefresh = arbitrarySample[UserTokenRow]
+              .copy(userID = userDetailsRow.userID, tokenType = TokenType.RefreshToken)
+
+            _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRowRefresh))
+
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
             userManagementUserArchiveVerifyPutRequest = smithy.UserManagementUserArchiveVerifyPutRequest(
@@ -2572,6 +2589,10 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userOtpRowsAll shouldBe List(userOtpRow)
             _ = userActionAttemptRowsAll.map(_.attempts) shouldBe List(Attempts.assume(2))
             _ = mailHogResponse.total shouldBe 0
+
+            userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+            _ = userTokenRowsAll shouldBe List(userTokenRowRefresh)
           } yield ()
       }
 
@@ -2646,6 +2667,11 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
 
+            userTokenRowRefresh = arbitrarySample[UserTokenRow]
+              .copy(userID = userDetailsRow.userID, tokenType = TokenType.RefreshToken)
+
+            _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRowRefresh))
+
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
             userManagementUserArchiveVerifyPutRequest = smithy.UserManagementUserArchiveVerifyPutRequest(
@@ -2673,6 +2699,10 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userOtpRowsAll shouldBe empty
             _ = userActionAttemptRowsAll.map(_.attempts) shouldBe List(Attempts.assume(2))
             _ = mailHogResponse.total shouldBe 0
+
+            userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+            _ = userTokenRowsAll shouldBe List(userTokenRowRefresh)
           } yield ()
       }
 
@@ -2957,6 +2987,11 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
             _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
 
+            userTokenRowRefresh = arbitrarySample[UserTokenRow]
+              .copy(userID = userDetailsRow.userID, tokenType = TokenType.RefreshToken)
+
+            _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRowRefresh))
+
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
             userManagementUserArchiveVerifyPutRequest = smithy.UserManagementUserArchiveVerifyPutRequest(
@@ -2989,6 +3024,10 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userActionAttemptRowsAll.map(_.attempts) shouldBe List(Attempts.assume(2))
             _ = organizationUserRowsAll shouldBe List(organizationUserRow)
             _ = mailHogResponse.total shouldBe 0
+
+            userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+            _ = userTokenRowsAll shouldBe List(userTokenRowRefresh)
           } yield ()
       }
 

@@ -11,6 +11,7 @@ import io.mesazon.gateway.repository.{
   UserActionAttemptRepository,
   UserManagementRepository,
   UserOtpRepository,
+  UserTokenRepository,
 }
 import io.mesazon.gateway.service.*
 import io.mesazon.gateway.smithy
@@ -2675,7 +2676,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
     }
 
     "userManagementUserArchiveVerifyPut" should {
-      "successfully archive the user and email the notice, deleting nothing" in withContext { context =>
+      "successfully archive the user, delete all their tokens and email the notice" in withContext { context =>
         import context.*
 
         for {
@@ -2717,6 +2718,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
             organizationManagementRepositoryMock.getUserOrganizations
               .expects(authedUser.userID)
               .returningZIO(Nil)
+              .once(),
+            userTokenRepositoryMock.deleteAllUserTokens
+              .expects(authedUser.userID)
+              .returnsZIOUnit
               .once(),
             userManagementRepositoryMock.archiveUserDetails
               .expects(authedUser.userID)
@@ -2777,6 +2782,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .expects(authedUser.userID)
               .returningZIO(Nil)
               .once(),
+            userTokenRepositoryMock.deleteAllUserTokens
+              .expects(authedUser.userID)
+              .returnsZIOUnit
+              .once(),
             userManagementRepositoryMock.archiveUserDetails
               .expects(authedUser.userID)
               .returnsZIOUnit
@@ -2836,6 +2845,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
               .expects(authedUser.userID)
               .returningZIO(Nil)
               .once(),
+            userTokenRepositoryMock.deleteAllUserTokens
+              .expects(authedUser.userID)
+              .returnsZIOUnit
+              .once(),
             userManagementRepositoryMock.archiveUserDetails
               .expects(authedUser.userID)
               .returnsZIOUnit
@@ -2894,6 +2907,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
             organizationManagementRepositoryMock.getUserOrganizations
               .expects(authedUser.userID)
               .returningZIO(Nil)
+              .once(),
+            userTokenRepositoryMock.deleteAllUserTokens
+              .expects(authedUser.userID)
+              .returnsZIOUnit
               .once(),
             userManagementRepositoryMock.archiveUserDetails
               .expects(authedUser.userID)
@@ -2955,6 +2972,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
             organizationManagementRepositoryMock.getUserOrganizations
               .expects(authedUser.userID)
               .returningZIO(Nil)
+              .once(),
+            userTokenRepositoryMock.deleteAllUserTokens
+              .expects(authedUser.userID)
+              .returnsZIOUnit
               .once(),
             userManagementRepositoryMock.archiveUserDetails
               .expects(authedUser.userID)
@@ -3306,6 +3327,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
       userOtpRepositoryMock: UserOtpRepository,
       userActionAttemptRepositoryMock: UserActionAttemptRepository,
       organizationManagementRepositoryMock: OrganizationManagementRepository,
+      userTokenRepositoryMock: UserTokenRepository,
       twilioClientMock: TwilioClient,
       emailClientMock: EmailClient,
       timeProviderMock: TimeProvider,
@@ -3348,6 +3370,7 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
         ZLayer.succeed(mock[UserOtpRepository]),
         ZLayer.succeed(mock[UserActionAttemptRepository]),
         ZLayer.succeed(mock[OrganizationManagementRepository]),
+        ZLayer.succeed(mock[UserTokenRepository]),
         ZLayer.succeed(mock[TwilioClient]),
         ZLayer.succeed(mock[EmailClient]),
         ZLayer.succeed(mock[TimeProvider]),

@@ -52,7 +52,7 @@ Note: all other sessions are already gone by this point — deleted in step 5 of
 The flow is unchanged (user decision: an archived account takes the same paths as a missing one). `getUserDetails` and `getUserDetailsByEmail` skip archived accounts, so:
 
 - **`POST /forgot/password`:** an archived email gets the look-alike fake `otpID`, and nothing is stored or sent.
-- **`POST /forgot/password/verify-otp`:** archiving deletes nothing, so a forgot-password passcode issued before the archive can still be sent. Its user lookup finds no row, which is today's missing-user path: `500 UnexpectedError`, and nothing changes.
+- **`POST /forgot/password/verify-otp`:** archiving deletes no passcode, so a forgot-password passcode issued before the archive can still be sent. Its user lookup finds no row, which is today's missing-user path: `500 UnexpectedError`, and nothing changes.
 - **`POST /forgot/password/reset`:** a reset token issued before the archive also reaches the missing-user path: `500 UnexpectedError`, and nothing changes.
 
 ## Key files

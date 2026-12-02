@@ -61,7 +61,7 @@ When `AuthenticationService.auth` or `AuthorizationService.auth` fails, `ServerM
 - routes with `@completedOnboardStage` or a role trait: no access row → `500 INTERNAL_SERVER_ERROR` (`UnexpectedError("User details not found for user ID: … or the user is archived")`), unchanged;
 - routes without either trait (onboarding) read nothing in the middleware; the service's own `getUserDetails` skips archived rows, so they answer as for a missing user (`500`).
 
-Nothing is revoked when an account is archived: its access and refresh tokens stay valid until they expire, and every access token is refused as above. Every bearer acceptance spec's middleware section has an archived-account gate next to its missing-user gate, asserting the same `500` ([User Management](../features/user-management.md#archive-put-user-managementuserarchive)).
+Archiving a user deletes all of their stored tokens with `UserTokenRepository.deleteAllUserTokens` (user decision, issue 607), so no session can be renewed: a refresh with an old token gets `401`. An access token that is still valid is not revoked; it is refused as above until it expires. Every bearer acceptance spec's middleware section has an archived-account gate next to its missing-user gate, asserting the same `500` ([User Management](../features/user-management.md#archive-put-user-managementuserarchive)).
 
 `AuthState` is a request-scoped `FiberRef[Option[AuthedUser]]`. `get` defects when unset because reaching a protected handler without middleware is a wiring error.
 

@@ -22,6 +22,7 @@ object UserManagementService {
       userOtpRepository: UserOtpRepository,
       userActionAttemptRepository: UserActionAttemptRepository,
       organizationManagementRepository: OrganizationManagementRepository,
+      userTokenRepository: UserTokenRepository,
       twilioClient: TwilioClient,
       emailClient: EmailClient,
       timeProvider: TimeProvider,
@@ -429,6 +430,7 @@ object UserManagementService {
                   )
                 )
               _ <- verifyNoActiveOrganizationOwned(authedUser.userID)
+              _ <- userTokenRepository.deleteAllUserTokens(authedUser.userID)
               _ <- userManagementRepository.archiveUserDetails(authedUser.userID)
               _ <- emailClient
                 .sendUserArchivedEmail(userDetailsRow.email)

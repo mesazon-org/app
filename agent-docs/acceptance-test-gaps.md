@@ -42,9 +42,9 @@ Open part: only that the SMS is sent, to which number, with which code. `UserOnb
 
 ### 15. Email recipient and content
 
-**Behaviour:** each email the gateway sends (email verification, welcome, forgot password, password-change confirmation, organization created) reaches the right recipient with the right content, including any code.
+**Behaviour:** each email the gateway sends (email verification, welcome, forgot password, password-change confirmation, organization created, user-archive passcode, user archived) reaches the right recipient with the right content, including any code.
 
-Acceptance reads the MailHog inbox and asserts only its count (`mailHogResponse.total`: 1 when sent, 0 when not). A wrong recipient, subject or code still passes. These are covered by `it/EmailClientSpec` and the `fun/` service specs that send email (`UserSignUpServiceSpec`, `UserOnboardServiceSpec`, `UserForgotPasswordServiceSpec`, `OrganizationManagementServiceSpec`).
+Acceptance reads the MailHog inbox and asserts only its count (`mailHogResponse.total`: 1 when sent, 0 when not). A wrong recipient, subject or code still passes. These are covered by `it/EmailClientSpec` and the `fun/` service specs that send email (`UserSignUpServiceSpec`, `UserOnboardServiceSpec`, `UserForgotPasswordServiceSpec`, `OrganizationManagementServiceSpec`, `UserManagementServiceSpec`).
 
 ### 16. Processed image output and presigned URL contents
 

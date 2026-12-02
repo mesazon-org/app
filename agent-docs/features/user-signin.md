@@ -47,7 +47,7 @@ Wired by `ServerMiddleware` for any smithy service annotated `@httpBasicAuth`:
 
 ### Archived accounts (issue 607)
 
-`getUserDetailsByEmail` skips archived accounts, so signing in as one fails exactly like an unknown email (`401`, `AuthenticationEmailNotFound`), with no attempt counted. An archived account's existing tokens are not revoked; its access tokens get `500` at the middleware, as for a missing user ([Authentication](../project/authentication.md#bearer-auth)).
+`getUserDetailsByEmail` skips archived users, so signing in as one fails exactly like an unknown email (`401`, `AuthenticationEmailNotFound`), with no attempt counted. The archive verify deleted all of the user's stored tokens, so refresh gets `401`; an access token that is still valid gets `500` at the middleware until it expires (15 minutes), as for a missing user ([Authentication](../project/authentication.md#bearer-auth)).
 
 ## Key files
 

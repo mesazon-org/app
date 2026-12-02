@@ -1384,6 +1384,80 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
             _ = userCredentialsRowsAll shouldBe empty
           } yield ()
       }
+
+      "fail with an InternalServerError when the user is archived on every endpoint that loads the user by ID, changing nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+
+            userDetailsRowArchived = arbitrarySample[UserDetailsRow]
+              .copy(onboardStage = OnboardStage.PhoneVerified, isArchived = true)
+            userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(userID = userDetailsRowArchived.userID)
+            userOtpRow         = arbitrarySample[UserOtpRow]
+              .copy(
+                userID = userDetailsRowArchived.userID,
+                otpType = OtpType.ForgotPassword,
+                data = None,
+                expiresAt = ExpiresAt(instantNow.plusSeconds(100)),
+              )
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived))
+            _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
+
+            resetPasswordJwt <- jwtService.generateResetPasswordToken(userDetailsRowArchived.userID)
+
+            userTokenRow = arbitrarySample[UserTokenRow]
+              .copy(
+                tokenID = resetPasswordJwt.tokenID,
+                userID = userDetailsRowArchived.userID,
+                tokenType = TokenType.ResetPasswordToken,
+                expiresAt = resetPasswordJwt.expiresAt,
+              )
+
+            _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRow))
+
+            passwordNew = arbitrarySample[Password]
+
+            responses <- ZIO.collectAllPar(
+              List(
+                gatewayClient.forgotPasswordVerifyOTPPost[smithy.InternalServerError](
+                  userOtpRow.otpID,
+                  userOtpRow.otp,
+                ),
+                gatewayClient.forgotPasswordResetPost[smithy.InternalServerError](
+                  resetPasswordToken = resetPasswordJwt.resetPasswordToken,
+                  password = passwordNew,
+                ),
+              )
+            )
+
+            _ = responses.map(_.code) shouldBe List.fill(2)(StatusCode.InternalServerError)
+            _ = responses.map(_.body.left.toOption) shouldBe List.fill(2)(Some(smithy.InternalServerError()))
+
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = mailHogResponse.total shouldBe 0
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            userTokenRowsAll       <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+            userCredentialsRowsAll <- postgresClient.executeQuery(
+              userCredentialsQueries.getAllUserCredentialsTesting
+            )
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRowArchived)
+            _ = userOtpRowsAll shouldBe List(userOtpRow)
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = userTokenRowsAll shouldBe List(userTokenRow)
+            _ = userCredentialsRowsAll shouldBe List(userCredentialsRow)
+          } yield ()
+      }
     }
   }
 }

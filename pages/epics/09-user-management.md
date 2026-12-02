@@ -17,7 +17,7 @@ Once someone has finished onboarding, they look after their own account: they re
 - **Related** — [Sign In]({{ site.baseurl }}{% link epics/03-sign-in.md %}) and [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}). An archived account is treated there as if it never existed.
 - **Out of scope** — Creating an account. Accounts come only from sign up and onboarding; this epic never creates one.
 - **Out of scope** — Changing a forgotten password. That is [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}).
-- **Not built yet** — Cleaning up after an archived account. Archiving only marks the account archived: its sessions, memberships, passcodes and counters are kept as they are. Any cleanup is for a later epic.
+- **Not built yet** — Cleaning up after an archived account. Archiving deletes the account's session-renewal and password-reset tokens but nothing else: its memberships, passcodes and counters are kept as they are. Any further cleanup is for a later epic.
 - **Not built yet** — Changing the email address. The email is how the person signs in, and it cannot be changed anywhere.
 - **Not built yet** — A separate lookup of a waiting phone-change passcode after reloading the page, as onboarding has. Asking for the change again before the resend timer runs out is refused, so after a reload the person waits for the resend timer and asks again, which texts a new passcode within the daily limit.
 
@@ -29,7 +29,7 @@ Once someone has finished onboarding, they look after their own account: they re
 2. The email address cannot be changed.
 3. A phone number is unique: it is on at most one account at any moment. That includes a number saved by an account still in onboarding, before it is verified, but not the number of an archived account. A number already on a different account is refused as a conflict when the change is verified in step 4. Asking for the change never reveals whether a number belongs to someone else. A number only waiting for verification is not on any account, so it does not count as taken: several people may ask for the same number, and whoever verifies first keeps it.
 4. Changing the name or the phone number never changes the onboard stage. The person keeps full use of the product throughout, and their organizations and roles stay as they were.
-5. An **archived** account is treated everywhere as if it never existed, and goes down exactly the same error paths as an account that does not exist. It cannot sign in or recover a password. Every request made with a session it already had fails with a server error. Renewing such a session still succeeds, but every request with the new session fails the same way. It never appears in any list, including every organization's list of users. Archiving is permanent and cannot be undone. It only marks the account archived: nothing is deleted and nothing else is archived, so its sessions and organization memberships are kept as history.
+5. An **archived** account is treated everywhere as if it never existed, and goes down exactly the same error paths as an account that does not exist. It cannot sign in or recover a password. Archiving ends every session: renewing one is refused as not signed in, and a session that is still valid gets a server error until it expires, within 15 minutes. It never appears in any list, including every organization's list of users. Archiving is permanent and cannot be undone. Apart from ending the sessions, it only marks the account archived: nothing else is deleted and nothing else is archived, so its organization memberships are kept as history.
 6. An archived account's email stays taken forever, so it can never be used to sign up again. Its phone number becomes free for another account.
 7. In every organization, an archived member is treated as someone outside the organization, although their membership is kept. They are left out of the organization's list of users. Changing their role is refused as not allowed. Removing them is refused as not allowed. Handing ownership to them is refused as not allowed.
 
@@ -194,6 +194,7 @@ Response is empty.
 5. Before the resend timer has run out, a request is refused as too many requests, for the same number or a different one. Nothing is sent and nothing changes.
 6. A person can ask for at most 4 passcodes in 24 hours. Every request that gets past the number and resend-timer checks counts, even if the text then fails to send. Requests refused earlier, for a malformed number, their own number, or asking before the resend timer ended, do not count. The 24 hours start with the first counted request; once they are over, the next counted request starts a new 24 hours. A fifth counted request within the 24 hours is refused as too many requests, and nothing is sent or changed. Verifying a change does not reset the count.
 7. The checks run in this order: a malformed number, then the account's current number, then the resend timer, then the daily limit. So a number refused under requirement 1 gets that refusal even when asked for early or over the limit.
+8. Requests sent at the very same moment are not always held back: a burst can text more than one passcode within one resend window, and at the moment a 24-hour window ends more than one can count as the first of the new window. This is accepted for issue 607.
 
 #### Request / Response / Outcome
 
@@ -358,14 +359,14 @@ Request is empty. The person is identified by their session.
 
 | **Scenarios** | **Requirements** |
 | --- | --- |
-| 1. Enters the correct passcode, owning no active organization | - The account is marked archived for good - Nothing else changes and nothing is deleted: its sessions, organization memberships, passcodes and counters stay as they are - From then on every request with its sessions fails with a server error, as for an account that does not exist, and the person no longer appears in any organization's list of users - A notice is emailed to the account's email address |
+| 1. Enters the correct passcode, owning no active organization | - Every session ends: renewing one is refused as not signed in, and a session that is still valid gets a server error until it expires, within 15 minutes - The account is marked archived for good - Its password-reset tokens are deleted too - Nothing else is deleted: organization memberships, passcodes and counters stay as they are - The person no longer appears in any organization's list of users - A notice is emailed to the account's email address |
 | 2. Enters a wrong passcode, under the limit | - Plain rejection - The passcode still works and nothing changes |
 | 3. Enters an expired passcode | - Rejected - The passcode is deleted and nothing changes; a new one means asking again in step 5 |
 | 4. Tries again after 5 wrong tries in a row | - Rejected like an expired passcode, and the passcode is deleted - A new one means asking again in step 5 |
 | 5. Sends a passcode id we hold no record of, including an earlier passcode replaced by a newer request, or has no archive request waiting | - Rejected like an expired passcode; nothing deleted |
 | 6. By the time they verify, they own an active organization again, for example ownership was handed to them | - Refused as not allowed and nothing changes |
 | 7. The notice email cannot be sent | - The account is still archived; the failed email never makes the request fail |
-| 8. Uses a session from before archiving | - The session was not ended, but every request with it fails with a server error, as for an account that does not exist - Renewing the session still succeeds, but every request with the new session fails the same way |
+| 8. Uses a session from before archiving | - Renewing it is refused as not signed in, like any signed-out session - Until it expires, within 15 minutes, every request with it gets a server error, as for an account that does not exist |
 | 9. Tries to sign in, or to recover the password, after archiving | - Answered exactly as for an email with no account; nothing is sent - A forgot-password code or reset token issued before archiving fails with a server error, as for an account that does not exist, and nothing changes |
 | 10. Anyone signs up with the archived email | - Sign up's usual look-alike answer; no account is created and nothing is sent |
 | 11. Another account asks for the archived account's phone number | - Allowed; the number is free |
@@ -378,9 +379,9 @@ Request is empty. The person is identified by their session.
 
 1. Only the correct passcode archives the account. Every other outcome leaves it exactly as it was.
 2. A wrong passcode gets its own answer. An expired passcode, too many wrong tries, an unknown id, or no archive request waiting all get the expired answer.
-3. The ownership rule is checked again here, so an account is never archived while it owns an active organization.
-4. Archiving only marks the account archived, and is permanent. Nothing is deleted and nothing else is archived: sessions are not ended, organization memberships stay, and passcodes and counters are kept. Any cleanup is for a later epic.
-5. From then on the account is treated as if it never existed, as in the rules across the epic. Every request with its sessions fails with a server error, as for an account that does not exist; renewing a session still succeeds, but the new session fails the same way. Signing in is refused exactly as for an email with no account, and sign up and forgot password give their usual look-alike answers. A forgot-password code or reset token issued before archiving fails with a server error, and nothing changes. In every organization the person is treated as someone outside it (rule 7 across the epic). Its email stays taken forever; its phone number is freed.
+3. The ownership rule is checked again here. In the rare case that ownership of an active organization is handed to the person, or they create one, at the very moment the archive goes through, the account can still end up archived while owning it. This is accepted for issue 607; reports in a later epic are to catch it.
+4. Archiving marks the account archived, for good, and first deletes all of the account's tokens, both those that renew its sessions and its password-reset tokens. So every session ends: renewing is refused as not signed in, and a session that is still valid gets a server error until it expires, within 15 minutes. Nothing else is deleted and nothing else is archived: organization memberships stay, and passcodes and counters are kept. If the ownership check refuses the archive, nothing is deleted. Any further cleanup is for a later epic.
+5. From then on the account is treated as if it never existed, as in the rules across the epic. Renewing a session is refused as not signed in, and a session that is still valid gets a server error, as for an account that does not exist, until it expires. Signing in is refused exactly as for an email with no account, and sign up and forgot password give their usual look-alike answers. A forgot-password code or reset token issued before archiving fails with a server error, and nothing changes. In every organization the person is treated as someone outside it (rule 7 across the epic). Its email stays taken forever; its phone number is freed.
 6. After archiving we email a notice to the account's email address, in the same style as our other emails. It says the person asked to delete their account, that if it was not them they should contact our support team, and that we are sorry to see them go. Like the welcome and password-change emails, it is attempted and never makes the request fail.
 
 #### Request / Response / Outcome
@@ -398,9 +399,9 @@ Response is empty.
 
 **Outcome**
 
-- The account is marked archived for good. Its sessions are not ended, but every request with them fails with a server error, as for an account that does not exist.
+- The account is marked archived for good, and every session on it has ended: renewing is refused as not signed in, and a session that is still valid gets a server error until it expires, within 15 minutes.
 - Their organization memberships are kept, but they no longer appear in any organization's list of users.
-- Nothing is deleted.
+- Its password-reset tokens are deleted. Nothing else is deleted: passcodes and counters are kept.
 - Their email can never be used again; their phone number can be used by another account.
 - They receive the archive notice by email, if it could be sent.
 - A wrong passcode changes nothing. An expired passcode, or a try after 5 wrong ones, deletes it and the account stays as it was.

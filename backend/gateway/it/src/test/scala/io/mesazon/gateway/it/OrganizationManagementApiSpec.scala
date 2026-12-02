@@ -853,6 +853,123 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
           } yield ()
       }
 
+      "fail with a Forbidden and change nothing when the removal list names a user outside the organization" in withContext {
+        context =>
+          import context.*
+
+          for {
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(logoImageAsset = None, isArchived = false)
+            userDetailsRowOwner = arbitrarySample[UserDetailsRow]
+              .copy(onboardStage = OnboardStage.PhoneVerified, fullName = Some(FullName.assume("Owner Name")))
+            organizationUserRowOwner = arbitrarySample[OrganizationUserRow].copy(
+              organizationID = organizationDetailsRow.organizationID,
+              userID = userDetailsRowOwner.userID,
+              userRole = OrganizationUserRole.Owner,
+            )
+            userDetailsRowOutside = arbitrarySample[UserDetailsRow]
+              .copy(onboardStage = OnboardStage.PhoneVerified, fullName = Some(FullName.assume("Outside Name")))
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                List(userDetailsRowOwner, userDetailsRowOutside),
+                organizationDetailsRow,
+                List(organizationUserRowOwner),
+              )
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRowOwner.userID)
+
+            organizationManagementOrganizationPutResponse <- gatewayClient
+              .organizationManagementOrganizationPut[smithy.Forbidden](
+                smithy.OrganizationManagementOrganizationPutRequest(
+                  name = Some("name-updated"),
+                  usersArchive = List(userDetailsRowOutside.userID.value),
+                ),
+                Some(organizationDetailsRow.organizationID),
+                Some(accessJwt.accessToken),
+              )
+
+            _ = organizationManagementOrganizationPutResponse.code shouldBe StatusCode.Forbidden
+            _ = organizationManagementOrganizationPutResponse.body.left.value shouldBe smithy.Forbidden()
+
+            organizationDetailsRowsAll <- postgresClient.executeQuery(
+              organizationManagementQueries.getAllOrganizationDetailsRowsTesting
+            )
+            organizationUserRowsAll <- postgresClient.executeQuery(
+              organizationManagementQueries.getAllOrganizationUserRowsTesting
+            )
+            userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
+
+            _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
+            _ = organizationUserRowsAll should contain theSameElementsAs List(organizationUserRowOwner)
+            _ = userDetailsRowsAll should contain theSameElementsAs List(userDetailsRowOwner, userDetailsRowOutside)
+          } yield ()
+      }
+
+      "fail with a Forbidden and change nothing when the removal list names a user who was already removed" in withContext {
+        context =>
+          import context.*
+
+          for {
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(logoImageAsset = None, isArchived = false)
+            userDetailsRowOwner = arbitrarySample[UserDetailsRow]
+              .copy(onboardStage = OnboardStage.PhoneVerified, fullName = Some(FullName.assume("Owner Name")))
+            organizationUserRowOwner = arbitrarySample[OrganizationUserRow].copy(
+              organizationID = organizationDetailsRow.organizationID,
+              userID = userDetailsRowOwner.userID,
+              userRole = OrganizationUserRole.Owner,
+            )
+            userDetailsRowRemoved = arbitrarySample[UserDetailsRow]
+              .copy(onboardStage = OnboardStage.PhoneVerified, fullName = Some(FullName.assume("Removed Name")))
+            organizationUserRowRemoved = arbitrarySample[OrganizationUserRow].copy(
+              organizationID = organizationDetailsRow.organizationID,
+              userID = userDetailsRowRemoved.userID,
+              userRole = OrganizationUserRole.User,
+              isArchived = true,
+            )
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                List(userDetailsRowOwner, userDetailsRowRemoved),
+                organizationDetailsRow,
+                List(organizationUserRowOwner, organizationUserRowRemoved),
+              )
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRowOwner.userID)
+
+            organizationManagementOrganizationPutResponse <- gatewayClient
+              .organizationManagementOrganizationPut[smithy.Forbidden](
+                smithy.OrganizationManagementOrganizationPutRequest(
+                  name = Some("name-updated"),
+                  usersArchive = List(userDetailsRowRemoved.userID.value),
+                ),
+                Some(organizationDetailsRow.organizationID),
+                Some(accessJwt.accessToken),
+              )
+
+            _ = organizationManagementOrganizationPutResponse.code shouldBe StatusCode.Forbidden
+            _ = organizationManagementOrganizationPutResponse.body.left.value shouldBe smithy.Forbidden()
+
+            organizationDetailsRowsAll <- postgresClient.executeQuery(
+              organizationManagementQueries.getAllOrganizationDetailsRowsTesting
+            )
+            organizationUserRowsAll <- postgresClient.executeQuery(
+              organizationManagementQueries.getAllOrganizationUserRowsTesting
+            )
+            userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
+
+            _ = organizationDetailsRowsAll shouldBe List(organizationDetailsRow)
+            _ = organizationUserRowsAll should contain theSameElementsAs List(
+              organizationUserRowOwner,
+              organizationUserRowRemoved,
+            )
+            _ = userDetailsRowsAll should contain theSameElementsAs List(userDetailsRowOwner, userDetailsRowRemoved)
+          } yield ()
+      }
+
       "fail with a Forbidden and store neither details nor roles when an admin demotes another admin" in withContext {
         context =>
           import context.*
