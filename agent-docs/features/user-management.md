@@ -275,7 +275,7 @@ Neither operation changes middleware, a Smithy trait or mixin, `AuthState` or th
 
 - **Sign out:** `PUT /user-management/user/sign-out`, `UserManagementUserSignOutPut`, bodiless, no output, `204`. Errors `[Unauthorized, Forbidden, InternalServerError]`. `sign-out` is a state-transition segment on the person, like `archive`: repeating it leaves the same state ([Resource paths](../standards/smithy.md#resource-paths); user answer 1a, issue 607).
 - **Change password:** `PUT /user-management/user/password`, `UserManagementUserPasswordPut`, `200`. Errors `[BadRequest, ValidationError, Unauthorized, Forbidden, TooManyRequests, InternalServerError]`.
-  - `UserManagementUserPasswordPutRequest { @required passwordOld: String, @required passwordNew: String }`. The shape holds two passwords, so each takes a role qualifier after the noun ([Smithy names](../standards/smithy.md#names)). They are the epic's "Current Password" and "New Password".
+  - `UserManagementUserPasswordPutRequest { @required passwordOld: String, @required passwordNew: String }`. The shape holds two passwords, so each takes a role qualifier after the noun ([Smithy names](../standards/smithy.md#names)). They are the epic's "Current Password" and "New Password". The replaced value is `passwordOld`, not `passwordCurrent` (user correction, issue 607; [Smithy names](../standards/smithy.md#names)).
   - `UserManagementUserPasswordPutResponse { @required accessToken: String, @required accessTokenExpiresInSeconds: Long, @required refreshToken: String }`. It is its own shape, named for its operation, with the same members as `TokenRefreshPostResponse`.
 
 ### Domain, config and errors
@@ -285,7 +285,7 @@ Neither operation changes middleware, a Smithy trait or mixin, `AuthState` or th
 - `ServiceError.BadRequestError.PasswordChangeInvalidCredentialsError(userID)`: a wrong current password. The existing `BadRequestError` branch of `HttpErrorHandler` answers `400 BAD_REQUEST_ERROR` with the fixed body.
 - `ServiceError.TooManyRequestsError.PasswordChangeTooManyAttemptsError(userID, actionAttemptType, blockDurationSeconds)`: the block, shaped like `AuthenticationTooManySignInAttempts`. The existing branch answers `429 TOO_MANY_REQUESTS_ERROR`.
 - No `HttpErrorHandler` change. Every message names the `userID`, never a password, a hash or the email.
-- Config, block `user-management`. These are separate keys (EM decision): sign in's `authentication` keys and forgot password's email keys are not reused, so each flow keeps its own numbers and names ([Scala naming](../standards/scala.md#naming), flow names). Every override is optional, so Terraform needs no change.
+- Config, block `user-management`. These are separate keys (EM decision): sign in's `authentication` keys and forgot password's email keys are not reused, so each flow keeps its own numbers and names ([Scala naming](../standards/scala.md#naming), flow names). The counter keys use sign in's lockout naming (`-attempts-max`, `-attempts-block-duration`), not the daily cap's `-attempts-window`, because the block restarts on every try (user decision, issue 607, slice 1). Every override is optional, so Terraform needs no change.
 
 | Key | Default | Env override |
 |---|---|---|

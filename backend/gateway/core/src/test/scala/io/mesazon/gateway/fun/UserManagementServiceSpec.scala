@@ -5,8 +5,8 @@ import io.mesazon.domain.gateway.*
 import io.mesazon.domain.gateway.ServiceError.BadRequestError.InvalidFieldError
 import io.mesazon.gateway.clients.{EmailClient, TwilioClient}
 import io.mesazon.gateway.config.*
-import io.mesazon.gateway.repository.domain.*
 import io.mesazon.gateway.repository.*
+import io.mesazon.gateway.repository.domain.*
 import io.mesazon.gateway.service.*
 import io.mesazon.gateway.service.JwtService.{AccessJwt, RefreshJwt}
 import io.mesazon.gateway.smithy

@@ -461,7 +461,10 @@ object UserManagementService {
 
     /** HTTP PUT /user-management/user/sign-out */
     override def userManagementUserSignOutPut(): ServiceTask[Unit] =
-      ZIO.die(new NotImplementedError("userManagementUserSignOutPut is not implemented"))
+      for {
+        authedUser <- authState.get
+        _          <- userTokenRepository.deleteAllUserTokens(authedUser.userID)
+      } yield ()
 
     /** HTTP PUT /user-management/user/password */
     override def userManagementUserPasswordPut(

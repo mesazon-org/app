@@ -8,8 +8,6 @@ import io.mesazon.gateway.smithy
 import io.mesazon.gateway.validation.domain.*
 import zio.*
 
-import scala.annotation.unused
-
 final class UserManagementRequestValidator(phoneNumberDomainValidator: PhoneNumberDomainValidator) {
 
   def validatedUserManagementUserPutRequest(
@@ -33,9 +31,9 @@ final class UserManagementRequestValidator(phoneNumberDomainValidator: PhoneNumb
     toValidatedRequestIO(validateUserManagementUserArchiveVerifyPut(request))
 
   def validatedUserManagementUserPasswordPutRequest(
-      @unused request: smithy.UserManagementUserPasswordPutRequest
+      request: smithy.UserManagementUserPasswordPutRequest
   ): IO[ServiceError.BadRequestError.ValidationError, UserManagementUserPasswordPutRequest] =
-    ZIO.die(new NotImplementedError("validatedUserManagementUserPasswordPutRequest is not implemented"))
+    toValidatedRequestIO(validateUserManagementUserPasswordPut(request))
 
   private def validateUserManagementUserPut(
       request: smithy.UserManagementUserPutRequest
@@ -69,6 +67,16 @@ final class UserManagementRequestValidator(phoneNumberDomainValidator: PhoneNumb
         validateRequiredField("otpID", request.otpID, OtpID.either),
         validateRequiredFieldSensitive("otp", request.otp, Otp.either),
       ).mapN(UserManagementUserArchiveVerifyPutRequest.apply)
+    )
+
+  private def validateUserManagementUserPasswordPut(
+      request: smithy.UserManagementUserPasswordPutRequest
+  ): UIO[ValidatedNec[InvalidFieldError, UserManagementUserPasswordPutRequest]] =
+    ZIO.succeed(
+      (
+        validateRequiredFieldSensitive("passwordOld", request.passwordOld, Password.either),
+        validateRequiredFieldSensitive("passwordNew", request.passwordNew, Password.either),
+      ).mapN(UserManagementUserPasswordPutRequest.apply)
     )
 }
 
