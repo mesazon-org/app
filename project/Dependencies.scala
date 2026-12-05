@@ -29,7 +29,7 @@ object Dependencies {
   lazy val circeV               = "0.14.17"
   lazy val sttpV                = "4.1.5"
   lazy val tapirV               = "1.14.2"
-  lazy val jsoniterV            = "2.43.0"
+  lazy val jsoniterV            = "2.45.0"
   lazy val sttpAIV              = "0.12.0"
   lazy val jmailV               = "2.2.2"
   lazy val simplejavamailV      = "9.3.10"
