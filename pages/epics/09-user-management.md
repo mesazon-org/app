@@ -15,7 +15,7 @@ Once someone has finished onboarding, they look after their own account: they re
 - **Related** — [Organization Management]({{ site.baseurl }}{% link epics/08-organization-management.md %}). The organization's user list shows each person's name, so a changed name shows there too. An owner hands over ownership or archives the organization there before archiving their account here.
 - **Related** — [Sign In]({{ site.baseurl }}{% link epics/03-sign-in.md %}) and [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}). An archived account is treated there as if it never existed.
 - **Related** — [Sign In]({{ site.baseurl }}{% link epics/03-sign-in.md %}). Signing in starts the account's one session and ends any other; signing out and changing the password here end the session the same way (rule 8 across the epic).
-- **Related** — [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}). Changing the password here uses the same password rules and the same confirmation email as its last step, and stops a reset in progress there.
+- **Related** — [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}). Changing the password here uses the same password rules and the same confirmation email as its last step. Signing out and changing the password here stop a reset token already handed out there (rule 8 across the epic).
 - **Out of scope** — Creating an account. Accounts come only from sign up and onboarding; this epic never creates one.
 - **Out of scope** — Changing a forgotten password. That is [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}).
 - **Not built yet** — Cleaning up after an archived account. Archiving deletes the account's session-renewal and password-reset tokens but nothing else: its memberships, passcodes and counters are kept as they are. Any further cleanup is for a later epic.
@@ -34,7 +34,7 @@ Once someone has finished onboarding, they look after their own account: they re
 5. An **archived** account is treated everywhere as if it never existed, and goes down exactly the same error paths as an account that does not exist. It cannot sign in or recover a password. Archiving ends every session: renewing one is refused as not signed in, and a session that is still valid gets a server error until it expires, within 15 minutes. It never appears in any list, including every organization's list of users. Archiving is permanent and cannot be undone. Apart from ending the sessions, it only marks the account archived: nothing else is deleted and nothing else is archived, so its organization memberships are kept as history.
 6. An archived account's email stays taken forever, so it can never be used to sign up again. Its phone number becomes free for another account.
 7. In every organization, an archived member is treated as someone outside the organization, although their membership is kept. They are left out of the organization's list of users. Changing their role is refused as not allowed. Removing them is refused as not allowed. Handing ownership to them is refused as not allowed.
-8. Signing out ([step 7](#7-user-signs-out)) and changing the password ([step 8](#8-user-changes-their-password)) end the account's session the way signing in does: it can no longer be renewed, and a password reset in progress stops working too. A sign-in already in hand keeps working until it runs out, within 15 minutes; it cannot be stopped sooner. Changing the password then starts a new session at once; signing out starts none.
+8. Signing out ([step 7](#7-user-signs-out)) and changing the password ([step 8](#8-user-changes-their-password)) end the account's session the way signing in does: it can no longer be renewed, and a reset token already handed out by [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}#2-user-verifies-the-reset-code) stops working too. As after signing in, a Forgot Password code that was emailed but not yet entered still works until it expires, and entering it ends the session again. A sign-in already in hand keeps working until it runs out, within 15 minutes; it cannot be stopped sooner. Changing the password then starts a new session at once; signing out starts none.
 
 #### Non-functional
 
@@ -43,7 +43,7 @@ Once someone has finished onboarding, they look after their own account: they re
 3. Every passcode comes with two countdowns, both set in configuration: the **expiry timer**, how long the passcode stays usable (5 minutes for the phone change, 45 seconds for archiving), and the **resend timer**, how long until a new request sends a new passcode (30 seconds).
 4. A phone-change passcode with 30 seconds or less left is **nearly expired**: a new request treats it as expired, even before the resend timer has run out, but entering it in step 4 still works until it really expires. This applies to the phone change only, not to archiving.
 5. If a passcode text or email cannot be sent, the request fails and the person is told.
-6. No email is sent for a profile or phone change (see [gap 1](#1-nobody-is-told-when-the-phone-number-changes)), or for signing out. The emails in this epic are the archive passcode in [step 5](#5-user-asks-to-archive-their-account), the notice once the account is archived in [step 6](#6-user-verifies-archiving-their-account), and, once [step 8](#8-user-changes-their-password) is built, the password-change confirmation after a password change.
+6. No email is sent for a profile or phone change (see [gap 1](#1-nobody-is-told-when-the-phone-number-changes)), or for signing out. The emails in this epic are the archive passcode in [step 5](#5-user-asks-to-archive-their-account), the notice once the account is archived in [step 6](#6-user-verifies-archiving-their-account), and the password-change confirmation after a password change in [step 8](#8-user-changes-their-password).
 
 ### User flow
 
@@ -445,7 +445,7 @@ Response is empty.
 
 | **Scenarios** | **Requirements** |
 | --- | --- |
-| 1. Signs out | - The session ends: renewing it is refused as not signed in - A password reset in progress stops working too - Nothing else changes |
+| 1. Signs out | - The session ends: renewing it is refused as not signed in - A Forgot Password reset token stops working too - Nothing else changes |
 | 2. Uses the sign-in they had in hand after signing out | - It keeps working until it runs out, within 15 minutes; renewing it is refused |
 | 3. Signs out again before that sign-in runs out, for example after the reply to the first sign-out was lost | - Accepted; there is no session left to end |
 | 4. Has not finished onboarding | - Rejected |
@@ -467,7 +467,7 @@ Response is empty.
 
 **Outcome**
 
-- The session can no longer be renewed, and a password reset in progress no longer works.
+- The session can no longer be renewed, and a Forgot Password reset token no longer works.
 - A sign-in already in hand keeps working until it runs out, within 15 minutes.
 
 #### Http Error Responses
@@ -490,11 +490,11 @@ Response is empty.
 
 | **Scenarios** | **Requirements** |
 | --- | --- |
-| 1. Gives the right current password and a new password that meets the rules | - The new password replaces the old one - The old session ends and a password reset in progress stops working - A new session comes back, so they stay signed in - The password-tries count is cleared - The password-change confirmation email is sent |
+| 1. Gives the right current password and a new password that meets the rules | - The new password replaces the old one - The old session ends and a Forgot Password reset token stops working - A new session comes back, so they stay signed in - The password-tries count is cleared - The password-change confirmation email is sent |
 | 2. Gives a wrong current password, not blocked | - Rejected as a wrong current password - The try is counted - Nothing else changes, and they stay signed in |
 | 3. Tries again after 10 counted tries, the last less than 15 minutes ago | - Rejected as too many requests, even with the right current password - The try is counted and the 15 minutes start again - Nothing else changes |
 | 4. Tries once 15 minutes have passed with no tries | - Handled as scenario 1 or 2 |
-| 5. Gives a new password that breaks the rules | - Rejected with what is wrong - Not counted, and nothing changes |
+| 5. Gives a current or new password that breaks the password rules | - Rejected with what is wrong - Not counted, and nothing changes |
 | 6. Gives a new password equal to the current one | - Accepted as in scenario 1: the password is saved again, a new session comes back and the email is sent |
 | 7. The confirmation email cannot be sent | - The change still stands and the new session still comes back |
 | 8. Uses the old sign-in after the change | - It keeps working until it runs out, within 15 minutes; renewing it is refused |
@@ -503,7 +503,7 @@ Response is empty.
 #### Requirements
 
 1. The new password follows the same rules as every other password on the account.
-2. The current password must be right. A wrong one is counted and rejected, and the person stays signed in.
+2. The current password must be right. A wrong one is counted and rejected, and the person stays signed in. One that breaks the password rules can never be right, so it is refused as a form error instead and not counted.
 3. After 10 counted tries, the next try is refused, even with the right current password, until 15 minutes pass with no tries at all. Every try, including one while blocked, counts and starts the 15 minutes again. A right current password clears the count. These are the same numbers as sign in, on a separate counter.
 4. The checks run in this order: the form, then the block, then the current password. A form error is not counted.
 5. A successful change ends the session as in rule 8 across the epic, then starts a new one and hands it back.
@@ -516,8 +516,8 @@ Response is empty.
 
 | **Field Name** | **Type** | **Constraint** | **Required** | **Description** |
 | --- | --- | --- | --- | --- |
-| Current Password | `String` | As set on the account | ✅ | The account's password today |
-| New Password | `String` | At least 1 lowercase letter, 1 uppercase letter, 1 digit and 1 special character `@$!%#*^,?)(&._-`; length 8–72; no other characters allowed | ✅ | The password to use from now on |
+| Password Old | `String` | At least 1 lowercase letter, 1 uppercase letter, 1 digit and 1 special character `@$!%#*^,?)(&._-`; length 8–72; no other characters allowed | ✅ | The account's current password |
+| Password New | `String` | At least 1 lowercase letter, 1 uppercase letter, 1 digit and 1 special character `@$!%#*^,?)(&._-`; length 8–72; no other characters allowed | ✅ | The password to use from now on |
 
 **Response**
 
@@ -530,7 +530,7 @@ Response is empty.
 **Outcome**
 
 - The new password is the one that signs the person in from now on.
-- The old session can no longer be renewed, and a password reset in progress no longer works. The old access token keeps working until it runs out, within 15 minutes.
+- The old session can no longer be renewed, and a Forgot Password reset token no longer works. The old access token keeps working until it runs out, within 15 minutes.
 - The person is signed in with the new session.
 - The password-tries count is cleared.
 - They receive the password-change confirmation by email, if it could be sent.
@@ -540,7 +540,7 @@ Response is empty.
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - Form validation error - The new password does not meet the rules |
+| 400 | `VALIDATION_ERROR` | - Form validation error - The current or the new password does not meet the password rules |
 | 400 | `BAD_REQUEST_ERROR` | - The current password is wrong |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Onboarding is not finished |

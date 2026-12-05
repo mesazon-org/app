@@ -15,8 +15,8 @@ Someone who already has an account gets back into it with their email address an
 - **Related** — [Organization Onboarding]({{ site.baseurl }}{% link epics/04-organization-onboarding.md %}). The answer lists every organization the account belongs to. That epic explains organizations and roles, and holds [an open question about whether an account may belong to more than one]({{ site.baseurl }}{% link epics/04-organization-onboarding.md %}#5-one-person-can-create-unlimited-organizations). This epic does not answer it; it only reports the memberships that exist.
 - **Out of scope** — Keeping a session alive once it has started. Renewing an expired session is its own journey.
 - **Related** — Archived accounts, from [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %}#6-user-verifies-archiving-their-account). Signing in to an archived account is refused exactly like an email address with no account. Archiving ends its sessions: renewing one is refused as not signed in, and a session that is still valid gets a server error, as for an account that does not exist, until it expires within 15 minutes. This is built.
-- **Not built yet** — No "remember this device", no list of active sessions, and no way to sign out somewhere else. Signing in starts one session and ends every other.
-- **Related** — Signing out, and changing the password while signed in, in [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %}#7-user-signs-out) steps 7 and 8. Each ends the session the way signing in does: it can no longer be renewed, a password reset in progress stops working, and a sign-in already in hand keeps working until it runs out, within 15 minutes. Changing the password then starts a new session at once; signing out starts none. Neither touches the sign-in attempts counter. This is built (issue 607).
+- **Not built yet** — No "remember this device" and no list of active sessions. Signing in starts one session and ends every other, so there is only ever one session to sign out of.
+- **Related** — Signing out, and changing the password while signed in, in [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %}#7-user-signs-out) steps 7 and 8. Each ends the session the way signing in does: it can no longer be renewed, a Forgot Password reset token stops working, and a sign-in already in hand keeps working until it runs out, within 15 minutes. Changing the password then starts a new session at once; signing out starts none. Neither touches the sign-in attempts counter. This is built (issue 607).
 
 ### Requirements across the epic
 
@@ -109,7 +109,7 @@ Request body is empty. The credentials travel in the request's authorization hea
 **Outcome**
 
 - The person is signed in with a fresh session.
-- Every other session on the account ends, on every device, and a password reset still in progress stops working. Those sessions cannot be renewed; a sign-in another device already holds keeps working only until it runs out, within 15 minutes.
+- Every other session on the account ends, on every device, and a Forgot Password reset token already handed out stops working; a Forgot Password code emailed but not yet entered still works until it expires. Those sessions cannot be renewed; a sign-in another device already holds keeps working only until it runs out, within 15 minutes.
 - The failed-attempt count is cleared.
 - On a refusal nothing starts and nothing ends. A wrong password, or any attempt while the account is blocked (even with the right password), counts as one more attempt and starts the 15 minutes again. Every other refusal changes nothing.
 
