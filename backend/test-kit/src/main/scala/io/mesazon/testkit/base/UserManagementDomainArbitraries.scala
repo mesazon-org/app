@@ -23,4 +23,9 @@ trait UserManagementDomainArbitraries extends GatewayArbitraries {
     Arbitrary(
       Gen.resultOf(UserManagementUserArchiveVerifyPutRequest.apply)
     )
+
+  given arbUserManagementUserPasswordPutRequest: Arbitrary[UserManagementUserPasswordPutRequest] =
+    Arbitrary(
+      Gen.resultOf(UserManagementUserPasswordPutRequest.apply)
+    )
 }

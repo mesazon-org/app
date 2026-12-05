@@ -8,6 +8,8 @@ import io.mesazon.gateway.smithy
 import io.mesazon.gateway.validation.domain.*
 import zio.*
 
+import scala.annotation.unused
+
 final class UserManagementRequestValidator(phoneNumberDomainValidator: PhoneNumberDomainValidator) {
 
   def validatedUserManagementUserPutRequest(
@@ -29,6 +31,11 @@ final class UserManagementRequestValidator(phoneNumberDomainValidator: PhoneNumb
       request: smithy.UserManagementUserArchiveVerifyPutRequest
   ): IO[ServiceError.BadRequestError.ValidationError, UserManagementUserArchiveVerifyPutRequest] =
     toValidatedRequestIO(validateUserManagementUserArchiveVerifyPut(request))
+
+  def validatedUserManagementUserPasswordPutRequest(
+      @unused request: smithy.UserManagementUserPasswordPutRequest
+  ): IO[ServiceError.BadRequestError.ValidationError, UserManagementUserPasswordPutRequest] =
+    ZIO.die(new NotImplementedError("validatedUserManagementUserPasswordPutRequest is not implemented"))
 
   private def validateUserManagementUserPut(
       request: smithy.UserManagementUserPutRequest

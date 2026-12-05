@@ -13,6 +13,8 @@ import io.mesazon.gateway.{smithy, HttpErrorHandler}
 import io.scalaland.chimney.dsl.*
 import zio.*
 
+import scala.annotation.unused
+
 object UserManagementService {
 
   private final class UserManagementServiceImpl(
@@ -23,10 +25,13 @@ object UserManagementService {
       userActionAttemptRepository: UserActionAttemptRepository,
       organizationManagementRepository: OrganizationManagementRepository,
       userTokenRepository: UserTokenRepository,
+      @unused userCredentialsRepository: UserCredentialsRepository,
       twilioClient: TwilioClient,
       emailClient: EmailClient,
       timeProvider: TimeProvider,
       otpGenerator: OtpGenerator,
+      @unused passwordService: PasswordService,
+      @unused jwtService: JwtService,
       userManagementRequestValidator: UserManagementRequestValidator,
   ) extends smithy.UserManagementService[ServiceTask] {
 
@@ -453,6 +458,16 @@ object UserManagementService {
               )
             )
       } yield ()
+
+    /** HTTP PUT /user-management/user/sign-out */
+    override def userManagementUserSignOutPut(): ServiceTask[Unit] =
+      ZIO.die(new NotImplementedError("userManagementUserSignOutPut is not implemented"))
+
+    /** HTTP PUT /user-management/user/password */
+    override def userManagementUserPasswordPut(
+        userManagementUserPasswordPutRequestSmithy: smithy.UserManagementUserPasswordPutRequest
+    ): ServiceTask[smithy.UserManagementUserPasswordPutResponse] =
+      ZIO.die(new NotImplementedError("userManagementUserPasswordPut is not implemented"))
   }
 
   private def observed(
@@ -508,6 +523,20 @@ object UserManagementService {
           userManagementService.userManagementUserArchiveVerifyPut(
             userManagementUserArchiveVerifyPutRequestSmithy
           )
+        )
+
+      /** HTTP PUT /user-management/user/sign-out */
+      override def userManagementUserSignOutPut(): Task[Unit] =
+        HttpErrorHandler.errorResponseHandler(
+          userManagementService.userManagementUserSignOutPut()
+        )
+
+      /** HTTP PUT /user-management/user/password */
+      override def userManagementUserPasswordPut(
+          userManagementUserPasswordPutRequestSmithy: smithy.UserManagementUserPasswordPutRequest
+      ): Task[smithy.UserManagementUserPasswordPutResponse] =
+        HttpErrorHandler.errorResponseHandler(
+          userManagementService.userManagementUserPasswordPut(userManagementUserPasswordPutRequestSmithy)
         )
     }
 

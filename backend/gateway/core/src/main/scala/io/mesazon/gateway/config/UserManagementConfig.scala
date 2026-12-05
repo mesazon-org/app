@@ -18,6 +18,10 @@ case class UserManagementConfig(
     sendUserArchiveOtpEmailRetryDelay: Duration,
     sendUserArchivedEmailMaxRetries: Int,
     sendUserArchivedEmailRetryDelay: Duration,
+    passwordChangeAttemptsMax: Int,
+    passwordChangeAttemptsBlockDuration: Duration,
+    sendPasswordChangeConfirmationEmailMaxRetries: Int,
+    sendPasswordChangeConfirmationEmailRetryDelay: Duration,
 )
 
 object UserManagementConfig {

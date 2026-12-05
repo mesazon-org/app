@@ -6,14 +6,9 @@ import io.mesazon.domain.gateway.ServiceError.BadRequestError.InvalidFieldError
 import io.mesazon.gateway.clients.{EmailClient, TwilioClient}
 import io.mesazon.gateway.config.*
 import io.mesazon.gateway.repository.domain.*
-import io.mesazon.gateway.repository.{
-  OrganizationManagementRepository,
-  UserActionAttemptRepository,
-  UserManagementRepository,
-  UserOtpRepository,
-  UserTokenRepository,
-}
+import io.mesazon.gateway.repository.*
 import io.mesazon.gateway.service.*
+import io.mesazon.gateway.service.JwtService.{AccessJwt, RefreshJwt}
 import io.mesazon.gateway.smithy
 import io.mesazon.gateway.state.AuthState
 import io.mesazon.gateway.utils.*
@@ -26,7 +21,11 @@ import zio.*
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
-class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbitraries, RepositoryArbitraries {
+class UserManagementServiceSpec
+    extends ZWordSpecBase,
+      UserManagementSmithyArbitraries,
+      RepositoryArbitraries,
+      TokenArbitraries {
 
   "UserManagementService" when {
     "userManagementUserGet" should {
@@ -3761,6 +3760,922 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
       }
 
     }
+
+    "userManagementUserSignOutPut" should {
+      "successfully delete all of the user's stored tokens, touching nothing else" in withContext { context =>
+        import context.*
+
+        for {
+          authedUser = arbitrarySample[AuthedUser]
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userTokenRepositoryMock.deleteAllUserTokens
+              .expects(authedUser.userID)
+              .returnsZIOUnit
+              .once(),
+          )
+
+          _ <- userManagementService.userManagementUserSignOutPut()
+        } yield ()
+      }
+
+      "fail with a RepositoryError when deleting the user's tokens fails" in withContext { context =>
+        import context.*
+
+        for {
+          authedUser           = arbitrarySample[AuthedUser]
+          serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
+            "Failed to deleteAllUserTokens",
+            new RuntimeException("database failure"),
+          )
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userTokenRepositoryMock.deleteAllUserTokens
+              .expects(authedUser.userID)
+              .failingZIO(serviceErrorExpected)
+              .once(),
+          )
+
+          userManagementUserSignOutPutResult <- userManagementService.userManagementUserSignOutPut().either
+          serviceError = userManagementUserSignOutPutResult.left.value
+
+          _ = serviceError shouldBe serviceErrorExpected
+        } yield ()
+      }
+    }
+
+    "userManagementUserPasswordPut" should {
+      "successfully change the password, replace the user's tokens with a new pair and email the confirmation after it is retried" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow           = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser           = arbitrarySample[AuthedUser]
+            passwordOld          = Password.assume("PasswordOld1!")
+            passwordNew          = Password.assume("PasswordNew2!")
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = authedUser.userID,
+              actionAttemptType = ActionAttemptType.PasswordChange,
+              attempts = Attempts.assume(1),
+            )
+            userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(userID = authedUser.userID)
+            userDetailsRow     = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+            passwordHashNew    = arbitrarySample[PasswordHash]
+            accessJwt          = arbitrarySample[AccessJwt]
+            refreshJwt         = arbitrarySample[RefreshJwt]
+            userManagementUserPasswordPutRequestSmithy = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = passwordOld.value,
+              passwordNew = passwordNew.value,
+            )
+
+            sendPasswordChangeConfirmationEmailCounter <- counterRef
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+                .returningZIO(userActionAttemptRow)
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+              userCredentialsRepositoryMock.getUserCredentials
+                .expects(authedUser.userID)
+                .returningZIO(Some(userCredentialsRow))
+                .once(),
+              passwordServiceMock.verifyPassword
+                .expects(passwordOld, userCredentialsRow.passwordHash)
+                .returningZIO(true)
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+                .returnsZIOUnit
+                .once(),
+              userManagementRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              passwordServiceMock.hashPassword
+                .expects(passwordNew)
+                .returningZIO(passwordHashNew)
+                .once(),
+              userTokenRepositoryMock.deleteAllUserTokens
+                .expects(authedUser.userID)
+                .returnsZIOUnit
+                .once(),
+              userCredentialsRepositoryMock.updateUserCredentials
+                .expects(authedUser.userID, passwordHashNew)
+                .returnsZIOUnit
+                .once(),
+              jwtServiceMock.generateAccessToken
+                .expects(authedUser.userID)
+                .returningZIO(accessJwt)
+                .once(),
+              jwtServiceMock.generateRefreshToken
+                .expects(authedUser.userID)
+                .returningZIO(refreshJwt)
+                .once(),
+              userTokenRepositoryMock.upsertUserToken
+                .expects(refreshJwt.tokenID, authedUser.userID, TokenType.RefreshToken, refreshJwt.expiresAt, None)
+                .returnsZIOUnit
+                .once(),
+              emailClientMock.sendPasswordChangeConfirmationEmail
+                .expects(userDetailsRow.email)
+                .returns(
+                  sendPasswordChangeConfirmationEmailCounter.incrementAndGet.flatMap(
+                    sendPasswordChangeConfirmationEmailCount =>
+                      ZIO
+                        .when(
+                          sendPasswordChangeConfirmationEmailCount <=
+                            userManagementConfig.sendPasswordChangeConfirmationEmailMaxRetries
+                        )(
+                          ZIO.fail(ServiceError.InternalServerError.UnexpectedError("Failed to send email"))
+                        )
+                        .unit
+                  )
+                )
+                .once(),
+            )
+
+            userManagementUserPasswordPutResponse <- userManagementService.userManagementUserPasswordPut(
+              userManagementUserPasswordPutRequestSmithy
+            )
+
+            _ = userManagementUserPasswordPutResponse shouldBe smithy.UserManagementUserPasswordPutResponse(
+              accessToken = accessJwt.accessToken.value,
+              accessTokenExpiresInSeconds = accessJwt.expiresIn.toSeconds,
+              refreshToken = refreshJwt.refreshToken.value,
+            )
+
+            sendPasswordChangeConfirmationEmailCount <- sendPasswordChangeConfirmationEmailCounter.get
+
+            _ = sendPasswordChangeConfirmationEmailCount shouldBe
+              userManagementConfig.sendPasswordChangeConfirmationEmailMaxRetries + 1
+          } yield ()
+      }
+
+      "successfully change the password when the new password is the same as the old one" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow           = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser           = arbitrarySample[AuthedUser]
+          passwordOld          = Password.assume("PasswordOld1!")
+          userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PasswordChange,
+            attempts = Attempts.assume(1),
+          )
+          userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(userID = authedUser.userID)
+          userDetailsRow     = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+          passwordHashNew    = arbitrarySample[PasswordHash]
+          accessJwt          = arbitrarySample[AccessJwt]
+          refreshJwt         = arbitrarySample[RefreshJwt]
+          userManagementUserPasswordPutRequestSmithy = smithy.UserManagementUserPasswordPutRequest(
+            passwordOld = passwordOld.value,
+            passwordNew = passwordOld.value,
+          )
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+              .returningZIO(userActionAttemptRow)
+              .once(),
+            (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            userCredentialsRepositoryMock.getUserCredentials
+              .expects(authedUser.userID)
+              .returningZIO(Some(userCredentialsRow))
+              .once(),
+            passwordServiceMock.verifyPassword
+              .expects(passwordOld, userCredentialsRow.passwordHash)
+              .returningZIO(true)
+              .once(),
+            userActionAttemptRepositoryMock.deleteUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+              .returnsZIOUnit
+              .once(),
+            userManagementRepositoryMock.getUserDetails
+              .expects(authedUser.userID)
+              .returningZIO(Some(userDetailsRow))
+              .once(),
+            passwordServiceMock.hashPassword
+              .expects(passwordOld)
+              .returningZIO(passwordHashNew)
+              .once(),
+            userTokenRepositoryMock.deleteAllUserTokens
+              .expects(authedUser.userID)
+              .returnsZIOUnit
+              .once(),
+            userCredentialsRepositoryMock.updateUserCredentials
+              .expects(authedUser.userID, passwordHashNew)
+              .returnsZIOUnit
+              .once(),
+            jwtServiceMock.generateAccessToken
+              .expects(authedUser.userID)
+              .returningZIO(accessJwt)
+              .once(),
+            jwtServiceMock.generateRefreshToken
+              .expects(authedUser.userID)
+              .returningZIO(refreshJwt)
+              .once(),
+            userTokenRepositoryMock.upsertUserToken
+              .expects(refreshJwt.tokenID, authedUser.userID, TokenType.RefreshToken, refreshJwt.expiresAt, None)
+              .returnsZIOUnit
+              .once(),
+            emailClientMock.sendPasswordChangeConfirmationEmail
+              .expects(userDetailsRow.email)
+              .returnsZIOUnit
+              .once(),
+          )
+
+          userManagementUserPasswordPutResponse <- userManagementService.userManagementUserPasswordPut(
+            userManagementUserPasswordPutRequestSmithy
+          )
+
+          _ = userManagementUserPasswordPutResponse shouldBe smithy.UserManagementUserPasswordPutResponse(
+            accessToken = accessJwt.accessToken.value,
+            accessTokenExpiresInSeconds = accessJwt.expiresIn.toSeconds,
+            refreshToken = refreshJwt.refreshToken.value,
+          )
+        } yield ()
+      }
+
+      "successfully change the password on the last allowed try" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow           = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser           = arbitrarySample[AuthedUser]
+          passwordOld          = Password.assume("PasswordOld1!")
+          passwordNew          = Password.assume("PasswordNew2!")
+          userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PasswordChange,
+            attempts = Attempts.assume(userManagementConfig.passwordChangeAttemptsMax),
+            updatedAt = UpdatedAt(instantNow),
+          )
+          userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(userID = authedUser.userID)
+          userDetailsRow     = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+          passwordHashNew    = arbitrarySample[PasswordHash]
+          accessJwt          = arbitrarySample[AccessJwt]
+          refreshJwt         = arbitrarySample[RefreshJwt]
+          userManagementUserPasswordPutRequestSmithy = smithy.UserManagementUserPasswordPutRequest(
+            passwordOld = passwordOld.value,
+            passwordNew = passwordNew.value,
+          )
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+              .returningZIO(userActionAttemptRow)
+              .once(),
+            (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            userCredentialsRepositoryMock.getUserCredentials
+              .expects(authedUser.userID)
+              .returningZIO(Some(userCredentialsRow))
+              .once(),
+            passwordServiceMock.verifyPassword
+              .expects(passwordOld, userCredentialsRow.passwordHash)
+              .returningZIO(true)
+              .once(),
+            userActionAttemptRepositoryMock.deleteUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+              .returnsZIOUnit
+              .once(),
+            userManagementRepositoryMock.getUserDetails
+              .expects(authedUser.userID)
+              .returningZIO(Some(userDetailsRow))
+              .once(),
+            passwordServiceMock.hashPassword
+              .expects(passwordNew)
+              .returningZIO(passwordHashNew)
+              .once(),
+            userTokenRepositoryMock.deleteAllUserTokens
+              .expects(authedUser.userID)
+              .returnsZIOUnit
+              .once(),
+            userCredentialsRepositoryMock.updateUserCredentials
+              .expects(authedUser.userID, passwordHashNew)
+              .returnsZIOUnit
+              .once(),
+            jwtServiceMock.generateAccessToken
+              .expects(authedUser.userID)
+              .returningZIO(accessJwt)
+              .once(),
+            jwtServiceMock.generateRefreshToken
+              .expects(authedUser.userID)
+              .returningZIO(refreshJwt)
+              .once(),
+            userTokenRepositoryMock.upsertUserToken
+              .expects(refreshJwt.tokenID, authedUser.userID, TokenType.RefreshToken, refreshJwt.expiresAt, None)
+              .returnsZIOUnit
+              .once(),
+            emailClientMock.sendPasswordChangeConfirmationEmail
+              .expects(userDetailsRow.email)
+              .returnsZIOUnit
+              .once(),
+          )
+
+          userManagementUserPasswordPutResponse <- userManagementService.userManagementUserPasswordPut(
+            userManagementUserPasswordPutRequestSmithy
+          )
+
+          _ = userManagementUserPasswordPutResponse shouldBe smithy.UserManagementUserPasswordPutResponse(
+            accessToken = accessJwt.accessToken.value,
+            accessTokenExpiresInSeconds = accessJwt.expiresIn.toSeconds,
+            refreshToken = refreshJwt.refreshToken.value,
+          )
+        } yield ()
+      }
+
+      "successfully change the password once the block has lapsed, at exactly its end" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow           = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          authedUser           = arbitrarySample[AuthedUser]
+          passwordOld          = Password.assume("PasswordOld1!")
+          passwordNew          = Password.assume("PasswordNew2!")
+          userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PasswordChange,
+            attempts = Attempts.assume(userManagementConfig.passwordChangeAttemptsMax + 1),
+            updatedAt = UpdatedAt(
+              instantNow.minusSeconds(userManagementConfig.passwordChangeAttemptsBlockDuration.toSeconds)
+            ),
+          )
+          userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(userID = authedUser.userID)
+          userDetailsRow     = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+          passwordHashNew    = arbitrarySample[PasswordHash]
+          accessJwt          = arbitrarySample[AccessJwt]
+          refreshJwt         = arbitrarySample[RefreshJwt]
+          userManagementUserPasswordPutRequestSmithy = smithy.UserManagementUserPasswordPutRequest(
+            passwordOld = passwordOld.value,
+            passwordNew = passwordNew.value,
+          )
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+            userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+              .returningZIO(userActionAttemptRow)
+              .once(),
+            (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            userCredentialsRepositoryMock.getUserCredentials
+              .expects(authedUser.userID)
+              .returningZIO(Some(userCredentialsRow))
+              .once(),
+            passwordServiceMock.verifyPassword
+              .expects(passwordOld, userCredentialsRow.passwordHash)
+              .returningZIO(true)
+              .once(),
+            userActionAttemptRepositoryMock.deleteUserActionAttempt
+              .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+              .returnsZIOUnit
+              .once(),
+            userManagementRepositoryMock.getUserDetails
+              .expects(authedUser.userID)
+              .returningZIO(Some(userDetailsRow))
+              .once(),
+            passwordServiceMock.hashPassword
+              .expects(passwordNew)
+              .returningZIO(passwordHashNew)
+              .once(),
+            userTokenRepositoryMock.deleteAllUserTokens
+              .expects(authedUser.userID)
+              .returnsZIOUnit
+              .once(),
+            userCredentialsRepositoryMock.updateUserCredentials
+              .expects(authedUser.userID, passwordHashNew)
+              .returnsZIOUnit
+              .once(),
+            jwtServiceMock.generateAccessToken
+              .expects(authedUser.userID)
+              .returningZIO(accessJwt)
+              .once(),
+            jwtServiceMock.generateRefreshToken
+              .expects(authedUser.userID)
+              .returningZIO(refreshJwt)
+              .once(),
+            userTokenRepositoryMock.upsertUserToken
+              .expects(refreshJwt.tokenID, authedUser.userID, TokenType.RefreshToken, refreshJwt.expiresAt, None)
+              .returnsZIOUnit
+              .once(),
+            emailClientMock.sendPasswordChangeConfirmationEmail
+              .expects(userDetailsRow.email)
+              .returnsZIOUnit
+              .once(),
+          )
+
+          userManagementUserPasswordPutResponse <- userManagementService.userManagementUserPasswordPut(
+            userManagementUserPasswordPutRequestSmithy
+          )
+
+          _ = userManagementUserPasswordPutResponse shouldBe smithy.UserManagementUserPasswordPutResponse(
+            accessToken = accessJwt.accessToken.value,
+            accessTokenExpiresInSeconds = accessJwt.expiresIn.toSeconds,
+            refreshToken = refreshJwt.refreshToken.value,
+          )
+        } yield ()
+      }
+
+      "successfully change the password even when the confirmation email fails after every retry" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow           = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser           = arbitrarySample[AuthedUser]
+            passwordOld          = Password.assume("PasswordOld1!")
+            passwordNew          = Password.assume("PasswordNew2!")
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = authedUser.userID,
+              actionAttemptType = ActionAttemptType.PasswordChange,
+              attempts = Attempts.assume(1),
+            )
+            userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(userID = authedUser.userID)
+            userDetailsRow     = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+            passwordHashNew    = arbitrarySample[PasswordHash]
+            accessJwt          = arbitrarySample[AccessJwt]
+            refreshJwt         = arbitrarySample[RefreshJwt]
+            userManagementUserPasswordPutRequestSmithy = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = passwordOld.value,
+              passwordNew = passwordNew.value,
+            )
+
+            sendPasswordChangeConfirmationEmailCounter <- counterRef
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+                .returningZIO(userActionAttemptRow)
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+              userCredentialsRepositoryMock.getUserCredentials
+                .expects(authedUser.userID)
+                .returningZIO(Some(userCredentialsRow))
+                .once(),
+              passwordServiceMock.verifyPassword
+                .expects(passwordOld, userCredentialsRow.passwordHash)
+                .returningZIO(true)
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+                .returnsZIOUnit
+                .once(),
+              userManagementRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              passwordServiceMock.hashPassword
+                .expects(passwordNew)
+                .returningZIO(passwordHashNew)
+                .once(),
+              userTokenRepositoryMock.deleteAllUserTokens
+                .expects(authedUser.userID)
+                .returnsZIOUnit
+                .once(),
+              userCredentialsRepositoryMock.updateUserCredentials
+                .expects(authedUser.userID, passwordHashNew)
+                .returnsZIOUnit
+                .once(),
+              jwtServiceMock.generateAccessToken
+                .expects(authedUser.userID)
+                .returningZIO(accessJwt)
+                .once(),
+              jwtServiceMock.generateRefreshToken
+                .expects(authedUser.userID)
+                .returningZIO(refreshJwt)
+                .once(),
+              userTokenRepositoryMock.upsertUserToken
+                .expects(refreshJwt.tokenID, authedUser.userID, TokenType.RefreshToken, refreshJwt.expiresAt, None)
+                .returnsZIOUnit
+                .once(),
+              emailClientMock.sendPasswordChangeConfirmationEmail
+                .expects(userDetailsRow.email)
+                .returns(
+                  sendPasswordChangeConfirmationEmailCounter.incrementAndGet *> ZIO.fail(
+                    ServiceError.InternalServerError.UnexpectedError("Failed to send email")
+                  )
+                )
+                .once(),
+            )
+
+            userManagementUserPasswordPutResponse <- userManagementService.userManagementUserPasswordPut(
+              userManagementUserPasswordPutRequestSmithy
+            )
+
+            _ = userManagementUserPasswordPutResponse shouldBe smithy.UserManagementUserPasswordPutResponse(
+              accessToken = accessJwt.accessToken.value,
+              accessTokenExpiresInSeconds = accessJwt.expiresIn.toSeconds,
+              refreshToken = refreshJwt.refreshToken.value,
+            )
+
+            sendPasswordChangeConfirmationEmailCount <- sendPasswordChangeConfirmationEmailCounter.get
+
+            _ = sendPasswordChangeConfirmationEmailCount shouldBe
+              userManagementConfig.sendPasswordChangeConfirmationEmailMaxRetries + 1
+          } yield ()
+      }
+
+      "fail with a PasswordChangeInvalidCredentialsError when the old password is wrong, clearing, hashing and writing nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow           = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser           = arbitrarySample[AuthedUser]
+            passwordOld          = Password.assume("PasswordOld1!")
+            passwordNew          = Password.assume("PasswordNew2!")
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = authedUser.userID,
+              actionAttemptType = ActionAttemptType.PasswordChange,
+              attempts = Attempts.assume(1),
+            )
+            userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(userID = authedUser.userID)
+            userManagementUserPasswordPutRequestSmithy = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = passwordOld.value,
+              passwordNew = passwordNew.value,
+            )
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+                .returningZIO(userActionAttemptRow)
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+              userCredentialsRepositoryMock.getUserCredentials
+                .expects(authedUser.userID)
+                .returningZIO(Some(userCredentialsRow))
+                .once(),
+              passwordServiceMock.verifyPassword
+                .expects(passwordOld, userCredentialsRow.passwordHash)
+                .returningZIO(false)
+                .once(),
+            )
+
+            userManagementUserPasswordPutResult <- userManagementService
+              .userManagementUserPasswordPut(userManagementUserPasswordPutRequestSmithy)
+              .either
+            serviceError = userManagementUserPasswordPutResult.left.value
+
+            _ = serviceError shouldBe ServiceError.BadRequestError.PasswordChangeInvalidCredentialsError(
+              authedUser.userID
+            )
+          } yield ()
+      }
+
+      "fail with a ValidationError when the new password breaks the rules, counting nothing" in withContext { context =>
+        import context.*
+
+        for {
+          authedUser                                 = arbitrarySample[AuthedUser]
+          userManagementUserPasswordPutRequestSmithy = smithy.UserManagementUserPasswordPutRequest(
+            passwordOld = "PasswordOld1!",
+            passwordNew = "short",
+          )
+
+          _ = inSequence(
+            (() => authStateMock.get).expects().returningZIO(authedUser).once()
+          )
+
+          userManagementUserPasswordPutResult <- userManagementService
+            .userManagementUserPasswordPut(userManagementUserPasswordPutRequestSmithy)
+            .either
+          serviceError = userManagementUserPasswordPutResult.left.value
+
+          _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
+            invalidFields = List(
+              InvalidFieldError(
+                "passwordNew",
+                "Should match ^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%#*^,?)(&._-])[A-Za-z\\d@$!%#*^,?)(&._-]{8,72}$",
+                List("<redacted>"),
+              )
+            )
+          )
+        } yield ()
+      }
+
+      "fail with a PasswordChangeTooManyAttemptsError while blocked, one millisecond before the block lapses, reading no credentials" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow           = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser           = arbitrarySample[AuthedUser]
+            passwordOld          = Password.assume("PasswordOld1!")
+            passwordNew          = Password.assume("PasswordNew2!")
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = authedUser.userID,
+              actionAttemptType = ActionAttemptType.PasswordChange,
+              attempts = Attempts.assume(userManagementConfig.passwordChangeAttemptsMax + 1),
+              updatedAt = UpdatedAt(
+                instantNow
+                  .minusSeconds(userManagementConfig.passwordChangeAttemptsBlockDuration.toSeconds)
+                  .plusMillis(1)
+              ),
+            )
+            userManagementUserPasswordPutRequestSmithy = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = passwordOld.value,
+              passwordNew = passwordNew.value,
+            )
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+                .returningZIO(userActionAttemptRow)
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+            )
+
+            userManagementUserPasswordPutResult <- userManagementService
+              .userManagementUserPasswordPut(userManagementUserPasswordPutRequestSmithy)
+              .either
+            serviceError = userManagementUserPasswordPutResult.left.value
+
+            _ = serviceError shouldBe ServiceError.TooManyRequestsError.PasswordChangeTooManyAttemptsError(
+              authedUser.userID,
+              ActionAttemptType.PasswordChange,
+              userManagementConfig.passwordChangeAttemptsBlockDuration.toSeconds,
+            )
+          } yield ()
+      }
+
+      "fail with an UnexpectedError when the user credentials do not exist, after counting the try" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow           = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser           = arbitrarySample[AuthedUser]
+            passwordOld          = Password.assume("PasswordOld1!")
+            passwordNew          = Password.assume("PasswordNew2!")
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = authedUser.userID,
+              actionAttemptType = ActionAttemptType.PasswordChange,
+              attempts = Attempts.assume(1),
+            )
+            userManagementUserPasswordPutRequestSmithy = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = passwordOld.value,
+              passwordNew = passwordNew.value,
+            )
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+                .returningZIO(userActionAttemptRow)
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+              userCredentialsRepositoryMock.getUserCredentials
+                .expects(authedUser.userID)
+                .returningZIO(None)
+                .once(),
+            )
+
+            userManagementUserPasswordPutResult <- userManagementService
+              .userManagementUserPasswordPut(userManagementUserPasswordPutRequestSmithy)
+              .either
+            serviceError = userManagementUserPasswordPutResult.left.value
+
+            _ = serviceError shouldBe ServiceError.InternalServerError.UnexpectedError(
+              s"User credentials not found for userID: [${authedUser.userID}]"
+            )
+          } yield ()
+      }
+
+      "fail with a RepositoryError when deleting the user's tokens fails, updating no credentials" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow           = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser           = arbitrarySample[AuthedUser]
+            passwordOld          = Password.assume("PasswordOld1!")
+            passwordNew          = Password.assume("PasswordNew2!")
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = authedUser.userID,
+              actionAttemptType = ActionAttemptType.PasswordChange,
+              attempts = Attempts.assume(1),
+            )
+            userCredentialsRow   = arbitrarySample[UserCredentialsRow].copy(userID = authedUser.userID)
+            userDetailsRow       = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+            passwordHashNew      = arbitrarySample[PasswordHash]
+            serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
+              "Failed to deleteAllUserTokens",
+              new RuntimeException("database failure"),
+            )
+            userManagementUserPasswordPutRequestSmithy = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = passwordOld.value,
+              passwordNew = passwordNew.value,
+            )
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+                .returningZIO(userActionAttemptRow)
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+              userCredentialsRepositoryMock.getUserCredentials
+                .expects(authedUser.userID)
+                .returningZIO(Some(userCredentialsRow))
+                .once(),
+              passwordServiceMock.verifyPassword
+                .expects(passwordOld, userCredentialsRow.passwordHash)
+                .returningZIO(true)
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+                .returnsZIOUnit
+                .once(),
+              userManagementRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              passwordServiceMock.hashPassword
+                .expects(passwordNew)
+                .returningZIO(passwordHashNew)
+                .once(),
+              userTokenRepositoryMock.deleteAllUserTokens
+                .expects(authedUser.userID)
+                .failingZIO(serviceErrorExpected)
+                .once(),
+            )
+
+            userManagementUserPasswordPutResult <- userManagementService
+              .userManagementUserPasswordPut(userManagementUserPasswordPutRequestSmithy)
+              .either
+            serviceError = userManagementUserPasswordPutResult.left.value
+
+            _ = serviceError shouldBe serviceErrorExpected
+          } yield ()
+      }
+
+      "fail with a RepositoryError when updating the credentials fails after the tokens were deleted, issuing no tokens and sending no email" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow           = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser           = arbitrarySample[AuthedUser]
+            passwordOld          = Password.assume("PasswordOld1!")
+            passwordNew          = Password.assume("PasswordNew2!")
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = authedUser.userID,
+              actionAttemptType = ActionAttemptType.PasswordChange,
+              attempts = Attempts.assume(1),
+            )
+            userCredentialsRow   = arbitrarySample[UserCredentialsRow].copy(userID = authedUser.userID)
+            userDetailsRow       = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+            passwordHashNew      = arbitrarySample[PasswordHash]
+            serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
+              "Failed to updateUserCredentials",
+              new RuntimeException("database failure"),
+            )
+            userManagementUserPasswordPutRequestSmithy = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = passwordOld.value,
+              passwordNew = passwordNew.value,
+            )
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+                .returningZIO(userActionAttemptRow)
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+              userCredentialsRepositoryMock.getUserCredentials
+                .expects(authedUser.userID)
+                .returningZIO(Some(userCredentialsRow))
+                .once(),
+              passwordServiceMock.verifyPassword
+                .expects(passwordOld, userCredentialsRow.passwordHash)
+                .returningZIO(true)
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+                .returnsZIOUnit
+                .once(),
+              userManagementRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              passwordServiceMock.hashPassword
+                .expects(passwordNew)
+                .returningZIO(passwordHashNew)
+                .once(),
+              userTokenRepositoryMock.deleteAllUserTokens
+                .expects(authedUser.userID)
+                .returnsZIOUnit
+                .once(),
+              userCredentialsRepositoryMock.updateUserCredentials
+                .expects(authedUser.userID, passwordHashNew)
+                .failingZIO(serviceErrorExpected)
+                .once(),
+            )
+
+            userManagementUserPasswordPutResult <- userManagementService
+              .userManagementUserPasswordPut(userManagementUserPasswordPutRequestSmithy)
+              .either
+            serviceError = userManagementUserPasswordPutResult.left.value
+
+            _ = serviceError shouldBe serviceErrorExpected
+          } yield ()
+      }
+
+      "fail with a RepositoryError when storing the new refresh token fails, sending no email" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow           = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            authedUser           = arbitrarySample[AuthedUser]
+            passwordOld          = Password.assume("PasswordOld1!")
+            passwordNew          = Password.assume("PasswordNew2!")
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
+              userID = authedUser.userID,
+              actionAttemptType = ActionAttemptType.PasswordChange,
+              attempts = Attempts.assume(1),
+            )
+            userCredentialsRow   = arbitrarySample[UserCredentialsRow].copy(userID = authedUser.userID)
+            userDetailsRow       = arbitrarySample[UserDetailsRow].copy(userID = authedUser.userID)
+            passwordHashNew      = arbitrarySample[PasswordHash]
+            accessJwt            = arbitrarySample[AccessJwt]
+            refreshJwt           = arbitrarySample[RefreshJwt]
+            serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
+              "Failed to upsertUserToken",
+              new RuntimeException("database failure"),
+            )
+            userManagementUserPasswordPutRequestSmithy = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = passwordOld.value,
+              passwordNew = passwordNew.value,
+            )
+
+            _ = inSequence(
+              (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+              userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+                .returningZIO(userActionAttemptRow)
+                .once(),
+              (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+              userCredentialsRepositoryMock.getUserCredentials
+                .expects(authedUser.userID)
+                .returningZIO(Some(userCredentialsRow))
+                .once(),
+              passwordServiceMock.verifyPassword
+                .expects(passwordOld, userCredentialsRow.passwordHash)
+                .returningZIO(true)
+                .once(),
+              userActionAttemptRepositoryMock.deleteUserActionAttempt
+                .expects(authedUser.userID, ActionAttemptType.PasswordChange)
+                .returnsZIOUnit
+                .once(),
+              userManagementRepositoryMock.getUserDetails
+                .expects(authedUser.userID)
+                .returningZIO(Some(userDetailsRow))
+                .once(),
+              passwordServiceMock.hashPassword
+                .expects(passwordNew)
+                .returningZIO(passwordHashNew)
+                .once(),
+              userTokenRepositoryMock.deleteAllUserTokens
+                .expects(authedUser.userID)
+                .returnsZIOUnit
+                .once(),
+              userCredentialsRepositoryMock.updateUserCredentials
+                .expects(authedUser.userID, passwordHashNew)
+                .returnsZIOUnit
+                .once(),
+              jwtServiceMock.generateAccessToken
+                .expects(authedUser.userID)
+                .returningZIO(accessJwt)
+                .once(),
+              jwtServiceMock.generateRefreshToken
+                .expects(authedUser.userID)
+                .returningZIO(refreshJwt)
+                .once(),
+              userTokenRepositoryMock.upsertUserToken
+                .expects(refreshJwt.tokenID, authedUser.userID, TokenType.RefreshToken, refreshJwt.expiresAt, None)
+                .failingZIO(serviceErrorExpected)
+                .once(),
+            )
+
+            userManagementUserPasswordPutResult <- userManagementService
+              .userManagementUserPasswordPut(userManagementUserPasswordPutRequestSmithy)
+              .either
+            serviceError = userManagementUserPasswordPutResult.left.value
+
+            _ = serviceError shouldBe serviceErrorExpected
+          } yield ()
+      }
+    }
   }
 
   private final case class Context(
@@ -3771,10 +4686,13 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
       userActionAttemptRepositoryMock: UserActionAttemptRepository,
       organizationManagementRepositoryMock: OrganizationManagementRepository,
       userTokenRepositoryMock: UserTokenRepository,
+      userCredentialsRepositoryMock: UserCredentialsRepository,
       twilioClientMock: TwilioClient,
       emailClientMock: EmailClient,
       timeProviderMock: TimeProvider,
       otpGeneratorMock: OtpGenerator,
+      passwordServiceMock: PasswordService,
+      jwtServiceMock: JwtService,
       userManagementService: smithy.UserManagementService[ServiceTask],
   )
 
@@ -3806,6 +4724,10 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
             sendUserArchiveOtpEmailRetryDelay = 100.millis,
             sendUserArchivedEmailMaxRetries = 5,
             sendUserArchivedEmailRetryDelay = 100.millis,
+            passwordChangeAttemptsMax = 10,
+            passwordChangeAttemptsBlockDuration = 15.minutes,
+            sendPasswordChangeConfirmationEmailMaxRetries = 5,
+            sendPasswordChangeConfirmationEmailRetryDelay = 100.millis,
           )
         ),
         ZLayer.succeed(PhoneNumberValidatorConfig(supportedPhoneRegions = Set("GB", "CY"))),
@@ -3815,10 +4737,13 @@ class UserManagementServiceSpec extends ZWordSpecBase, UserManagementSmithyArbit
         ZLayer.succeed(mock[UserActionAttemptRepository]),
         ZLayer.succeed(mock[OrganizationManagementRepository]),
         ZLayer.succeed(mock[UserTokenRepository]),
+        ZLayer.succeed(mock[UserCredentialsRepository]),
         ZLayer.succeed(mock[TwilioClient]),
         ZLayer.succeed(mock[EmailClient]),
         ZLayer.succeed(mock[TimeProvider]),
         ZLayer.succeed(mock[OtpGenerator]),
+        ZLayer.succeed(mock[PasswordService]),
+        ZLayer.succeed(mock[JwtService]),
         UserManagementService.local,
         UserManagementRequestValidator.live,
         PhoneNumberDomainValidator.live,

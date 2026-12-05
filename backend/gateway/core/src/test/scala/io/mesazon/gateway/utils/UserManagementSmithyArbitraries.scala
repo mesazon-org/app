@@ -32,4 +32,11 @@ trait UserManagementSmithyArbitraries extends UserManagementDomainArbitraries, I
       .arbitrary[UserManagementUserArchiveVerifyPutRequest]
       .map(_.transformInto[smithy.UserManagementUserArchiveVerifyPutRequest])
   )
+
+  given arbUserManagementUserPasswordPutRequestSmithy: Arbitrary[smithy.UserManagementUserPasswordPutRequest] =
+    Arbitrary(
+      Arbitrary
+        .arbitrary[UserManagementUserPasswordPutRequest]
+        .map(_.transformInto[smithy.UserManagementUserPasswordPutRequest])
+    )
 }
