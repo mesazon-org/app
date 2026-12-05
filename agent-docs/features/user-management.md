@@ -275,12 +275,12 @@ Neither operation changes middleware, a Smithy trait or mixin, `AuthState` or th
 
 - **Sign out:** `PUT /user-management/user/sign-out`, `UserManagementUserSignOutPut`, bodiless, no output, `204`. Errors `[Unauthorized, Forbidden, InternalServerError]`. `sign-out` is a state-transition segment on the person, like `archive`: repeating it leaves the same state ([Resource paths](../standards/smithy.md#resource-paths); user answer 1a, issue 607).
 - **Change password:** `PUT /user-management/user/password`, `UserManagementUserPasswordPut`, `200`. Errors `[BadRequest, ValidationError, Unauthorized, Forbidden, TooManyRequests, InternalServerError]`.
-  - `UserManagementUserPasswordPutRequest { @required passwordCurrent: String, @required passwordNew: String }`. The shape holds two passwords, so each takes a role qualifier after the noun ([Smithy names](../standards/smithy.md#names)). They are the epic's "Current Password" and "New Password".
+  - `UserManagementUserPasswordPutRequest { @required passwordOld: String, @required passwordNew: String }`. The shape holds two passwords, so each takes a role qualifier after the noun ([Smithy names](../standards/smithy.md#names)). They are the epic's "Current Password" and "New Password".
   - `UserManagementUserPasswordPutResponse { @required accessToken: String, @required accessTokenExpiresInSeconds: Long, @required refreshToken: String }`. It is its own shape, named for its operation, with the same members as `TokenRefreshPostResponse`.
 
 ### Domain, config and errors
 
-- Domain request `UserManagementUserPasswordPutRequest(passwordCurrent: Password, passwordNew: Password)` in `UserManagement.scala`. No new newtype.
+- Domain request `UserManagementUserPasswordPutRequest(passwordOld: Password, passwordNew: Password)` in `UserManagement.scala`. No new newtype.
 - `ActionAttemptType.PasswordChange`: the password-change tries counter, the flow's name like `SignIn`. Stored as text in `user_action_attempt.action_attempt_type`; no schema change.
 - `ServiceError.BadRequestError.PasswordChangeInvalidCredentialsError(userID)`: a wrong current password. The existing `BadRequestError` branch of `HttpErrorHandler` answers `400 BAD_REQUEST_ERROR` with the fixed body.
 - `ServiceError.TooManyRequestsError.PasswordChangeTooManyAttemptsError(userID, actionAttemptType, blockDurationSeconds)`: the block, shaped like `AuthenticationTooManySignInAttempts`. The existing branch answers `429 TOO_MANY_REQUESTS_ERROR`.
@@ -313,11 +313,11 @@ Neither operation changes middleware, a Smithy trait or mixin, `AuthState` or th
 The checks run in the epic's order, form → block → current password. The counter mechanics are exactly those of sign in ([User Sign in](user-signin.md) step 4).
 
 1. `authState.get`; validate. A failure → `400 ValidationError`, before any read; nothing is counted.
-   - `passwordCurrent` is checked against the same password rules as `passwordNew`, as sign in checks its password (EM decision). Every stored password was set under these rules, so a value that breaks them can never be right. It gets the uncounted `400 VALIDATION_ERROR`, not the counted `400 BAD_REQUEST_ERROR`.
+   - `passwordOld` is checked against the same password rules as `passwordNew`, as sign in checks its password (EM decision). Every stored password was set under these rules, so a value that breaks them can never be right. It gets the uncounted `400 VALIDATION_ERROR`, not the counted `400 BAD_REQUEST_ERROR`.
 2. `userActionAttemptRepository.getAndIncreaseUserActionAttempt(userID, ActionAttemptType.PasswordChange)`: one atomic, row-locked call ([Security: concurrency](../standards/security.md#concurrency)). It returns the row as it was before this try (stored count one ahead), so `attempts` is this try's number and `updatedAt` is the previous try's time. Every try that passes the form is counted, including one made while blocked.
 3. `timeProvider.instantNow`. If `attempts > passwordChangeAttemptsMax` (10) **and** `updatedAt + passwordChangeAttemptsBlockDuration` (15 minutes) is after `instantNow` → `429` `PasswordChangeTooManyAttemptsError`, with no password checked. Tries 1 to 10 reach the check, and the 11th is refused while the 10th is under 15 minutes old. At exactly `updatedAt + 15 minutes` the block has lapsed. Each try restarts the 15 minutes, so the block lapses only after 15 minutes with no tries. A lapsed block lets one try through; if it is wrong, the next try within 15 minutes is refused again, as in sign in.
 4. `userCredentialsRepository.getUserCredentials(userID)`. `None` → `500 UnexpectedError("User credentials not found for userID: [<userID>]")`, still counted, as sign in does. Onboarding rules this out at `PhoneVerified`.
-5. `passwordService.verifyPassword(passwordCurrent, passwordHash)`. `false` → `400` `PasswordChangeInvalidCredentialsError`. It is counted, and nothing else changes: the tokens are kept and the person stays signed in.
+5. `passwordService.verifyPassword(passwordOld, passwordHash)`. `false` → `400` `PasswordChangeInvalidCredentialsError`. It is counted, and nothing else changes: the tokens are kept and the person stays signed in.
 6. `userActionAttemptRepository.deleteUserActionAttempt(userID, ActionAttemptType.PasswordChange)`: the right password clears the count, right after it is verified, as in sign in. This is not best-effort: a failure is `500` with nothing changed and this try still counted.
 7. `userManagementRepository.getUserDetails(userID)` for the email. `None` → the type-forced `500` `User details not found for userID: [<userID>] or the user is archived`.
 8. `passwordService.hashPassword(passwordNew)`, before any write. A hashing failure (`PasswordServiceError`, `500`) changes nothing.
@@ -351,7 +351,7 @@ Steps 9 to 11 are separate repository calls, because a feature's repository writ
 
 ### Tests (agreed; written in the skeleton slice)
 
-- **Unit** `unit/validation/service/UserManagementRequestValidatorSpec`: the password request round-trips; both fields breaking the rules accumulate two field errors, `passwordCurrent` and `passwordNew`, with the values recorded as `<redacted>`.
+- **Unit** `unit/validation/service/UserManagementRequestValidatorSpec`: the password request round-trips; both fields breaking the rules accumulate two field errors, `passwordOld` and `passwordNew`, with the values recorded as `<redacted>`.
 - **Integration:** none new. The existing `it/UserActionAttemptRepositorySpec` (the shared counter), `it/UserTokenRepositorySpec` (`deleteAllUserTokens`, `upsertUserToken`), `it/UserCredentialsRepositorySpec` (`updateUserCredentials`) and `it/EmailClientSpec` (the confirmation email) cover every call.
 - **Functional** `fun/UserManagementServiceSpec`: the context gains `PasswordService`, `JwtService` and `UserCredentialsRepository` mocks and the four config fields at their `application.conf` values.
   - Sign out:
