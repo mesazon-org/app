@@ -34,6 +34,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           repositoryConfig.userOtpTable,
           repositoryConfig.userActionAttemptTable,
           repositoryConfig.userTokenTable,
+          repositoryConfig.userCredentialsTable,
           repositoryConfig.organizationDetailsTable,
           repositoryConfig.organizationUserTable,
         )
@@ -3440,6 +3441,727 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
     }
 
+    "PUT /user-management/user/sign-out" should {
+      "successfully delete all of the user's stored tokens, keeping another user's tokens, the profile, passcodes and counters and sending no email" in withContext {
+        context =>
+          import context.*
+
+          for {
+            userDetailsRow       = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+            userOtpRow           = arbitrarySample[UserOtpRow].copy(userID = userDetailsRow.userID)
+            userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(userID = userDetailsRow.userID)
+            userTokenRowRefresh  = arbitrarySample[UserTokenRow]
+              .copy(userID = userDetailsRow.userID, tokenType = TokenType.RefreshToken)
+            userTokenRowResetPassword = arbitrarySample[UserTokenRow]
+              .copy(userID = userDetailsRow.userID, tokenType = TokenType.ResetPasswordToken)
+            userIDOther              = arbitrarySample[UserID]
+            userTokenRowRefreshOther = arbitrarySample[UserTokenRow]
+              .copy(userID = userIDOther, tokenType = TokenType.RefreshToken)
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow))
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRow)
+            )
+            _ <- postgresClient.executeQuery(
+              for {
+                _ <- userTokenQueries.insertUserToken(userTokenRowRefresh)
+                _ <- userTokenQueries.insertUserToken(userTokenRowResetPassword)
+                _ <- userTokenQueries.insertUserToken(userTokenRowRefreshOther)
+              } yield ()
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserSignOutPutResponse <- gatewayClient
+              .userManagementUserSignOutPut[smithy.InternalServerError](Some(accessJwt.accessToken))
+
+            _ = userManagementUserSignOutPutResponse.code shouldBe StatusCode.NoContent
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
+            userOtpRowsAll           <- postgresClient.executeQuery(userOtpQueries.getAllUserOtpsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userOtpRowsAll shouldBe List(userOtpRow)
+            _ = userActionAttemptRowsAll shouldBe List(userActionAttemptRow)
+            _ = userTokenRowsAll shouldBe List(userTokenRowRefreshOther)
+
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+
+      "successfully sign out a user with no stored tokens" in withContext { context =>
+        import context.*
+
+        for {
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          userManagementUserSignOutPutResponse <- gatewayClient
+            .userManagementUserSignOutPut[smithy.InternalServerError](Some(accessJwt.accessToken))
+
+          _ = userManagementUserSignOutPutResponse.code shouldBe StatusCode.NoContent
+
+          userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
+          userTokenRowsAll   <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+          _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+          _ = userTokenRowsAll shouldBe empty
+        } yield ()
+      }
+
+      "successfully sign out again with the same access token" in withContext { context =>
+        import context.*
+
+        for {
+          userDetailsRow      = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+          userTokenRowRefresh = arbitrarySample[UserTokenRow]
+            .copy(userID = userDetailsRow.userID, tokenType = TokenType.RefreshToken)
+
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRowRefresh))
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          userManagementUserSignOutPutResponseFirst <- gatewayClient
+            .userManagementUserSignOutPut[smithy.InternalServerError](Some(accessJwt.accessToken))
+          userManagementUserSignOutPutResponseSecond <- gatewayClient
+            .userManagementUserSignOutPut[smithy.InternalServerError](Some(accessJwt.accessToken))
+
+          _ = userManagementUserSignOutPutResponseFirst.code shouldBe StatusCode.NoContent
+          _ = userManagementUserSignOutPutResponseSecond.code shouldBe StatusCode.NoContent
+
+          userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
+          userTokenRowsAll   <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+          _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+          _ = userTokenRowsAll shouldBe empty
+        } yield ()
+      }
+    }
+
+    "PUT /user-management/user/password" should {
+      "successfully change the password, replace the user's tokens with one new refresh token, clear the try count and send the confirmation email" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            passwordOld    = Password.assume("PasswordOld1!")
+            passwordNew    = Password.assume("PasswordNew2!")
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+
+            passwordHashOld <- passwordService.hashPassword(passwordOld)
+
+            userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(
+              userID = userDetailsRow.userID,
+              passwordHash = passwordHashOld,
+              createdAt = CreatedAt(instantNow.minusSeconds(60)),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(60)),
+            )
+            userActionAttemptRowPasswordChange = arbitrarySample[UserActionAttemptRow].copy(
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.PasswordChange,
+              attempts = Attempts.assume(2),
+            )
+            userTokenRowRefresh = arbitrarySample[UserTokenRow]
+              .copy(userID = userDetailsRow.userID, tokenType = TokenType.RefreshToken)
+            userTokenRowResetPassword = arbitrarySample[UserTokenRow]
+              .copy(userID = userDetailsRow.userID, tokenType = TokenType.ResetPasswordToken)
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowPasswordChange)
+            )
+            _ <- postgresClient.executeQuery(
+              for {
+                _ <- userTokenQueries.insertUserToken(userTokenRowRefresh)
+                _ <- userTokenQueries.insertUserToken(userTokenRowResetPassword)
+              } yield ()
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserPasswordPutRequest = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = passwordOld.value,
+              passwordNew = passwordNew.value,
+            )
+
+            userManagementUserPasswordPutResponse <- gatewayClient
+              .userManagementUserPasswordPut[smithy.InternalServerError](
+                userManagementUserPasswordPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserPasswordPutResponse.code shouldBe StatusCode.Ok
+            _ = userManagementUserPasswordPutResponse.body.value.accessTokenExpiresInSeconds shouldBe
+              15.minutes.toSeconds
+
+            authedUserAccess <- jwtService.verifyAccessToken(
+              AccessToken.assume(userManagementUserPasswordPutResponse.body.value.accessToken)
+            )
+            authedUserRefresh <- jwtService.verifyRefreshToken(
+              RefreshToken.assume(userManagementUserPasswordPutResponse.body.value.refreshToken)
+            )
+
+            _ = authedUserAccess.userID shouldBe userDetailsRow.userID
+            _ = authedUserRefresh.userID shouldBe userDetailsRow.userID
+
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = mailHogResponse.total shouldBe 1
+
+            userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
+            userCredentialsRowsAll   <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+            _ = userDetailsRowsAll shouldBe List(userDetailsRow)
+            _ = userCredentialsRowsAll should have size 1
+            _ = userCredentialsRowsAll.head shouldBe userCredentialsRow.copy(
+              passwordHash = userCredentialsRowsAll.head.passwordHash,
+              updatedAt = userCredentialsRowsAll.head.updatedAt,
+            )
+            _ = userCredentialsRowsAll.head.updatedAt shouldNot equal(userCredentialsRow.updatedAt)
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = userTokenRowsAll shouldBe List(
+              UserTokenRow(
+                tokenID = authedUserRefresh.tokenID,
+                userID = userDetailsRow.userID,
+                tokenType = TokenType.RefreshToken,
+                createdAt = userTokenRowsAll.head.createdAt,
+                expiresAt = userTokenRowsAll.head.expiresAt,
+              )
+            )
+
+            isPasswordNewVerified <- passwordService.verifyPassword(
+              passwordNew,
+              userCredentialsRowsAll.head.passwordHash,
+            )
+            isPasswordOldVerified <- passwordService.verifyPassword(
+              passwordOld,
+              userCredentialsRowsAll.head.passwordHash,
+            )
+
+            _ = isPasswordNewVerified shouldBe true
+            _ = isPasswordOldVerified shouldBe false
+          } yield ()
+      }
+
+      "successfully change the password when the new password is the same as the old one" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          passwordOld    = Password.assume("PasswordOld1!")
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+
+          passwordHashOld <- passwordService.hashPassword(passwordOld)
+
+          userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(
+            userID = userDetailsRow.userID,
+            passwordHash = passwordHashOld,
+            createdAt = CreatedAt(instantNow.minusSeconds(60)),
+            updatedAt = UpdatedAt(instantNow.minusSeconds(60)),
+          )
+          userTokenRowRefresh = arbitrarySample[UserTokenRow]
+            .copy(userID = userDetailsRow.userID, tokenType = TokenType.RefreshToken)
+
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+          _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRowRefresh))
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          userManagementUserPasswordPutRequest = smithy.UserManagementUserPasswordPutRequest(
+            passwordOld = passwordOld.value,
+            passwordNew = passwordOld.value,
+          )
+
+          userManagementUserPasswordPutResponse <- gatewayClient
+            .userManagementUserPasswordPut[smithy.InternalServerError](
+              userManagementUserPasswordPutRequest,
+              Some(accessJwt.accessToken),
+            )
+
+          _ = userManagementUserPasswordPutResponse.code shouldBe StatusCode.Ok
+
+          authedUserRefresh <- jwtService.verifyRefreshToken(
+            RefreshToken.assume(userManagementUserPasswordPutResponse.body.value.refreshToken)
+          )
+
+          mailHogResponse <- mailHogClient.readInbox()
+
+          _ = mailHogResponse.total shouldBe 1
+
+          userCredentialsRowsAll <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
+          userTokenRowsAll       <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+          _ = userCredentialsRowsAll should have size 1
+          _ = userCredentialsRowsAll.head shouldBe userCredentialsRow.copy(
+            passwordHash = userCredentialsRowsAll.head.passwordHash,
+            updatedAt = userCredentialsRowsAll.head.updatedAt,
+          )
+          _ = userCredentialsRowsAll.head.updatedAt shouldNot equal(userCredentialsRow.updatedAt)
+          _ = userTokenRowsAll shouldBe List(
+            UserTokenRow(
+              tokenID = authedUserRefresh.tokenID,
+              userID = userDetailsRow.userID,
+              tokenType = TokenType.RefreshToken,
+              createdAt = userTokenRowsAll.head.createdAt,
+              expiresAt = userTokenRowsAll.head.expiresAt,
+            )
+          )
+
+          isPasswordOldVerified <- passwordService.verifyPassword(
+            passwordOld,
+            userCredentialsRowsAll.head.passwordHash,
+          )
+
+          _ = isPasswordOldVerified shouldBe true
+        } yield ()
+      }
+
+      "successfully change the password on the last allowed try" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          passwordOld    = Password.assume("PasswordOld1!")
+          passwordNew    = Password.assume("PasswordNew2!")
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+
+          passwordHashOld <- passwordService.hashPassword(passwordOld)
+
+          userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(
+            userID = userDetailsRow.userID,
+            passwordHash = passwordHashOld,
+          )
+          userActionAttemptRowPasswordChange = arbitrarySample[UserActionAttemptRow].copy(
+            userID = userDetailsRow.userID,
+            actionAttemptType = ActionAttemptType.PasswordChange,
+            attempts = Attempts.assume(10),
+            updatedAt = UpdatedAt(instantNow),
+          )
+
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+          _ <- postgresClient.executeQuery(
+            userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowPasswordChange)
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          userManagementUserPasswordPutRequest = smithy.UserManagementUserPasswordPutRequest(
+            passwordOld = passwordOld.value,
+            passwordNew = passwordNew.value,
+          )
+
+          userManagementUserPasswordPutResponse <- gatewayClient
+            .userManagementUserPasswordPut[smithy.InternalServerError](
+              userManagementUserPasswordPutRequest,
+              Some(accessJwt.accessToken),
+            )
+
+          _ = userManagementUserPasswordPutResponse.code shouldBe StatusCode.Ok
+
+          userCredentialsRowsAll   <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
+          userActionAttemptRowsAll <- postgresClient.executeQuery(
+            userActionAttemptQueries.getAllUserActionAttemptsTesting
+          )
+
+          _ = userCredentialsRowsAll should have size 1
+          _ = userActionAttemptRowsAll shouldBe empty
+
+          isPasswordNewVerified <- passwordService.verifyPassword(
+            passwordNew,
+            userCredentialsRowsAll.head.passwordHash,
+          )
+
+          _ = isPasswordNewVerified shouldBe true
+        } yield ()
+      }
+
+      "successfully change the password once the block has lapsed" in withContext { context =>
+        import context.*
+
+        for {
+          instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+          passwordOld    = Password.assume("PasswordOld1!")
+          passwordNew    = Password.assume("PasswordNew2!")
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+
+          passwordHashOld <- passwordService.hashPassword(passwordOld)
+
+          userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(
+            userID = userDetailsRow.userID,
+            passwordHash = passwordHashOld,
+          )
+          userActionAttemptRowPasswordChange = arbitrarySample[UserActionAttemptRow].copy(
+            userID = userDetailsRow.userID,
+            actionAttemptType = ActionAttemptType.PasswordChange,
+            attempts = Attempts.assume(11),
+            updatedAt = UpdatedAt(instantNow.minusSeconds(16.minutes.toSeconds)),
+          )
+
+          _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+          _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+          _ <- postgresClient.executeQuery(
+            userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowPasswordChange)
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          userManagementUserPasswordPutRequest = smithy.UserManagementUserPasswordPutRequest(
+            passwordOld = passwordOld.value,
+            passwordNew = passwordNew.value,
+          )
+
+          userManagementUserPasswordPutResponse <- gatewayClient
+            .userManagementUserPasswordPut[smithy.InternalServerError](
+              userManagementUserPasswordPutRequest,
+              Some(accessJwt.accessToken),
+            )
+
+          _ = userManagementUserPasswordPutResponse.code shouldBe StatusCode.Ok
+
+          userCredentialsRowsAll   <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
+          userActionAttemptRowsAll <- postgresClient.executeQuery(
+            userActionAttemptQueries.getAllUserActionAttemptsTesting
+          )
+
+          _ = userCredentialsRowsAll should have size 1
+          _ = userActionAttemptRowsAll shouldBe empty
+
+          isPasswordNewVerified <- passwordService.verifyPassword(
+            passwordNew,
+            userCredentialsRowsAll.head.passwordHash,
+          )
+
+          _ = isPasswordNewVerified shouldBe true
+        } yield ()
+      }
+
+      "successfully change the password while the sign-in counter is over its limit, leaving that counter untouched" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            passwordOld    = Password.assume("PasswordOld1!")
+            passwordNew    = Password.assume("PasswordNew2!")
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+
+            passwordHashOld <- passwordService.hashPassword(passwordOld)
+
+            userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(
+              userID = userDetailsRow.userID,
+              passwordHash = passwordHashOld,
+            )
+            userActionAttemptRowSignIn = arbitrarySample[UserActionAttemptRow].copy(
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.SignIn,
+              attempts = Attempts.assume(12),
+              updatedAt = UpdatedAt(instantNow),
+            )
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowSignIn)
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserPasswordPutRequest = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = passwordOld.value,
+              passwordNew = passwordNew.value,
+            )
+
+            userManagementUserPasswordPutResponse <- gatewayClient
+              .userManagementUserPasswordPut[smithy.InternalServerError](
+                userManagementUserPasswordPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserPasswordPutResponse.code shouldBe StatusCode.Ok
+
+            userCredentialsRowsAll   <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+
+            _ = userCredentialsRowsAll should have size 1
+            _ = userActionAttemptRowsAll shouldBe List(userActionAttemptRowSignIn)
+
+            isPasswordNewVerified <- passwordService.verifyPassword(
+              passwordNew,
+              userCredentialsRowsAll.head.passwordHash,
+            )
+
+            _ = isPasswordNewVerified shouldBe true
+          } yield ()
+      }
+
+      "fail with a BadRequest when the old password is wrong, counting the try and keeping the password and the tokens" in withContext {
+        context =>
+          import context.*
+
+          for {
+            passwordOld    = Password.assume("PasswordOld1!")
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+
+            passwordHashOld <- passwordService.hashPassword(passwordOld)
+
+            userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(
+              userID = userDetailsRow.userID,
+              passwordHash = passwordHashOld,
+            )
+            userTokenRowRefresh = arbitrarySample[UserTokenRow]
+              .copy(userID = userDetailsRow.userID, tokenType = TokenType.RefreshToken)
+            userTokenRowResetPassword = arbitrarySample[UserTokenRow]
+              .copy(userID = userDetailsRow.userID, tokenType = TokenType.ResetPasswordToken)
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+            _ <- postgresClient.executeQuery(
+              for {
+                _ <- userTokenQueries.insertUserToken(userTokenRowRefresh)
+                _ <- userTokenQueries.insertUserToken(userTokenRowResetPassword)
+              } yield ()
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserPasswordPutRequest = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = "PasswordWrong3!",
+              passwordNew = "PasswordNew2!",
+            )
+
+            userManagementUserPasswordPutResponse <- gatewayClient
+              .userManagementUserPasswordPut[smithy.BadRequest](
+                userManagementUserPasswordPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserPasswordPutResponse.code shouldBe StatusCode.BadRequest
+            _ = userManagementUserPasswordPutResponse.body.left.value shouldBe smithy.BadRequest()
+
+            userCredentialsRowsAll   <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+            _ = userCredentialsRowsAll shouldBe List(userCredentialsRow)
+            _ = userActionAttemptRowsAll should have size 1
+            _ = userActionAttemptRowsAll.head shouldBe UserActionAttemptRow(
+              actionAttemptID = userActionAttemptRowsAll.head.actionAttemptID,
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.PasswordChange,
+              attempts = Attempts.assume(2),
+              createdAt = userActionAttemptRowsAll.head.createdAt,
+              updatedAt = userActionAttemptRowsAll.head.updatedAt,
+            )
+            _ = userTokenRowsAll should contain theSameElementsAs List(userTokenRowRefresh, userTokenRowResetPassword)
+
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+
+      "fail with a ValidationError when the new password breaks the rules, counting and changing nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            passwordOld    = Password.assume("PasswordOld1!")
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+
+            passwordHashOld <- passwordService.hashPassword(passwordOld)
+
+            userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(
+              userID = userDetailsRow.userID,
+              passwordHash = passwordHashOld,
+            )
+            userTokenRowRefresh = arbitrarySample[UserTokenRow]
+              .copy(userID = userDetailsRow.userID, tokenType = TokenType.RefreshToken)
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+            _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRowRefresh))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserPasswordPutRequest = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = passwordOld.value,
+              passwordNew = "short",
+            )
+
+            userManagementUserPasswordPutResponse <- gatewayClient
+              .userManagementUserPasswordPut[smithy.ValidationError](
+                userManagementUserPasswordPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserPasswordPutResponse.code shouldBe StatusCode.BadRequest
+            _ = userManagementUserPasswordPutResponse.body.left.value shouldBe
+              smithy.ValidationError(fields = List("passwordNew"))
+
+            userCredentialsRowsAll   <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+            _ = userCredentialsRowsAll shouldBe List(userCredentialsRow)
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = userTokenRowsAll shouldBe List(userTokenRowRefresh)
+
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+
+      "fail with a ValidationError when the old password breaks the rules, counting and changing nothing" in withContext {
+        context =>
+          import context.*
+
+          for {
+            passwordOld    = Password.assume("PasswordOld1!")
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+
+            passwordHashOld <- passwordService.hashPassword(passwordOld)
+
+            userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(
+              userID = userDetailsRow.userID,
+              passwordHash = passwordHashOld,
+            )
+            userTokenRowRefresh = arbitrarySample[UserTokenRow]
+              .copy(userID = userDetailsRow.userID, tokenType = TokenType.RefreshToken)
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+            _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRowRefresh))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserPasswordPutRequest = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = "short",
+              passwordNew = "PasswordNew2!",
+            )
+
+            userManagementUserPasswordPutResponse <- gatewayClient
+              .userManagementUserPasswordPut[smithy.ValidationError](
+                userManagementUserPasswordPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserPasswordPutResponse.code shouldBe StatusCode.BadRequest
+            _ = userManagementUserPasswordPutResponse.body.left.value shouldBe
+              smithy.ValidationError(fields = List("passwordOld"))
+
+            userCredentialsRowsAll   <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+            _ = userCredentialsRowsAll shouldBe List(userCredentialsRow)
+            _ = userActionAttemptRowsAll shouldBe empty
+            _ = userTokenRowsAll shouldBe List(userTokenRowRefresh)
+
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+
+      "fail with a TooManyRequests while blocked, even with the right old password, counting the try and keeping the password and the tokens" in withContext {
+        context =>
+          import context.*
+
+          for {
+            instantNow     = Instant.now.truncatedTo(ChronoUnit.MILLIS)
+            passwordOld    = Password.assume("PasswordOld1!")
+            passwordNew    = Password.assume("PasswordNew2!")
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = OnboardStage.PhoneVerified)
+
+            passwordHashOld <- passwordService.hashPassword(passwordOld)
+
+            userCredentialsRow = arbitrarySample[UserCredentialsRow].copy(
+              userID = userDetailsRow.userID,
+              passwordHash = passwordHashOld,
+            )
+            userActionAttemptRowPasswordChange = arbitrarySample[UserActionAttemptRow].copy(
+              userID = userDetailsRow.userID,
+              actionAttemptType = ActionAttemptType.PasswordChange,
+              attempts = Attempts.assume(11),
+              updatedAt = UpdatedAt(instantNow.minusSeconds(60)),
+            )
+            userTokenRowRefresh = arbitrarySample[UserTokenRow]
+              .copy(userID = userDetailsRow.userID, tokenType = TokenType.RefreshToken)
+
+            _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
+            _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+            _ <- postgresClient.executeQuery(
+              userActionAttemptQueries.insertUserActionAttemptTesting(userActionAttemptRowPasswordChange)
+            )
+            _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRowRefresh))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            userManagementUserPasswordPutRequest = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = passwordOld.value,
+              passwordNew = passwordNew.value,
+            )
+
+            userManagementUserPasswordPutResponse <- gatewayClient
+              .userManagementUserPasswordPut[smithy.TooManyRequests](
+                userManagementUserPasswordPutRequest,
+                Some(accessJwt.accessToken),
+              )
+
+            _ = userManagementUserPasswordPutResponse.code shouldBe StatusCode.TooManyRequests
+            _ = userManagementUserPasswordPutResponse.body.left.value shouldBe smithy.TooManyRequests()
+
+            userCredentialsRowsAll   <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
+            userActionAttemptRowsAll <- postgresClient.executeQuery(
+              userActionAttemptQueries.getAllUserActionAttemptsTesting
+            )
+            userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+            _ = userCredentialsRowsAll shouldBe List(userCredentialsRow)
+            _ = userActionAttemptRowsAll shouldBe List(
+              userActionAttemptRowPasswordChange.copy(
+                attempts = Attempts.assume(12),
+                updatedAt = userActionAttemptRowsAll.head.updatedAt,
+              )
+            )
+            _ = userActionAttemptRowsAll.head.updatedAt shouldNot equal(userActionAttemptRowPasswordChange.updatedAt)
+            _ = userTokenRowsAll shouldBe List(userTokenRowRefresh)
+
+            mailHogResponse <- mailHogClient.readInbox()
+
+            _ = mailHogResponse.total shouldBe 0
+          } yield ()
+      }
+    }
+
     "middleware" should {
       "fail with an Unauthorized when the access token is missing on every endpoint" in withContext { context =>
         import context.*
@@ -3454,6 +4176,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userManagementUserArchiveVerifyPutRequest =
 
             arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
+          userManagementUserPasswordPutRequest = arbitrarySample[smithy.UserManagementUserPasswordPutRequest]
 
           responses <- ZIO.collectAllPar(
             List(
@@ -3472,11 +4195,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 userManagementUserArchiveVerifyPutRequest,
                 None,
               ),
+              gatewayClient.userManagementUserSignOutPut[smithy.Unauthorized](None),
+              gatewayClient.userManagementUserPasswordPut[smithy.Unauthorized](
+                userManagementUserPasswordPutRequest,
+                None,
+              ),
             )
           )
 
-          _ = responses.map(_.code) shouldBe List.fill(6)(StatusCode.Unauthorized)
-          _ = responses.map(_.body.left.toOption) shouldBe List.fill(6)(Some(smithy.Unauthorized()))
+          _ = responses.map(_.code) shouldBe List.fill(8)(StatusCode.Unauthorized)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(8)(Some(smithy.Unauthorized()))
 
           userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll     <- postgresClient.executeQuery(
@@ -3506,6 +4234,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userManagementUserArchiveVerifyPutRequest =
 
             arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
+          userManagementUserPasswordPutRequest = arbitrarySample[smithy.UserManagementUserPasswordPutRequest]
 
           responses <- ZIO.collectAllPar(
             List(
@@ -3527,11 +4256,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 userManagementUserArchiveVerifyPutRequest,
                 Some(accessTokenInvalid),
               ),
+              gatewayClient.userManagementUserSignOutPut[smithy.Unauthorized](Some(accessTokenInvalid)),
+              gatewayClient.userManagementUserPasswordPut[smithy.Unauthorized](
+                userManagementUserPasswordPutRequest,
+                Some(accessTokenInvalid),
+              ),
             )
           )
 
-          _ = responses.map(_.code) shouldBe List.fill(6)(StatusCode.Unauthorized)
-          _ = responses.map(_.body.left.toOption) shouldBe List.fill(6)(Some(smithy.Unauthorized()))
+          _ = responses.map(_.code) shouldBe List.fill(8)(StatusCode.Unauthorized)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(8)(Some(smithy.Unauthorized()))
 
           userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll     <- postgresClient.executeQuery(
@@ -3574,7 +4308,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               arbitrarySample[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
             userManagementUserArchiveVerifyPutRequest =
               arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
-            accessTokenRefresh = AccessToken.assume(refreshJwt.refreshToken.value)
+            userManagementUserPasswordPutRequest = arbitrarySample[smithy.UserManagementUserPasswordPutRequest]
+            accessTokenRefresh                   = AccessToken.assume(refreshJwt.refreshToken.value)
 
             responses <- ZIO.collectAllPar(
               List(
@@ -3596,11 +4331,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                   userManagementUserArchiveVerifyPutRequest,
                   Some(accessTokenRefresh),
                 ),
+                gatewayClient.userManagementUserSignOutPut[smithy.Unauthorized](Some(accessTokenRefresh)),
+                gatewayClient.userManagementUserPasswordPut[smithy.Unauthorized](
+                  userManagementUserPasswordPutRequest,
+                  Some(accessTokenRefresh),
+                ),
               )
             )
 
-            _ = responses.map(_.code) shouldBe List.fill(6)(StatusCode.Unauthorized)
-            _ = responses.map(_.body.left.toOption) shouldBe List.fill(6)(Some(smithy.Unauthorized()))
+            _ = responses.map(_.code) shouldBe List.fill(8)(StatusCode.Unauthorized)
+            _ = responses.map(_.body.left.toOption) shouldBe List.fill(8)(Some(smithy.Unauthorized()))
 
             userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -3645,7 +4385,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
               arbitrarySample[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
             userManagementUserArchiveVerifyPutRequest =
               arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
-            accessTokenResetPassword = AccessToken.assume(resetPasswordJwt.resetPasswordToken.value)
+            userManagementUserPasswordPutRequest = arbitrarySample[smithy.UserManagementUserPasswordPutRequest]
+            accessTokenResetPassword             = AccessToken.assume(resetPasswordJwt.resetPasswordToken.value)
 
             responses <- ZIO.collectAllPar(
               List(
@@ -3667,11 +4408,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                   userManagementUserArchiveVerifyPutRequest,
                   Some(accessTokenResetPassword),
                 ),
+                gatewayClient.userManagementUserSignOutPut[smithy.Unauthorized](Some(accessTokenResetPassword)),
+                gatewayClient.userManagementUserPasswordPut[smithy.Unauthorized](
+                  userManagementUserPasswordPutRequest,
+                  Some(accessTokenResetPassword),
+                ),
               )
             )
 
-            _ = responses.map(_.code) shouldBe List.fill(6)(StatusCode.Unauthorized)
-            _ = responses.map(_.body.left.toOption) shouldBe List.fill(6)(Some(smithy.Unauthorized()))
+            _ = responses.map(_.code) shouldBe List.fill(8)(StatusCode.Unauthorized)
+            _ = responses.map(_.body.left.toOption) shouldBe List.fill(8)(Some(smithy.Unauthorized()))
 
             userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -3722,11 +4468,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             updatedAt = UpdatedAt(instantNow.minusSeconds(10)),
             expiresAt = ExpiresAt(instantNow.plusSeconds(35)),
           )
+          userCredentialsRow  = arbitrarySample[UserCredentialsRow].copy(userID = userDetailsRow.userID)
+          userTokenRowRefresh = arbitrarySample[UserTokenRow]
+            .copy(userID = userDetailsRow.userID, tokenType = TokenType.RefreshToken)
 
           _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow))
           _ <- postgresClient.executeQuery(
             userOtpQueries.insertUserOtp(userOtpRow)
           )
+          _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+          _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRowRefresh))
 
           userManagementUserPutRequest            = smithy.UserManagementUserPutRequest(fullName = "Full Name New")
           userManagementUserPhoneNumberPutRequest = smithy.UserManagementUserPhoneNumberPutRequest(
@@ -3746,6 +4497,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userManagementUserArchiveVerifyPutRequest =
 
             arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
+          userManagementUserPasswordPutRequest = arbitrarySample[smithy.UserManagementUserPasswordPutRequest]
 
           responses <- ZIO.collectAllPar(
             List(
@@ -3767,11 +4519,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 userManagementUserArchiveVerifyPutRequest,
                 Some(accessJwt.accessToken),
               ),
+              gatewayClient.userManagementUserSignOutPut[smithy.Forbidden](Some(accessJwt.accessToken)),
+              gatewayClient.userManagementUserPasswordPut[smithy.Forbidden](
+                userManagementUserPasswordPutRequest,
+                Some(accessJwt.accessToken),
+              ),
             )
           )
 
-          _ = responses.map(_.code) shouldBe List.fill(6)(StatusCode.Forbidden)
-          _ = responses.map(_.body.left.toOption) shouldBe List.fill(6)(Some(smithy.Forbidden()))
+          _ = responses.map(_.code) shouldBe List.fill(8)(StatusCode.Forbidden)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(8)(Some(smithy.Forbidden()))
 
           userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll     <- postgresClient.executeQuery(
@@ -3780,10 +4537,14 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userActionAttemptRowsAll <- postgresClient.executeQuery(
             userActionAttemptQueries.getAllUserActionAttemptsTesting
           )
+          userCredentialsRowsAll <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
+          userTokenRowsAll       <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
 
           _ = userDetailsRowsAll shouldBe List(userDetailsRow)
           _ = userOtpRowsAll shouldBe List(userOtpRow)
           _ = userActionAttemptRowsAll shouldBe empty
+          _ = userCredentialsRowsAll shouldBe List(userCredentialsRow)
+          _ = userTokenRowsAll shouldBe List(userTokenRowRefresh)
         } yield ()
       }
 
@@ -3805,6 +4566,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             userManagementUserArchiveVerifyPutRequest =
 
               arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
+            userManagementUserPasswordPutRequest = arbitrarySample[smithy.UserManagementUserPasswordPutRequest]
 
             responses <- ZIO.collectAllPar(
               List(
@@ -3826,11 +4588,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                   userManagementUserArchiveVerifyPutRequest,
                   Some(accessJwt.accessToken),
                 ),
+                gatewayClient.userManagementUserSignOutPut[smithy.InternalServerError](Some(accessJwt.accessToken)),
+                gatewayClient.userManagementUserPasswordPut[smithy.InternalServerError](
+                  userManagementUserPasswordPutRequest,
+                  Some(accessJwt.accessToken),
+                ),
               )
             )
 
-            _ = responses.map(_.code) shouldBe List.fill(6)(StatusCode.InternalServerError)
-            _ = responses.map(_.body.left.toOption) shouldBe List.fill(6)(Some(smithy.InternalServerError()))
+            _ = responses.map(_.code) shouldBe List.fill(8)(StatusCode.InternalServerError)
+            _ = responses.map(_.body.left.toOption) shouldBe List.fill(8)(Some(smithy.InternalServerError()))
 
             userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
             userOtpRowsAll     <- postgresClient.executeQuery(
@@ -3854,7 +4621,10 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             onboardStage = OnboardStage.PhoneVerified,
             isArchived = true,
           )
-          userID = userDetailsRowArchived.userID
+          userID              = userDetailsRowArchived.userID
+          userCredentialsRow  = arbitrarySample[UserCredentialsRow].copy(userID = userID)
+          userTokenRowRefresh = arbitrarySample[UserTokenRow]
+            .copy(userID = userID, tokenType = TokenType.RefreshToken)
 
           userManagementUserPutRequest            = smithy.UserManagementUserPutRequest(fullName = "Full Name")
           userManagementUserPhoneNumberPutRequest =
@@ -3863,12 +4633,15 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             arbitrarySample[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
 
           _ <- postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRowArchived))
+          _ <- postgresClient.executeQuery(userCredentialsQueries.insertUserCredentials(userCredentialsRow))
+          _ <- postgresClient.executeQuery(userTokenQueries.insertUserToken(userTokenRowRefresh))
 
           accessJwt <- jwtService.generateAccessToken(userID)
 
           userManagementUserArchiveVerifyPutRequest =
 
             arbitrarySample[smithy.UserManagementUserArchiveVerifyPutRequest]
+          userManagementUserPasswordPutRequest = arbitrarySample[smithy.UserManagementUserPasswordPutRequest]
 
           responses <- ZIO.collectAllPar(
             List(
@@ -3890,11 +4663,16 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 userManagementUserArchiveVerifyPutRequest,
                 Some(accessJwt.accessToken),
               ),
+              gatewayClient.userManagementUserSignOutPut[smithy.InternalServerError](Some(accessJwt.accessToken)),
+              gatewayClient.userManagementUserPasswordPut[smithy.InternalServerError](
+                userManagementUserPasswordPutRequest,
+                Some(accessJwt.accessToken),
+              ),
             )
           )
 
-          _ = responses.map(_.code) shouldBe List.fill(6)(StatusCode.InternalServerError)
-          _ = responses.map(_.body.left.toOption) shouldBe List.fill(6)(Some(smithy.InternalServerError()))
+          _ = responses.map(_.code) shouldBe List.fill(8)(StatusCode.InternalServerError)
+          _ = responses.map(_.body.left.toOption) shouldBe List.fill(8)(Some(smithy.InternalServerError()))
 
           userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll     <- postgresClient.executeQuery(
@@ -3903,10 +4681,14 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userActionAttemptRowsAll <- postgresClient.executeQuery(
             userActionAttemptQueries.getAllUserActionAttemptsTesting
           )
+          userCredentialsRowsAll <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
+          userTokenRowsAll       <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
 
           _ = userDetailsRowsAll shouldBe List(userDetailsRowArchived)
           _ = userOtpRowsAll shouldBe empty
           _ = userActionAttemptRowsAll shouldBe empty
+          _ = userCredentialsRowsAll shouldBe List(userCredentialsRow)
+          _ = userTokenRowsAll shouldBe List(userTokenRowRefresh)
         } yield ()
       }
     }
