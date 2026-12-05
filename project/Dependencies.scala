@@ -5,7 +5,7 @@ object Dependencies {
   lazy val http4sV              = "0.23.39"
   lazy val smithy4sV            = "0.19.13"
   lazy val zioV                 = "2.1.27"
-  lazy val zioConfigV           = "4.1.2"
+  lazy val zioConfigV           = "4.1.3"
   lazy val zioInteropCatsV      = "23.1.0.15"
   lazy val catsV                = "2.13.0"
   lazy val zioLoggingV          = "2.5.5"
