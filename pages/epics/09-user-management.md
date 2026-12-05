@@ -8,7 +8,7 @@ title: User Management
 
 Once someone has finished onboarding, they look after their own account: they read their profile, correct their full name, move to a new phone number after proving they own it, sign out, change their password by giving the current one, and archive the account, after proving they own its email, when they stop using the product.
 
-**Status: steps 1 to 6 built for issue 607; steps 7 and 8 agreed for issue 607, not built yet.** Today a person can read their profile, change their full name, change their phone number with a texted passcode, and archive their account with an emailed passcode. How an archived account is treated everywhere (rules 5 to 7 across the epic) is built too. Signing out ([step 7](#7-user-signs-out)) and changing the password ([step 8](#8-user-changes-their-password)) do not exist yet; their sections describe what was agreed.
+**Status: steps 1 to 8 built for issue 607.** Today a person can read their profile, change their full name, change their phone number with a texted passcode, archive their account with an emailed passcode, sign out ([step 7](#7-user-signs-out)) and change their password by giving the current one ([step 8](#8-user-changes-their-password)). How an archived account is treated everywhere (rules 5 to 7 across the epic) and how signing out and changing the password end the session (rule 8) are built too.
 ### Related / Out of scope
 
 - **Related** — [User Onboarding]({{ site.baseurl }}{% link epics/01-user-onboarding.md %}). The name and phone number are first set there, and the passcode rules used here are defined there. Onboarding's phone step works like the phone change here: the same two timers (5 minutes and 30 seconds), the same refusal of an early request, the same treatment of a nearly expired passcode, its own daily limit of 4 passcodes in 24 hours, counted separately from the one here, and the same refusal of another account's number only at verification.
@@ -34,7 +34,7 @@ Once someone has finished onboarding, they look after their own account: they re
 5. An **archived** account is treated everywhere as if it never existed, and goes down exactly the same error paths as an account that does not exist. It cannot sign in or recover a password. Archiving ends every session: renewing one is refused as not signed in, and a session that is still valid gets a server error until it expires, within 15 minutes. It never appears in any list, including every organization's list of users. Archiving is permanent and cannot be undone. Apart from ending the sessions, it only marks the account archived: nothing else is deleted and nothing else is archived, so its organization memberships are kept as history.
 6. An archived account's email stays taken forever, so it can never be used to sign up again. Its phone number becomes free for another account.
 7. In every organization, an archived member is treated as someone outside the organization, although their membership is kept. They are left out of the organization's list of users. Changing their role is refused as not allowed. Removing them is refused as not allowed. Handing ownership to them is refused as not allowed.
-8. Signing out ([step 7](#7-user-signs-out)) and changing the password ([step 8](#8-user-changes-their-password)) end the account's session the way signing in does: it can no longer be renewed, and a password reset in progress stops working too. A sign-in already in hand keeps working until it runs out, within 15 minutes; it cannot be stopped sooner. Changing the password then starts a new session at once; signing out starts none. Not built yet.
+8. Signing out ([step 7](#7-user-signs-out)) and changing the password ([step 8](#8-user-changes-their-password)) end the account's session the way signing in does: it can no longer be renewed, and a password reset in progress stops working too. A sign-in already in hand keeps working until it runs out, within 15 minutes; it cannot be stopped sooner. Changing the password then starts a new session at once; signing out starts none.
 
 #### Non-functional
 
@@ -47,7 +47,7 @@ Once someone has finished onboarding, they look after their own account: they re
 
 ### User flow
 
-These are separate operations on the person's own account. Changing the phone number takes two steps, 3 and then 4, and archiving the account takes two steps, 5 and then 6. Steps 7 and 8 are not built yet.
+These are separate operations on the person's own account. Changing the phone number takes two steps, 3 and then 4, and archiving the account takes two steps, 5 and then 6.
 
 1. [User Opens Their Profile](#1-user-opens-their-profile)
 2. [User Changes Their Full Name](#2-user-changes-their-full-name)
@@ -436,8 +436,6 @@ Response is empty.
 
 ### 7. User Signs Out
 
-**Not built yet (agreed for issue 607).** Today there is no way to sign out; the app can only forget its tokens on the device.
-
 **Who can reach this step: a signed-in person at `PhoneVerified`.**
 
 - The person chooses to sign out, and their session ends.
@@ -481,8 +479,6 @@ Response is empty.
 | 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
 
 ### 8. User Changes Their Password
-
-**Not built yet (agreed for issue 607).** Today a password can only be changed through [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}), even by someone already signed in.
 
 **Who can reach this step: a signed-in person at `PhoneVerified`.**
 

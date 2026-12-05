@@ -78,9 +78,9 @@ Open part: only that the text is sent, to which number, and with which code. `Us
 
 ### 22. Confirmation email failing does not break a password change
 
-**Behaviour:** [User Management](../pages/epics/09-user-management.md), step 8, scenario 7 (issue 607, agreed, not built yet): the change stands and the new session still comes back when the password-change confirmation email cannot be sent.
+**Behaviour:** [User Management](../pages/epics/09-user-management.md), step 8, scenario 7 (issue 607): the change stands and the new session still comes back when the password-change confirmation email cannot be sent.
 
-`fun/UserManagementServiceSpec` will prove it (the send retried, then failing, still a success). Nothing over HTTP, for the same reason as entry 7.
+`fun/UserManagementServiceSpec` proves it (the send retried, then failing, still a success). Nothing over HTTP, for the same reason as entry 7.
 
 **Where:** `UserManagementApiSpec`, `"PUT /user-management/user/password"`. It needs the same MailHog send rejection as entry 7.
 
@@ -147,6 +147,6 @@ Proven in parts today. `UserManagementApiSpec`, `"PUT /user-management/user/arch
 
 ### 23. An old refresh token is refused after signing out or changing the password
 
-**Behaviour:** after signing out or changing the password, renewing the session with the refresh token from before is refused as not signed in. [User Management](../pages/epics/09-user-management.md), step 7 scenario 1 and step 8 scenario 8 (issue 607, agreed, not built yet).
+**Behaviour:** after signing out or changing the password, renewing the session with the refresh token from before is refused as not signed in. [User Management](../pages/epics/09-user-management.md), step 7 scenario 1 and step 8 scenario 8 (issue 607).
 
-To be proven in parts, as for entry 20. `UserManagementApiSpec` will show that both operations delete all of the user's stored tokens. `UserTokenRefreshApiSpec` already shows a refresh token not found in the database gets `401`. Open part: each story as one chain (sign out or change password → `POST /token/refresh` with the old token → `401`), for a later QA epic.
+Proven in parts today, as for entry 20. `UserManagementApiSpec` shows that both operations delete all of the user's stored tokens. `UserTokenRefreshApiSpec` already shows a refresh token not found in the database gets `401`. Open part: each story as one chain (sign out or change password → `POST /token/refresh` with the old token → `401`), for a later QA epic.
