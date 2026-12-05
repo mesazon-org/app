@@ -6,14 +6,16 @@ title: User Management
 
 ### Overview
 
-Once someone has finished onboarding, they look after their own account: they read their profile, correct their full name, move to a new phone number after proving they own it, and archive the account, after proving they own its email, when they stop using the product.
+Once someone has finished onboarding, they look after their own account: they read their profile, correct their full name, move to a new phone number after proving they own it, sign out, change their password by giving the current one, and archive the account, after proving they own its email, when they stop using the product.
 
-**Status: built for issue 607.** Every step works today: a person can read their profile, change their full name, change their phone number with a texted passcode, and archive their account with an emailed passcode. How an archived account is treated everywhere (rules 5 to 7 across the epic) is built too.
+**Status: steps 1 to 6 built for issue 607; steps 7 and 8 agreed for issue 607, not built yet.** Today a person can read their profile, change their full name, change their phone number with a texted passcode, and archive their account with an emailed passcode. How an archived account is treated everywhere (rules 5 to 7 across the epic) is built too. Signing out ([step 7](#7-user-signs-out)) and changing the password ([step 8](#8-user-changes-their-password)) do not exist yet; their sections describe what was agreed.
 ### Related / Out of scope
 
 - **Related** — [User Onboarding]({{ site.baseurl }}{% link epics/01-user-onboarding.md %}). The name and phone number are first set there, and the passcode rules used here are defined there. Onboarding's phone step works like the phone change here: the same two timers (5 minutes and 30 seconds), the same refusal of an early request, the same treatment of a nearly expired passcode, its own daily limit of 4 passcodes in 24 hours, counted separately from the one here, and the same refusal of another account's number only at verification.
 - **Related** — [Organization Management]({{ site.baseurl }}{% link epics/08-organization-management.md %}). The organization's user list shows each person's name, so a changed name shows there too. An owner hands over ownership or archives the organization there before archiving their account here.
 - **Related** — [Sign In]({{ site.baseurl }}{% link epics/03-sign-in.md %}) and [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}). An archived account is treated there as if it never existed.
+- **Related** — [Sign In]({{ site.baseurl }}{% link epics/03-sign-in.md %}). Signing in starts the account's one session and ends any other; signing out and changing the password here end the session the same way (rule 8 across the epic).
+- **Related** — [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}). Changing the password here uses the same password rules and the same confirmation email as its last step, and stops a reset in progress there.
 - **Out of scope** — Creating an account. Accounts come only from sign up and onboarding; this epic never creates one.
 - **Out of scope** — Changing a forgotten password. That is [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}).
 - **Not built yet** — Cleaning up after an archived account. Archiving deletes the account's session-renewal and password-reset tokens but nothing else: its memberships, passcodes and counters are kept as they are. Any further cleanup is for a later epic.
@@ -32,6 +34,7 @@ Once someone has finished onboarding, they look after their own account: they re
 5. An **archived** account is treated everywhere as if it never existed, and goes down exactly the same error paths as an account that does not exist. It cannot sign in or recover a password. Archiving ends every session: renewing one is refused as not signed in, and a session that is still valid gets a server error until it expires, within 15 minutes. It never appears in any list, including every organization's list of users. Archiving is permanent and cannot be undone. Apart from ending the sessions, it only marks the account archived: nothing else is deleted and nothing else is archived, so its organization memberships are kept as history.
 6. An archived account's email stays taken forever, so it can never be used to sign up again. Its phone number becomes free for another account.
 7. In every organization, an archived member is treated as someone outside the organization, although their membership is kept. They are left out of the organization's list of users. Changing their role is refused as not allowed. Removing them is refused as not allowed. Handing ownership to them is refused as not allowed.
+8. Signing out ([step 7](#7-user-signs-out)) and changing the password ([step 8](#8-user-changes-their-password)) end the account's session the way signing in does: it can no longer be renewed, and a password reset in progress stops working too. A sign-in already in hand keeps working until it runs out, within 15 minutes; it cannot be stopped sooner. Changing the password then starts a new session at once; signing out starts none. Not built yet.
 
 #### Non-functional
 
@@ -40,11 +43,11 @@ Once someone has finished onboarding, they look after their own account: they re
 3. Every passcode comes with two countdowns, both set in configuration: the **expiry timer**, how long the passcode stays usable (5 minutes for the phone change, 45 seconds for archiving), and the **resend timer**, how long until a new request sends a new passcode (30 seconds).
 4. A phone-change passcode with 30 seconds or less left is **nearly expired**: a new request treats it as expired, even before the resend timer has run out, but entering it in step 4 still works until it really expires. This applies to the phone change only, not to archiving.
 5. If a passcode text or email cannot be sent, the request fails and the person is told.
-6. No email is sent for a profile or phone change (see [gap 1](#1-nobody-is-told-when-the-phone-number-changes)). The only emails in this epic are the archive passcode in [step 5](#5-user-asks-to-archive-their-account) and the notice once the account is archived in [step 6](#6-user-verifies-archiving-their-account).
+6. No email is sent for a profile or phone change (see [gap 1](#1-nobody-is-told-when-the-phone-number-changes)), or for signing out. The emails in this epic are the archive passcode in [step 5](#5-user-asks-to-archive-their-account), the notice once the account is archived in [step 6](#6-user-verifies-archiving-their-account), and, once [step 8](#8-user-changes-their-password) is built, the password-change confirmation after a password change.
 
 ### User flow
 
-These are separate operations on the person's own account. Changing the phone number takes two steps, 3 and then 4, and archiving the account takes two steps, 5 and then 6.
+These are separate operations on the person's own account. Changing the phone number takes two steps, 3 and then 4, and archiving the account takes two steps, 5 and then 6. Steps 7 and 8 are not built yet.
 
 1. [User Opens Their Profile](#1-user-opens-their-profile)
 2. [User Changes Their Full Name](#2-user-changes-their-full-name)
@@ -52,6 +55,8 @@ These are separate operations on the person's own account. Changing the phone nu
 4. [User Verifies the New Phone Number](#4-user-verifies-the-new-phone-number)
 5. [User Asks to Archive Their Account](#5-user-asks-to-archive-their-account)
 6. [User Verifies Archiving Their Account](#6-user-verifies-archiving-their-account)
+7. [User Signs Out](#7-user-signs-out)
+8. [User Changes Their Password](#8-user-changes-their-password)
 
 ### Prerequisites
 
@@ -62,6 +67,14 @@ A **pending phone change** is a new number the person has asked for but not yet 
 A **pending archive request** is an archive the person has asked for but not yet verified with the emailed passcode. Until it is verified, the account is untouched. A person has at most one; a new request replaces it.
 
 The onboard stages are explained in [User Onboarding]({{ site.baseurl }}{% link epics/01-user-onboarding.md %}#prerequisites). Only `PhoneVerified` can use this epic.
+
+A **session** is what keeps a person signed in. An account has one at a time ([Sign In]({{ site.baseurl }}{% link epics/03-sign-in.md %})). It is a short-lived access token, which lasts up to 15 minutes and cannot be stopped early, and a refresh token that renews it.
+
+One counter sits behind [step 8](#8-user-changes-their-password):
+
+| **Counter** | **What it counts** |
+| --- | --- |
+| Password-change tries | How many times the current password has been tried when changing the password. Cleared the moment the current password is accepted. Separate from the sign-in attempts counter: neither counts towards the other. |
 
 **PhoneNumber** — the phone number shape used by steps 1 and 3. Requests use the constraints below. In a response the same two fields are always present.
 
@@ -419,6 +432,123 @@ Response is empty.
 | 401 | `UNAUTHORIZED_OTP_ERROR` | - Expired or unrecognised passcode, too many wrong tries, or no archive request waiting |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Onboarding is not finished - The person owns at least one active organization |
+| 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
+
+### 7. User Signs Out
+
+**Not built yet (agreed for issue 607).** Today there is no way to sign out; the app can only forget its tokens on the device.
+
+**Who can reach this step: a signed-in person at `PhoneVerified`.**
+
+- The person chooses to sign out, and their session ends.
+- The app then forgets its tokens and returns to the sign-in page.
+
+#### Business Scenarios
+
+| **Scenarios** | **Requirements** |
+| --- | --- |
+| 1. Signs out | - The session ends: renewing it is refused as not signed in - A password reset in progress stops working too - Nothing else changes |
+| 2. Uses the sign-in they had in hand after signing out | - It keeps working until it runs out, within 15 minutes; renewing it is refused |
+| 3. Signs out again before that sign-in runs out, for example after the reply to the first sign-out was lost | - Accepted; there is no session left to end |
+| 4. Has not finished onboarding | - Rejected |
+
+#### Requirements
+
+1. Signing out ends the account's session as in rule 8 across the epic. It starts no new one.
+2. Nothing else changes: the profile, a pending phone change or archive request, and organization memberships stay as they were. No email is sent.
+
+#### Request / Response / Outcome
+
+**Request**
+
+Request is empty. The person is identified by their session.
+
+**Response**
+
+Response is empty.
+
+**Outcome**
+
+- The session can no longer be renewed, and a password reset in progress no longer works.
+- A sign-in already in hand keeps working until it runs out, within 15 minutes.
+
+#### Http Error Responses
+
+| **Http Code** | **Code** | **Description** |
+| --- | --- | --- |
+| 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
+| 403 | `FORBIDDEN_ERROR` | - Onboarding is not finished |
+| 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
+
+### 8. User Changes Their Password
+
+**Not built yet (agreed for issue 607).** Today a password can only be changed through [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}), even by someone already signed in.
+
+**Who can reach this step: a signed-in person at `PhoneVerified`.**
+
+- The person types their current password and a new one.
+- The new password replaces the old one, and they stay signed in with a new session.
+- We email them that their password changed, and to contact support straight away if it was not them.
+
+#### Business Scenarios
+
+| **Scenarios** | **Requirements** |
+| --- | --- |
+| 1. Gives the right current password and a new password that meets the rules | - The new password replaces the old one - The old session ends and a password reset in progress stops working - A new session comes back, so they stay signed in - The password-tries count is cleared - The password-change confirmation email is sent |
+| 2. Gives a wrong current password, not blocked | - Rejected as a wrong current password - The try is counted - Nothing else changes, and they stay signed in |
+| 3. Tries again after 10 counted tries, the last less than 15 minutes ago | - Rejected as too many requests, even with the right current password - The try is counted and the 15 minutes start again - Nothing else changes |
+| 4. Tries once 15 minutes have passed with no tries | - Handled as scenario 1 or 2 |
+| 5. Gives a new password that breaks the rules | - Rejected with what is wrong - Not counted, and nothing changes |
+| 6. Gives a new password equal to the current one | - Accepted as in scenario 1: the password is saved again, a new session comes back and the email is sent |
+| 7. The confirmation email cannot be sent | - The change still stands and the new session still comes back |
+| 8. Uses the old sign-in after the change | - It keeps working until it runs out, within 15 minutes; renewing it is refused |
+| 9. Has not finished onboarding | - Rejected |
+
+#### Requirements
+
+1. The new password follows the same rules as every other password on the account.
+2. The current password must be right. A wrong one is counted and rejected, and the person stays signed in.
+3. After 10 counted tries, the next try is refused, even with the right current password, until 15 minutes pass with no tries at all. Every try, including one while blocked, counts and starts the 15 minutes again. A right current password clears the count. These are the same numbers as sign in, on a separate counter.
+4. The checks run in this order: the form, then the block, then the current password. A form error is not counted.
+5. A successful change ends the session as in rule 8 across the epic, then starts a new one and hands it back.
+6. A new password equal to the current one is accepted like any other.
+7. After a change we email the account's address the same password-change confirmation that [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}#3-user-sets-a-new-password) sends: the password was changed and, if it was not them, they should contact our support team immediately. It is attempted and never makes the request fail.
+
+#### Request / Response / Outcome
+
+**Request**
+
+| **Field Name** | **Type** | **Constraint** | **Required** | **Description** |
+| --- | --- | --- | --- | --- |
+| Current Password | `String` | As set on the account | ✅ | The account's password today |
+| New Password | `String` | At least 1 lowercase letter, 1 uppercase letter, 1 digit and 1 special character `@$!%#*^,?)(&._-`; length 8–72; no other characters allowed | ✅ | The password to use from now on |
+
+**Response**
+
+| **Field Name** | **Type** | **Constraint** | **Required** | **Description** |
+| --- | --- | --- | --- | --- |
+| Access Token | `String` | JWT | ✅ | Signs the person in for ordinary requests, replacing the one they had. |
+| Access Token Expires In Seconds | `Long` | Whole seconds | ✅ | How long the new access token stays usable. |
+| Refresh Token | `String` | JWT | ✅ | Used to get a new access token once the current one runs out, replacing the one they had. |
+
+**Outcome**
+
+- The new password is the one that signs the person in from now on.
+- The old session can no longer be renewed, and a password reset in progress no longer works. The old access token keeps working until it runs out, within 15 minutes.
+- The person is signed in with the new session.
+- The password-tries count is cleared.
+- They receive the password-change confirmation by email, if it could be sent.
+- A wrong current password, or a try while blocked, only counts the try. A form error changes nothing.
+
+#### Http Error Responses
+
+| **Http Code** | **Code** | **Description** |
+| --- | --- | --- |
+| 400 | `VALIDATION_ERROR` | - Form validation error - The new password does not meet the rules |
+| 400 | `BAD_REQUEST_ERROR` | - The current password is wrong |
+| 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
+| 403 | `FORBIDDEN_ERROR` | - Onboarding is not finished |
+| 429 | `TOO_MANY_REQUESTS_ERROR` | - Tried again after 10 counted tries, the last less than 15 minutes ago |
 | 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
 
 ### Known gaps and open questions

@@ -13,7 +13,7 @@ Someone who has forgotten their password can get back into their account using o
 - **Related** — [User Onboarding]({{ site.baseurl }}{% link epics/01-user-onboarding.md %}). Setting a password for the *first* time happens there; this epic only replaces one that already exists.
 - **Related** — [Sign In]({{ site.baseurl }}{% link epics/03-sign-in.md %}). People arrive here after failing to sign in, and go back there once the new password is set.
 - **Related** — Archived accounts, from [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %}#6-user-verifies-archiving-their-account). An archived account's email gets the same answer as an unknown address, with nothing emailed. A correct code for it is rejected like a wrong code (step 2, scenario 6). A reset token issued before the account was archived fails with a server error, as for an account that does not exist, and nothing changes.
-- **Not built yet** — Changing a password while signed in and knowing the current one. It does not exist anywhere; today this flow is the only way to change a password, even for someone already signed in.
+- **Not built yet** — Changing a password while signed in and knowing the current one. It is agreed for issue 607 as [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %}#8-user-changes-their-password) step 8, using the same password rules and the same confirmation email as step 3 here. Until it is built, this flow is the only way to change a password, even for someone already signed in. Once built, that change and signing out ([step 7]({{ site.baseurl }}{% link epics/09-user-management.md %}#7-user-signs-out)) will each stop a reset in progress here, as signing in already does.
 
 ### Requirements across the epic
 

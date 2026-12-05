@@ -16,6 +16,7 @@ Someone who already has an account gets back into it with their email address an
 - **Out of scope** — Keeping a session alive once it has started. Renewing an expired session is its own journey.
 - **Related** — Archived accounts, from [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %}#6-user-verifies-archiving-their-account). Signing in to an archived account is refused exactly like an email address with no account. Archiving ends its sessions: renewing one is refused as not signed in, and a session that is still valid gets a server error, as for an account that does not exist, until it expires within 15 minutes. This is built.
 - **Not built yet** — No "remember this device", no list of active sessions, and no way to sign out somewhere else. Signing in starts one session and ends every other.
+- **Not built yet** — Signing out, and changing the password while signed in. Both are agreed for issue 607 in [User Management]({{ site.baseurl }}{% link epics/09-user-management.md %}#7-user-signs-out) steps 7 and 8. Each ends the session the way signing in does: it can no longer be renewed, a password reset in progress stops working, and a sign-in already in hand keeps working until it runs out, within 15 minutes. Changing the password then starts a new session at once; signing out starts none. Neither touches the sign-in attempts counter. Today there is no way to sign out.
 
 ### Requirements across the epic
 
