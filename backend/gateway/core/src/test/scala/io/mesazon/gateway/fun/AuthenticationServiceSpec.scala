@@ -228,7 +228,7 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
               InvalidFieldError(
                 "password",
                 "Should match ^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%#*^,?)(&._-])[A-Za-z\\d@$!%#*^,?)(&._-]{8,72}$",
-                "invalid_password",
+                "<redacted>",
               ),
             )
           )
@@ -326,7 +326,63 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
           ] shouldBe ServiceError.UnauthorizedError.AuthenticationInvalidCredentials
       }
 
-      "fail with AuthenticationTooManySignInAttempts to authenticate user with too many sign in attempts and is in blocked duration" in new TestContext {
+      "fail with AuthenticationEmailNotFound after one password check against the dummy hash when the email has no visible user, unknown or archived" in new TestContext {
+        val basicCredentials = arbitrarySample[BasicCredentials]
+
+        inSequence(
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(basicCredentials.email)
+            .returningZIO(None)
+            .once(),
+          passwordServiceMock.verifyPassword
+            .expects(basicCredentials.password, passwordHashDummy)
+            .returningZIO(false)
+            .once(),
+        )
+
+        val authenticationService = buildAuthenticationService
+
+        val request = Request[Task](Method.POST, Uri.unsafeFromString("localhost"))
+          .withHeaders(
+            Authorization(
+              Http4sBasicCredentials(basicCredentials.email.value, basicCredentials.password.value)
+            )
+          )
+
+        val serviceError = authenticationService.auth(request).zioError
+
+        serviceError shouldBe ServiceError.UnauthorizedError.AuthenticationEmailNotFound
+      }
+
+      "fail with AuthenticationEmailNotFound when the email has no visible user even if the password matches the dummy hash" in new TestContext {
+        val basicCredentials = arbitrarySample[BasicCredentials]
+
+        inSequence(
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(basicCredentials.email)
+            .returningZIO(None)
+            .once(),
+          passwordServiceMock.verifyPassword
+            .expects(basicCredentials.password, passwordHashDummy)
+            .returningZIO(true)
+            .once(),
+        )
+
+        val authenticationService = buildAuthenticationService
+
+        val request = Request[Task](Method.POST, Uri.unsafeFromString("localhost"))
+          .withHeaders(
+            Authorization(
+              Http4sBasicCredentials(basicCredentials.email.value, basicCredentials.password.value)
+            )
+          )
+
+        val serviceError = authenticationService.auth(request).zioError
+
+        serviceError shouldBe ServiceError.UnauthorizedError.AuthenticationEmailNotFound
+      }
+
+      "fail with AuthenticationTooManySignInAttempts after one password check against the dummy hash when the user has too many sign in attempts within the block duration" in new TestContext {
         val onboardStage   = Random.shuffle(OnboardStage.signInAllowedStages).zioValue.head
         val userDetailsRow = arbitrarySample[UserDetailsRow]
           .copy(onboardStage = onboardStage)
@@ -341,6 +397,8 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
             ),
           )
 
+        val password = arbitrarySample[Password]
+
         inSequence(
           userManagementRepositoryMock.getUserDetailsByEmail
             .expects(userDetailsRow.email)
@@ -351,11 +409,13 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
             .returningZIO(userActionAttemptRow)
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          passwordServiceMock.verifyPassword
+            .expects(password, passwordHashDummy)
+            .returningZIO(false)
+            .once(),
         )
 
         val authenticationService = buildAuthenticationService
-
-        val password = arbitrarySample[Password]
 
         val request = Request[Task](Method.POST, Uri.unsafeFromString("localhost"))
           .withHeaders(
@@ -426,6 +486,36 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
           )
       }
 
+      "fail with the PasswordServiceError when the password check against the dummy hash fails for an email with no visible user" in new TestContext {
+        val basicCredentials = arbitrarySample[BasicCredentials]
+
+        val serviceErrorExpected = ServiceError.InternalServerError.PasswordServiceError("Failed to verify password")
+
+        inSequence(
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(basicCredentials.email)
+            .returningZIO(None)
+            .once(),
+          passwordServiceMock.verifyPassword
+            .expects(basicCredentials.password, passwordHashDummy)
+            .failingZIO(serviceErrorExpected)
+            .once(),
+        )
+
+        val authenticationService = buildAuthenticationService
+
+        val request = Request[Task](Method.POST, Uri.unsafeFromString("localhost"))
+          .withHeaders(
+            Authorization(
+              Http4sBasicCredentials(basicCredentials.email.value, basicCredentials.password.value)
+            )
+          )
+
+        val serviceError = authenticationService.auth(request).zioError
+
+        serviceError shouldBe serviceErrorExpected
+      }
+
       "fail with UnexpectedError to authenticate user when user details repository fails" in new TestContext {
         val basicCredentials = arbitrarySample[BasicCredentials]
 
@@ -471,6 +561,11 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
     val timeProviderMock                = mock[TimeProvider]
     val passwordServiceMock             = mock[PasswordService]
     val userCredentialsRepositoryMock   = mock[UserCredentialsRepository]
+
+    val passwordDummy     = Password.assume("DummyPassword1!")
+    val passwordHashDummy = arbitrarySample[PasswordHash]
+
+    passwordServiceMock.hashPassword.expects(passwordDummy).returningZIO(passwordHashDummy).once()
 
     def buildAuthenticationService: AuthenticationService[ServiceTask] = ZIO
       .service[AuthenticationService[ServiceTask]]

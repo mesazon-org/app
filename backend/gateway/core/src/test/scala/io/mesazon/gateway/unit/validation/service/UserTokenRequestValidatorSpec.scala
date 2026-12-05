@@ -26,18 +26,21 @@ class UserTokenRequestValidatorSpec extends ZWordSpecBase, UserTokenSmithyArbitr
     }
 
     "fail to validate an invalid token refresh request" in {
-      val tokenRefreshPostRequestSmithy = smithy.TokenRefreshPostRequest(refreshToken = "")
+      val tokenRefreshPostRequestSmithy = smithy.TokenRefreshPostRequest(refreshToken = " raw-refresh-token ")
 
-      validator.validatedTokenRefreshPostRequest(tokenRefreshPostRequestSmithy).zioError shouldBe
+      val serviceError = validator.validatedTokenRefreshPostRequest(tokenRefreshPostRequestSmithy).zioError
+
+      serviceError shouldBe
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
             InvalidFieldError(
               "refreshToken",
               "Should not have leading or trailing whitespaces & Should have a minimum length of 1",
-              List(""),
+              List("<redacted>"),
             )
           )
         )
+      serviceError.message should not include "raw-refresh-token"
     }
   }
 }

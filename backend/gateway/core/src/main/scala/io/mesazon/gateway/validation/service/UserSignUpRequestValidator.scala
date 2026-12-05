@@ -31,7 +31,7 @@ final class UserSignUpRequestValidator(emailValidator: EmailValidator) {
     ZIO.succeed(
       (
         validateRequiredField("otpID", request.otpID, OtpID.either),
-        validateRequiredField("otp", request.otp, Otp.either),
+        validateRequiredFieldSensitive("otp", request.otp, Otp.either),
       ).mapN(SignUpVerifyEmailPostRequest.apply)
     )
 }

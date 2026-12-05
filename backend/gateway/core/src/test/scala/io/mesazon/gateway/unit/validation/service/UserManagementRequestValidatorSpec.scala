@@ -137,9 +137,10 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
 
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("invalid-otp"))
+              InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
             )
           )
+          _ = serviceError.message should not include "invalid-otp"
         } yield ()
       }
     }
@@ -179,9 +180,10 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
 
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("invalid-otp"))
+              InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
             )
           )
+          _ = serviceError.message should not include "invalid-otp"
         } yield ()
       }
     }

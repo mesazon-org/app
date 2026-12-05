@@ -17,7 +17,7 @@ final class UserTokenRequestValidator {
       request: smithy.TokenRefreshPostRequest
   ): UIO[ValidatedNec[InvalidFieldError, TokenRefreshPostRequest]] =
     ZIO.succeed(
-      validateRequiredField("refreshToken", request.refreshToken, RefreshToken.either).map(
+      validateRequiredFieldSensitive("refreshToken", request.refreshToken, RefreshToken.either).map(
         TokenRefreshPostRequest.apply
       )
     )

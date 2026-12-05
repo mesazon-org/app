@@ -173,6 +173,27 @@ class UserTokenRefreshApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = userTokenRowsAll shouldBe List(userTokenRow)
           } yield ()
       }
+
+      "fail with Unauthorized when an access token is sent as the refresh token" in withContext { context =>
+        import context.*
+
+        for {
+          userID = arbitrarySample[UserID]
+
+          accessJwt <- jwtService.generateAccessToken(userID)
+
+          tokenRefreshPostResponse <- gatewayClient.tokenRefreshPost[smithy.Unauthorized](
+            RefreshToken.assume(accessJwt.accessToken.value)
+          )
+
+          _ = tokenRefreshPostResponse.code shouldBe StatusCode.Unauthorized
+          _ = tokenRefreshPostResponse.body.left.value shouldBe smithy.Unauthorized()
+
+          userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
+
+          _ = userTokenRowsAll shouldBe empty
+        } yield ()
+      }
     }
   }
 }

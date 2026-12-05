@@ -11,14 +11,15 @@ Once someone has finished onboarding, they look after their own account: they re
 **Status: built for issue 607.** Every step works today: a person can read their profile, change their full name, change their phone number with a texted passcode, and archive their account with an emailed passcode. How an archived account is treated everywhere (rules 5 to 7 across the epic) is built too.
 ### Related / Out of scope
 
-- **Related** — [User Onboarding]({{ site.baseurl }}{% link epics/01-user-onboarding.md %}). The name and phone number are first set there, and the passcode rules used here are defined there.
+- **Related** — [User Onboarding]({{ site.baseurl }}{% link epics/01-user-onboarding.md %}). The name and phone number are first set there, and the passcode rules used here are defined there. Onboarding's phone step works like the phone change here: the same two timers (5 minutes and 30 seconds), the same refusal of an early request, the same treatment of a nearly expired passcode, its own daily limit of 4 passcodes in 24 hours, counted separately from the one here, and the same refusal of another account's number only at verification.
 - **Related** — [Organization Management]({{ site.baseurl }}{% link epics/08-organization-management.md %}). The organization's user list shows each person's name, so a changed name shows there too. An owner hands over ownership or archives the organization there before archiving their account here.
 - **Related** — [Sign In]({{ site.baseurl }}{% link epics/03-sign-in.md %}) and [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}). An archived account is treated there as if it never existed.
 - **Out of scope** — Creating an account. Accounts come only from sign up and onboarding; this epic never creates one.
 - **Out of scope** — Changing a forgotten password. That is [Forgot Password]({{ site.baseurl }}{% link epics/02-forgot-password.md %}).
 - **Not built yet** — Cleaning up after an archived account. Archiving deletes the account's session-renewal and password-reset tokens but nothing else: its memberships, passcodes and counters are kept as they are. Any further cleanup is for a later epic.
+- **Not built yet** — Raising the archive passcode from 45 seconds to 5 minutes, as the phone-change, sign-up and forgot-password passcodes now have. The archive passcode was left out of that change in issue 607 and stays at 45 seconds.
 - **Not built yet** — Changing the email address. The email is how the person signs in, and it cannot be changed anywhere.
-- **Not built yet** — A separate lookup of a waiting phone-change passcode after reloading the page, as onboarding has. Asking for the change again before the resend timer runs out is refused, so after a reload the person waits for the resend timer and asks again, which texts a new passcode within the daily limit.
+- **Not built yet** — A separate lookup of a waiting phone-change passcode after reloading the page, as onboarding has. Asking for the change again before the resend timer runs out is refused, unless the waiting passcode is nearly expired, so after a reload the person waits for the resend timer and asks again, which texts a new passcode within the daily limit.
 
 ### Requirements across the epic
 
@@ -26,7 +27,7 @@ Once someone has finished onboarding, they look after their own account: they re
 
 1. Every request is about the signed-in person's own account. No request names another person.
 2. The email address cannot be changed.
-3. A phone number is unique: it is on at most one account at any moment. That includes a number saved by an account still in onboarding, before it is verified, but not the number of an archived account. A number already on a different account is refused as a conflict when the change is verified in step 4. Asking for the change never reveals whether a number belongs to someone else. A number only waiting for verification is not on any account, so it does not count as taken: several people may ask for the same number, and whoever verifies first keeps it.
+3. A phone number is unique: it is on at most one account at any moment. An archived account's number does not count. Onboarding follows the same rule: a number given there goes on the account only once it is verified. A number already on a different account is refused as a conflict when the change is verified in step 4. Asking for the change never reveals whether a number belongs to someone else. A number only waiting for verification is not on any account, so it does not count as taken: several people may ask for the same number, and whoever verifies first keeps it.
 4. Changing the name or the phone number never changes the onboard stage. The person keeps full use of the product throughout, and their organizations and roles stay as they were.
 5. An **archived** account is treated everywhere as if it never existed, and goes down exactly the same error paths as an account that does not exist. It cannot sign in or recover a password. Archiving ends every session: renewing one is refused as not signed in, and a session that is still valid gets a server error until it expires, within 15 minutes. It never appears in any list, including every organization's list of users. Archiving is permanent and cannot be undone. Apart from ending the sessions, it only marks the account archived: nothing else is deleted and nothing else is archived, so its organization memberships are kept as history.
 6. An archived account's email stays taken forever, so it can never be used to sign up again. Its phone number becomes free for another account.
@@ -35,10 +36,11 @@ Once someone has finished onboarding, they look after their own account: they re
 #### Non-functional
 
 1. Every request needs a signed-in person who has finished onboarding (`PhoneVerified`). A missing, invalid, or expired access token is refused with the same `UNAUTHORIZED_ERROR` used everywhere else in the product.
-2. Two kinds of passcode are used here: one texted to a new phone number (steps 3 and 4) and one emailed to verify archiving (steps 5 and 6). Both follow the onboarding rules. A one-time passcode (OTP) is six characters long and lasts 45 seconds. After 5 wrong tries in a row it is refused like an expired passcode and deleted. The person is never told how many tries are left.
-3. Every passcode comes with two countdowns, both set in configuration: the **expiry timer**, how long the passcode stays usable (45 seconds), and the **resend timer**, how long until a new request sends a new passcode (30 seconds, so a new request opens in the last 15 seconds before expiry, as in onboarding).
-4. If a passcode text or email cannot be sent, the request fails and the person is told.
-5. No email is sent for a profile or phone change (see [gap 1](#1-nobody-is-told-when-the-phone-number-changes)). The only emails in this epic are the archive passcode in [step 5](#5-user-asks-to-archive-their-account) and the notice once the account is archived in [step 6](#6-user-verifies-archiving-their-account).
+2. Two kinds of passcode are used here: one texted to a new phone number (steps 3 and 4) and one emailed to verify archiving (steps 5 and 6). Both follow the onboarding rules. A one-time passcode (OTP) is six characters long. A phone-change passcode lasts 5 minutes; an archive passcode lasts 45 seconds. After 5 wrong tries in a row a passcode is refused like an expired passcode and deleted. The person is never told how many tries are left.
+3. Every passcode comes with two countdowns, both set in configuration: the **expiry timer**, how long the passcode stays usable (5 minutes for the phone change, 45 seconds for archiving), and the **resend timer**, how long until a new request sends a new passcode (30 seconds).
+4. A phone-change passcode with 30 seconds or less left is **nearly expired**: a new request treats it as expired, even before the resend timer has run out, but entering it in step 4 still works until it really expires. This applies to the phone change only, not to archiving.
+5. If a passcode text or email cannot be sent, the request fails and the person is told.
+6. No email is sent for a profile or phone change (see [gap 1](#1-nobody-is-told-when-the-phone-number-changes)). The only emails in this epic are the archive passcode in [step 5](#5-user-asks-to-archive-their-account) and the notice once the account is archived in [step 6](#6-user-verifies-archiving-their-account).
 
 ### User flow
 
@@ -166,7 +168,7 @@ Response is empty.
 - The person enters a new phone number, and we text a passcode to it.
 - The reply carries the expiry timer and the resend timer, so the app can count both down.
 - They go on to [verify the new number](#4-user-verifies-the-new-phone-number). Until then their current number stays on the account.
-- Once the resend timer has run out, asking again, for the same number or a different one, texts a new passcode. Asking earlier is refused as too many requests.
+- Once the resend timer has run out, or the waiting passcode is nearly expired, asking again, for the same number or a different one, texts a new passcode. Asking earlier is refused as too many requests.
 - A person can ask for at most 4 passcodes in 24 hours.
 - The request never says whether the number belongs to someone else. For a number on another account no text is sent, and the change is refused only when verified in step 4.
 
@@ -176,13 +178,14 @@ Response is empty.
 | --- | --- |
 | 1. Asks for a number no other account has | - A passcode is texted to the new number - The reply gives both timers - The current number stays until the change is verified |
 | 2. Asks again, for the same number or a different one, once the resend timer has run out, including after the passcode expired | - A new passcode is texted to the number now asked for, with fresh timers - The earlier passcode stops working - The wrong-try count starts over |
-| 3. Asks again, for the same number or a different one, before the resend timer has run out | - Rejected as too many requests - Nothing sent and nothing changes: the pending number and its passcode stay as they were - The number is still checked first: a malformed number or the account's current number is refused exactly as in scenario 5 |
+| 3. Asks again, for the same number or a different one, before the resend timer has run out, while the waiting passcode has more than 30 seconds left | - Rejected as too many requests - Nothing sent and nothing changes: the pending number and its passcode stay as they were - The number is still checked first: a malformed number or the account's current number is refused exactly as in scenario 5 |
 | 4. Asks for a number that belongs to a different account | - Accepted as in scenario 1, with the same reply, but no text is sent - The reply never reveals that the number belongs to someone else - The change is refused when verified (step 4, scenario 6) |
 | 5. Asks for the number already on their own account | - Rejected - Nothing sent and nothing changes |
 | 6. The passcode text cannot be sent | - The request fails and the person is told - It still counts towards the daily limit (scenario 9) |
 | 7. Has not finished onboarding | - Rejected |
 | 8. Asks for a number that another account is only waiting to verify | - Accepted as in scenario 1; the number is not taken yet - Whoever verifies first keeps it; the other is refused at verification (step 4, scenario 6) |
 | 9. Asks for a passcode a fifth time within 24 hours of the first counted request | - Rejected as too many requests - Nothing sent and nothing changes - A request counts once it gets past the number and resend-timer checks, even if the text then fails to send - Requests refused for a malformed number, their own number, or asking before the resend timer ended do not count - Verifying a change does not reset the count |
+| 10. Asks again before the resend timer has run out, but the waiting passcode is nearly expired (30 seconds or less left) | - Treated as if the passcode had expired: accepted as in scenario 2 |
 
 #### Requirements
 
@@ -190,10 +193,10 @@ Response is empty.
 2. The request does not refuse a number that belongs to a different account, so it never reveals whether a number is someone else's; that refusal happens only at verification, in step 4. For such a number the request is answered as usual but no text is sent.
 3. Asking for a change never changes the account's number. Only a correct passcode in step 4 does.
 4. Once the resend timer has run out, a request texts a brand-new passcode and replaces any pending change.
-5. Before the resend timer has run out, a request is refused as too many requests, for the same number or a different one. Nothing is sent and nothing changes.
+5. Before the resend timer has run out, a request is refused as too many requests, for the same number or a different one. Nothing is sent and nothing changes. The one exception is a waiting passcode that is nearly expired (30 seconds or less left): it is treated as expired, and the request is accepted.
 6. A person can ask for at most 4 passcodes in 24 hours. Every request that gets past the number and resend-timer checks counts, even if the text then fails to send. Requests refused earlier, for a malformed number, their own number, or asking before the resend timer ended, do not count. The 24 hours start with the first counted request; once they are over, the next counted request starts a new 24 hours. A fifth counted request within the 24 hours is refused as too many requests, and nothing is sent or changed. Verifying a change does not reset the count.
 7. The checks run in this order: a malformed number, then the account's current number, then the resend timer, then the daily limit. So a number refused under requirement 1 gets that refusal even when asked for early or over the limit.
-8. Requests sent at the very same moment are not always held back: a burst can text more than one passcode within one resend window, and at the moment a 24-hour window ends more than one can count as the first of the new window. This is accepted for issue 607.
+8. Requests sent at the very same moment are not always held back: a burst can text more than one passcode within one resend window, though never more than the daily limit allows. This is accepted for issue 607.
 
 #### Request / Response / Outcome
 
@@ -213,8 +216,8 @@ Response is empty.
 
 **Outcome**
 
-- Once the resend timer has run out: the person has one pending phone change and a newly texted passcode on the asked-for number; any earlier passcode no longer works.
-- Before the resend timer has run out: the request is refused; nothing is sent and nothing changes, and the pending number and its passcode stay as they were.
+- Once the resend timer has run out, or the waiting passcode is nearly expired: the person has one pending phone change and a newly texted passcode on the asked-for number; any earlier passcode no longer works.
+- Before the resend timer has run out, while the waiting passcode has more than 30 seconds left: the request is refused; nothing is sent and nothing changes, and the pending number and its passcode stay as they were.
 - Over the daily limit: the request is refused; nothing is sent and nothing changes.
 - Their current number, name and onboard stage are unchanged.
 - The account's own current number is refused; nothing changes and nothing is sent.
@@ -227,7 +230,7 @@ Response is empty.
 | 400 | `VALIDATION_ERROR` | - Form validation error - The number is the account's current number |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Onboarding is not finished |
-| 429 | `TOO_MANY_REQUESTS_ERROR` | - Asked again before the resend timer ended - Asked for a passcode a fifth time within 24 hours of the first counted request |
+| 429 | `TOO_MANY_REQUESTS_ERROR` | - Asked again before the resend timer ended, while the waiting passcode had more than 30 seconds left - Asked for a passcode a fifth time within 24 hours of the first counted request |
 | 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
 
 ### 4. User Verifies the New Phone Number
@@ -248,6 +251,7 @@ Response is empty.
 | 5. Sends a passcode id we hold no record of, including an earlier passcode replaced by a newer request, or has no phone change waiting | - Rejected like an expired passcode; nothing deleted |
 | 6. Enters the correct passcode, but the new number belongs to a different account, whether it already did when they asked or was taken since | - Rejected as a conflict - The pending change is deleted - The old number stays |
 | 7. Has not finished onboarding | - Rejected |
+| 8. Enters the correct passcode with 30 seconds or less left | - Accepted as in scenario 1; a nearly expired passcode still works until it really expires |
 
 #### Requirements
 
@@ -366,8 +370,8 @@ Request is empty. The person is identified by their session.
 | 6. By the time they verify, they own an active organization again, for example ownership was handed to them | - Refused as not allowed and nothing changes |
 | 7. The notice email cannot be sent | - The account is still archived; the failed email never makes the request fail |
 | 8. Uses a session from before archiving | - Renewing it is refused as not signed in, like any signed-out session - Until it expires, within 15 minutes, every request with it gets a server error, as for an account that does not exist |
-| 9. Tries to sign in, or to recover the password, after archiving | - Answered exactly as for an email with no account; nothing is sent - A forgot-password code or reset token issued before archiving fails with a server error, as for an account that does not exist, and nothing changes |
-| 10. Anyone signs up with the archived email | - Sign up's usual look-alike answer; no account is created and nothing is sent |
+| 9. Tries to sign in, or to recover the password, after archiving | - Answered exactly as for an email with no account; nothing is sent - A correct forgot-password code for the archived email, even one asked for before archiving, is rejected like a wrong code, and nothing changes - A reset token issued before archiving fails with a server error, as for an account that does not exist, and nothing changes |
+| 10. Anyone signs up with the archived email | - A passcode is emailed as for a new email - Entering it correctly is rejected like a wrong passcode, and no account is created ([User Onboarding]({{ site.baseurl }}{% link epics/01-user-onboarding.md %}#2-user-verifies-email), step 2) |
 | 11. Another account asks for the archived account's phone number | - Allowed; the number is free |
 | 12. Had a phone change waiting | - It is kept, but can no longer be verified, because every request on the account is refused |
 | 13. Wants the account back | - Not possible. Archiving cannot be undone |
@@ -380,7 +384,7 @@ Request is empty. The person is identified by their session.
 2. A wrong passcode gets its own answer. An expired passcode, too many wrong tries, an unknown id, or no archive request waiting all get the expired answer.
 3. The ownership rule is checked again here. In the rare case that ownership of an active organization is handed to the person, or they create one, at the very moment the archive goes through, the account can still end up archived while owning it. This is accepted for issue 607; reports in a later epic are to catch it.
 4. Archiving marks the account archived, for good, and first deletes all of the account's tokens, both those that renew its sessions and its password-reset tokens. So every session ends: renewing is refused as not signed in, and a session that is still valid gets a server error until it expires, within 15 minutes. Nothing else is deleted and nothing else is archived: organization memberships stay, and passcodes and counters are kept. If the ownership check refuses the archive, nothing is deleted. Any further cleanup is for a later epic.
-5. From then on the account is treated as if it never existed, as in the rules across the epic. Renewing a session is refused as not signed in, and a session that is still valid gets a server error, as for an account that does not exist, until it expires. Signing in is refused exactly as for an email with no account, and sign up and forgot password give their usual look-alike answers. A forgot-password code or reset token issued before archiving fails with a server error, and nothing changes. In every organization the person is treated as someone outside it (rule 7 across the epic). Its email stays taken forever; its phone number is freed.
+5. From then on the account is treated as if it never existed, as in the rules across the epic. Renewing a session is refused as not signed in, and a session that is still valid gets a server error, as for an account that does not exist, until it expires. Signing in is refused exactly as for an email with no account, and forgot password gives its usual answer with nothing emailed. Sign up emails a passcode to the archived email as for a new email, but its correct passcode is rejected like a wrong one and no account is created. A correct forgot-password code for the archived email is rejected like a wrong code, and a reset token issued before archiving fails with a server error; nothing changes. In every organization the person is treated as someone outside it (rule 7 across the epic). Its email stays taken forever; its phone number is freed.
 6. After archiving we email a notice to the account's email address, in the same style as our other emails. It says the person asked to delete their account, that if it was not them they should contact our support team, and that we are sorry to see them go. Like the welcome and password-change emails, it is attempted and never makes the request fail.
 
 #### Request / Response / Outcome
@@ -426,11 +430,5 @@ Nothing in this section exists yet; each one needs a product answer.
 No email or other notice is sent when the phone number changes (agreed for issue 607). If someone else uses an open session to move the account to their own number, the owner gets no warning.
 
 **To decide:** whether a successful phone change should send a notice to the account email, and what happens if that notice cannot be sent.
-
-#### 2. Onboarding's phone step has no resend timer
-
-Here the reply tells the app when it may ask again. Onboarding's phone step returns only the expiry, so its app cannot show a resend countdown. On an early request onboarding keeps the existing passcode but still saves a changed number, while this epic refuses it as too many requests and changes nothing. Onboarding is unchanged by issue 607.
-
-**To decide:** whether onboarding's phone step should also return a resend timer, and treat an early request the same way as here.
 
 {% include abbreviations.md %}

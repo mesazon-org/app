@@ -60,6 +60,31 @@ Layout (user decision, issue 607), the same every time from every role and the o
 - Each question is very clear and elaborate: it carries all five parts above in that order, so the user can decide from the question alone.
 - When an answer refers back, it uses the same labels, such as `1a` or `2b`.
 
+Every question, every time, uses all five parts (user decision, issue 607: "I want all questions to be in this format from now on"):
+
+- There is no exception for follow-ups, recaps, "still open" lists, small or quick questions, or a question asked again. A question that already has an answer in the conversation is still written in full when it is put to the user again.
+- A recap of open questions repeats each question in full, or links to where it was asked in full. It never shortens a question to a one-line list of options.
+- When the user asks to "elaborate" a question, the elaborated version also uses all five parts, with more detail in each, not prose around a short option list.
+
+Reference shape (a real question from issue 607). Match this level of context, examples and costs:
+
+> **1. For an email with no account, what goes in the `user_id` column of its passcode and counters?** (your idea: "use the OTP ID as the user ID")
+> - **Context:** the `user_otp` table, and the counters in `user_action_attempt`, both look rows up by user ID. The counters are the daily "4 codes" count and the "5 wrong tries" count. Each table allows one row per user ID and type. Today these two flows store nothing for an email without an account.
+> - **Why now:** the epics now require a real code and per-email counts for every email, including ones with no account. Every later step depends on this.
+> - **Options:**
+>   - **a. (recommended)** A stand-in ID derived from the email. It's the same every time for the same email, and it's used for every email in both flows, with or without an account.
+>     - *Example:* `sam@example.com` always maps to the same ID, so its code and both counts are always found, even after a code is deleted. The email is also stored with the code.
+>     - *What stays:* no table changes, the existing methods are reused, and the existing uniqueness rule already gives one waiting code per email per flow.
+>     - *Cost:* for these rows, the `user_id` column holds something that isn't a user. That's documented as an approved exception, and the stand-in can never equal a real user ID.
+>     - *Why recommended:* it's your idea taken one step further, a stand-in that stays the same for an email.
+>   - **b.** Your idea as written: each new code's own ID is its user ID.
+>     - *Cost:* the code can no longer be found by email without a new lookup and a new uniqueness rule. The daily count can't use it at all, because each new code has a new ID.
+>     - *Example:* ask 4 times, burn the code with 6 wrong tries, ask again, and it counts as 1 of 4. The limit is bypassed. So the counters would still need a or c.
+>   - **c.** Two new tables keyed by email, e.g. `email_otp` and `email_action_attempt`.
+>     - *What happens:* the cleanest data model.
+>     - *Cost:* about a dozen more files that nearly duplicate the existing two tables, and bigger slices.
+> - **What it blocks:** the docs, the plan and all the code.
+
 Plain-language rules:
 
 - Use everyday words. Explain any technical term, code name, field name, or abbreviation in a few words the first time it appears (for example: "`needsAttention` — the flag that marks a candidate red for review"). Prefer the product meaning over the implementation detail.
@@ -151,7 +176,7 @@ A rule in these documents outranks personal preference and a pattern from anothe
 
 Work is not done when the last slice compiles. It walks back up the chain it came down:
 
-0. **EM after each committed slice.** Once the user has committed a whole slice, the orchestrator resumes EM once. EM reviews the committed range against the written rules and reports findings only, describing any defect without fixing code. It then finds every correction the user gave during that slice and writes each one into the owning `agent-docs/` guide or standard (AGENTS.md validation step 6), returning the doc diff for the user to commit.
+0. **EM after each committed slice.** Once the user has committed a whole slice, the orchestrator resumes EM once. EM reviews the committed range against the written rules and reports findings only, describing any defect without fixing code. It then finds every correction the user gave during that slice and writes each one into the owning `agent-docs/` guide or standard (AGENTS.md validation step 7), returning the doc diff for the user to commit.
 1. **Lead → EM.** The Lead confirms the documentation its change made true is already updated in the same slices, then hands EM an `IMPLEMENTATION_REPORT` stating what was built, which agreed requirement each part satisfies, the docs touched, and the real check results.
 2. **EM technical review.** EM reads the actual diff, the docs, and the evidence against the agreed plan and the repository standards, and decides whether every technical requirement is genuinely met. Concrete findings go back to the same Lead and the loop repeats until nothing material is open.
 3. **EM → PO.** EM then hands PO what was delivered: the behavior, the documentation changes, and the tests with the use cases and business rules each one covers.

@@ -46,6 +46,7 @@ object JwtService {
       idGenerator: IDGenerator,
   ) extends JwtService {
 
+    private inline val audienceAccess        = "auth:access"
     private inline val audienceRefresh       = "auth:refresh"
     private inline val audienceResetPassword = "auth:reset_password"
 
@@ -69,6 +70,9 @@ object JwtService {
             Jwts.builder.claims
               .subject(userID.value.toString)
               .issuer(jwtConfig.issuer)
+              .audience()
+              .add(audienceAccess)
+              .and()
               .expiration(expirationDate)
               .and
               .signWith(jwtConfig.secretKey)
@@ -156,6 +160,7 @@ object JwtService {
             Jwts.parser
               .clock(clock)
               .requireIssuer(jwtConfig.issuer)
+              .requireAudience(audienceAccess)
               .verifyWith(jwtConfig.secretKey)
               .build
               .parseSignedClaims(accessToken.value)

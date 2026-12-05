@@ -10,12 +10,16 @@ object PostgresTransactor {
 
   private val logHandler: LogHandler[Task] = {
     case success: org.typelevel.doobie.util.log.Success =>
-      ZIO.logDebug(s"Database log handler: $success").unit
+      ZIO
+        .logDebug(
+          s"Database log handler: Success, label: [${success.label}], sql: [${success.sql}], exec: [${success.exec}], processing: [${success.processing}]"
+        )
+        .unit
     case execFailure: org.typelevel.doobie.util.log.ExecFailure =>
       ZIO.fiberId.flatMap(fid =>
         ZIO
           .logErrorCause(
-            s"Database log handler: $execFailure",
+            s"Database log handler: ExecFailure, label: [${execFailure.label}], sql: [${execFailure.sql}], exec: [${execFailure.exec}]",
             Cause.die(execFailure.failure, StackTrace.fromJava(fid, execFailure.failure.getStackTrace)),
           )
       )
@@ -23,7 +27,7 @@ object PostgresTransactor {
       ZIO.fiberId.flatMap(fid =>
         ZIO
           .logErrorCause(
-            s"Database log handler: $processingFailure",
+            s"Database log handler: ProcessingFailure, label: [${processingFailure.label}], sql: [${processingFailure.sql}], exec: [${processingFailure.exec}], processing: [${processingFailure.processing}]",
             Cause.die(processingFailure.failure, StackTrace.fromJava(fid, processingFailure.failure.getStackTrace)),
           )
       )

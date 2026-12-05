@@ -36,7 +36,7 @@ final class UserForgotPasswordRequestValidator(emailValidator: EmailValidator) {
     ZIO.succeed(
       (
         validateRequiredField("otpID", request.otpID, OtpID.either),
-        validateRequiredField("otp", request.otp, Otp.either),
+        validateRequiredFieldSensitive("otp", request.otp, Otp.either),
       ).mapN(ForgotPasswordVerifyOTPPostRequest.apply)
     )
 
@@ -45,8 +45,8 @@ final class UserForgotPasswordRequestValidator(emailValidator: EmailValidator) {
   ): UIO[ValidatedNec[InvalidFieldError, ForgotPasswordResetPostRequest]] =
     ZIO.succeed(
       (
-        validateRequiredField("resetPasswordToken", request.resetPasswordToken, ResetPasswordToken.either),
-        validateRequiredField("password", request.password, Password.either),
+        validateRequiredFieldSensitive("resetPasswordToken", request.resetPasswordToken, ResetPasswordToken.either),
+        validateRequiredFieldSensitive("password", request.password, Password.either),
       ).mapN(ForgotPasswordResetPostRequest.apply)
     )
 }

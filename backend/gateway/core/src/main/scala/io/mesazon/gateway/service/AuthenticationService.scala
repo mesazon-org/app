@@ -17,6 +17,8 @@ trait AuthenticationService[F[_]] {
 
 object AuthenticationService {
 
+  private inline val PasswordDummyRaw = "DummyPassword1!"
+
   case class BasicCredentialsRequest(email: String, password: String)
 
   private final class AuthenticationServiceImpl(
@@ -28,6 +30,7 @@ object AuthenticationService {
       authState: AuthState,
       userSignInRequestValidator: UserSignInRequestValidator,
       timeProvider: TimeProvider,
+      passwordHashDummy: PasswordHash,
   ) extends AuthenticationService[ServiceTask] {
 
     override def auth(request: Request[Task]): ServiceTask[Unit] =
@@ -46,8 +49,9 @@ object AuthenticationService {
         basicCredentials <- userSignInRequestValidator.validatedBasicCredentialsRequest(basicCredentialsRequest)
         userDetailsRow   <- userManagementRepository
           .getUserDetailsByEmail(basicCredentials.email)
-          .someOrFail(
-            ServiceError.UnauthorizedError.AuthenticationEmailNotFound
+          .someOrElseZIO(
+            passwordService.verifyPassword(basicCredentials.password, passwordHashDummy) *>
+              ZIO.fail(ServiceError.UnauthorizedError.AuthenticationEmailNotFound)
           )
         _ <- verifyOnboardStage(
           userID = userDetailsRow.userID,
@@ -67,7 +71,7 @@ object AuthenticationService {
               .plusSeconds(authenticationConfig.signInAttemptsBlockDuration.toSeconds)
               .isAfter(instantNow)
           )
-            ZIO.fail(
+            passwordService.verifyPassword(basicCredentials.password, passwordHashDummy) *> ZIO.fail(
               ServiceError.UnauthorizedError.AuthenticationTooManySignInAttempts(
                 userDetailsRow.userID,
                 ActionAttemptType.SignIn,
@@ -94,7 +98,32 @@ object AuthenticationService {
   def observed(service: AuthenticationService[ServiceTask]): AuthenticationService[Task] =
     (request: Request[Task]) => HttpErrorHandler.errorResponseHandler(service.auth(request))
 
-  val local = ZLayer.derive[AuthenticationServiceImpl].project[AuthenticationService[ServiceTask]](identity)
+  val local = ZLayer {
+    for {
+      authenticationConfig        <- ZIO.service[AuthenticationConfig]
+      userManagementRepository    <- ZIO.service[UserManagementRepository]
+      userCredentialsRepository   <- ZIO.service[UserCredentialsRepository]
+      userActionAttemptRepository <- ZIO.service[UserActionAttemptRepository]
+      passwordService             <- ZIO.service[PasswordService]
+      authState                   <- ZIO.service[AuthState]
+      userSignInRequestValidator  <- ZIO.service[UserSignInRequestValidator]
+      timeProvider                <- ZIO.service[TimeProvider]
+      passwordDummy               <- ZIO
+        .fromEither(Password.either(PasswordDummyRaw))
+        .mapError(error => ServiceError.InternalServerError.UnexpectedError(s"Invalid dummy password: [$error]"))
+      passwordHashDummy <- passwordService.hashPassword(passwordDummy)
+    } yield new AuthenticationServiceImpl(
+      authenticationConfig,
+      userManagementRepository,
+      userCredentialsRepository,
+      userActionAttemptRepository,
+      passwordService,
+      authState,
+      userSignInRequestValidator,
+      timeProvider,
+      passwordHashDummy,
+    ): AuthenticationService[ServiceTask]
+  }
 
   val live = local >>> ZLayer.fromFunction(observed)
 }

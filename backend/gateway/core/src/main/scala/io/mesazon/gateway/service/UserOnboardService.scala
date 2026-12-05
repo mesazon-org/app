@@ -28,6 +28,8 @@ object UserOnboardService {
       userOnboardRequestValidator: UserOnboardRequestValidator,
   ) extends smithy.UserOnboardService[ServiceTask] {
 
+    private inline val OtpResendInSecondsMinimum = 0L
+
     /** HTTP POST /onboard/password */
     override def onboardPasswordPost(
         onboardPasswordPostRequestSmithy: smithy.OnboardPasswordPostRequest
@@ -84,54 +86,86 @@ object UserOnboardService {
           onboardStageUser = userDetailsRow.onboardStage,
           onboardStagesAllowed = OnboardStage.onboardDetailsStages,
         )
-        // Runs unconditionally, before the OTP branch, so a colliding phone number is rejected via the
-        // uq_user_details_phone_number constraint before anything else on this request happens - regardless of
-        // whether the OTP below ends up reused or freshly generated. The unique-constraint check is otherwise
-        // never race-safe to pre-check separately, so this real write both persists the details and doubles as
-        // the conflict check.
+        userOtpRowOpt <- userOtpRepository.getUserOtpByUserID(authedUser.userID, OtpType.PhoneNumberOnboard)
+        instantNow    <- timeProvider.instantNow
+        _             <- ZIO.foreachDiscard(userOtpRowOpt) { userOtpRow =>
+          val otpResendAllowedAt = userOtpRow.createdAt.value
+            .plusSeconds(userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds)
+          val otpNearlyExpiredAt = userOtpRow.expiresAt.value
+            .minusMillis(userOnboardConfig.otpPhoneNumberOnboardExpiryMargin.toMillis)
+          ZIO.when(instantNow.isBefore(otpResendAllowedAt) && instantNow.isBefore(otpNearlyExpiredAt))(
+            ZIO.fail(
+              ServiceError.TooManyRequestsError.OtpResendNotAllowedError(
+                authedUser.userID,
+                OtpType.PhoneNumberOnboard,
+                otpResendAllowedAt,
+              )
+            )
+          )
+        }
+        userActionAttemptRowRequestCounted <- userActionAttemptRepository.getAndIncreaseUserActionAttempt(
+          authedUser.userID,
+          ActionAttemptType.PhoneNumberOnboardRequest,
+        )
+        userActionAttemptRowRequest <-
+          if (
+            instantNow.isBefore(
+              userActionAttemptRowRequestCounted.createdAt.value
+                .plusSeconds(userOnboardConfig.phoneNumberOnboardRequestAttemptsWindow.toSeconds)
+            )
+          ) ZIO.succeed(userActionAttemptRowRequestCounted)
+          else
+            userActionAttemptRepository.resetUserActionAttempt(
+              userActionAttemptRowRequestCounted.actionAttemptID,
+              authedUser.userID,
+              ActionAttemptType.PhoneNumberOnboardRequest,
+            )
+        _ <- ZIO.when(
+          userActionAttemptRowRequest.attempts.value > userOnboardConfig.phoneNumberOnboardRequestMaxAttempts
+        )(
+          ZIO.fail(
+            ServiceError.TooManyRequestsError.OtpRequestLimitReachedError(
+              authedUser.userID,
+              OtpType.PhoneNumberOnboard,
+              userOnboardConfig.phoneNumberOnboardRequestMaxAttempts,
+              userActionAttemptRowRequest.createdAt.value
+                .plusSeconds(userOnboardConfig.phoneNumberOnboardRequestAttemptsWindow.toSeconds),
+            )
+          )
+        )
         _ <- userManagementRepository.updateUserDetails(
           authedUser.userID,
           OnboardStage.PhoneVerification,
-          Some(onboardDetailsPostRequest.fullName),
-          Some(onboardDetailsPostRequest.phoneNumber),
+          fullNameOptUpdate = Some(onboardDetailsPostRequest.fullName),
         )
-        instantNow    <- timeProvider.instantNow
-        userOtpRowOpt <- userOtpRepository.getUserOtpByUserID(authedUser.userID, OtpType.PhoneVerification)
-        (userOtpRowNew, otpExpiresInSeconds) <- userOtpRowOpt match {
-          case Some(userOtpRow)
-              if userOtpRow.expiresAt.value
-                .minusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds)
-                .isAfter(instantNow) =>
-            val otpExpiresInSeconds = userOtpRow.expiresAt.value.getEpochSecond - instantNow.getEpochSecond
-            ZIO.succeed((userOtpRow, otpExpiresInSeconds))
-          case _ =>
-            for {
-              otp        <- otpGenerator.generateOtp
-              userOtpRow <- userOtpRepository.upsertUserOtp(
-                authedUser.userID,
-                OtpType.PhoneVerification,
-                otp,
-                ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
-                None,
-              )
-              _ <- userActionAttemptRepository.deleteUserActionAttempt(
-                authedUser.userID,
-                ActionAttemptType.PhoneVerificationVerifyOTP,
-              )
-              _ <- ZIO.unlessDiscard(userOnboardConfig.isDev)(
-                twilioClient
-                  .sendOtpSms(onboardDetailsPostRequest.phoneNumber.phoneNumberE164, userOtpRow.otp)
-                  .retry(
-                    Schedule.recurs(userOnboardConfig.sendPhoneVerificationOtpMaxRetries) && Schedule
-                      .exponential(userOnboardConfig.sendPhoneVerificationOtpRetryDelay)
-                  )
-              )
-            } yield (userOtpRow, userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)
-        }
+        otp      <- otpGenerator.generateOtp
+        isUnique <- userManagementRepository.isUniqueUserPhoneNumber(
+          onboardDetailsPostRequest.phoneNumber.phoneNumberE164
+        )
+        _ <- ZIO.unlessDiscard(userOnboardConfig.isDev || !isUnique)(
+          twilioClient
+            .sendOtpSms(onboardDetailsPostRequest.phoneNumber.phoneNumberE164, otp)
+            .retry(
+              Schedule.recurs(userOnboardConfig.sendPhoneNumberOnboardOtpMaxRetries) && Schedule
+                .exponential(userOnboardConfig.sendPhoneNumberOnboardOtpRetryDelay)
+            )
+        )
+        _ <- userActionAttemptRepository.deleteUserActionAttempt(
+          authedUser.userID,
+          ActionAttemptType.PhoneNumberOnboardVerifyOTP,
+        )
+        userOtpRow <- userOtpRepository.upsertUserOtp(
+          authedUser.userID,
+          OtpType.PhoneNumberOnboard,
+          otp,
+          ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds)),
+          Some(UserOtpData.PhoneNumberOnboard(onboardDetailsPostRequest.phoneNumber)),
+        )
       } yield smithy.OnboardDetailsPostResponse(
         onboardStage = smithy.OnboardStage.PhoneVerification,
-        otpID = userOtpRowNew.otpID.value,
-        otpExpiresInSeconds = otpExpiresInSeconds,
+        otpID = userOtpRow.otpID.value,
+        otpExpiresInSeconds = userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds,
+        otpResendInSeconds = userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds,
       )
 
     /** HTTP POST /onboard/verify/phone-number */
@@ -155,19 +189,25 @@ object UserOnboardService {
           onboardStagesAllowed = OnboardStage.onboardVerifyPhoneNumberStages,
         )
         userOtpRow <- userOtpRepository
-          .getUserOtp(onboardVerifyPhoneNumberPostRequest.otpID, authedUser.userID, OtpType.PhoneVerification)
+          .getUserOtp(onboardVerifyPhoneNumberPostRequest.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
           .someOrFail(
             ServiceError.UnauthorizedError
               .OtpVerificationFailedError(s"No OTP found for otpID: [${onboardVerifyPhoneNumberPostRequest.otpID}]")
           )
         userActionAttemptRow <- userActionAttemptRepository.getAndIncreaseUserActionAttempt(
           userID = authedUser.userID,
-          actionAttemptType = ActionAttemptType.PhoneVerificationVerifyOTP,
+          actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
         )
         _ <-
           if (userActionAttemptRow.attempts.value > userOnboardConfig.otpVerifyAttemptsMaxRetries)
             userOtpRepository
-              .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType) *> ZIO.fail(
+              .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType)
+              .catchAllCause(cause =>
+                ZIO.logErrorCause(
+                  s"Failed to delete phone number onboard OTP for otpID: [${userOtpRow.otpID}], userID: [${authedUser.userID}]",
+                  cause,
+                )
+              ) *> ZIO.fail(
               ServiceError.UnauthorizedError.OtpVerificationFailedError(
                 s"OTP validation attempts exceeded for otpID: [${userOtpRow.otpID}]: attempts [${userActionAttemptRow.attempts.value}] reached max [${userOnboardConfig.otpVerifyAttemptsMaxRetries}]"
               )
@@ -176,11 +216,14 @@ object UserOnboardService {
         instantNow <- timeProvider.instantNow
         _          <-
           if (userOtpRow.expiresAt.value.isBefore(instantNow))
-            userOtpRepository.deleteUserOtp(
-              userOtpRow.otpID,
-              userOtpRow.userID,
-              userOtpRow.otpType,
-            ) *> ZIO.fail(
+            userOtpRepository
+              .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType)
+              .catchAllCause(cause =>
+                ZIO.logErrorCause(
+                  s"Failed to delete phone number onboard OTP for otpID: [${userOtpRow.otpID}], userID: [${authedUser.userID}]",
+                  cause,
+                )
+              ) *> ZIO.fail(
               ServiceError.UnauthorizedError
                 .OtpVerificationFailedError(
                   s"Expired OTP provided for otpID: [${onboardVerifyPhoneNumberPostRequest.otpID}]"
@@ -192,17 +235,49 @@ object UserOnboardService {
               userOnboardConfig.isDev,
             )
           )
-            userManagementRepository.updateUserDetails(
-              authedUser.userID,
-              OnboardStage.PhoneVerified,
-            ) *> userOtpRepository.deleteUserOtp(
-              userOtpRow.otpID,
-              userOtpRow.userID,
-              OtpType.PhoneVerification,
-            ) *> userActionAttemptRepository.deleteUserActionAttempt(
-              authedUser.userID,
-              ActionAttemptType.PhoneVerificationVerifyOTP,
-            )
+            for {
+              phoneNumber <- ZIO
+                .fromOption(userOtpRow.data.collect { case UserOtpData.PhoneNumberOnboard(phoneNumber) =>
+                  phoneNumber
+                })
+                .orElseFail(
+                  ServiceError.InternalServerError.UnexpectedError(
+                    s"Phone number onboard OTP has no phone number for otpID: [${userOtpRow.otpID}]"
+                  )
+                )
+              _ <- userManagementRepository
+                .updateUserDetails(
+                  authedUser.userID,
+                  OnboardStage.PhoneVerified,
+                  phoneNumberOptUpdate = Some(phoneNumber),
+                )
+                .catchSome { case uniqueConstraintViolation: ServiceError.ConflictError.UniqueConstraintViolation =>
+                  userOtpRepository
+                    .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, OtpType.PhoneNumberOnboard)
+                    .catchAllCause(cause =>
+                      ZIO.logErrorCause(
+                        s"Failed to delete phone number onboard OTP for otpID: [${userOtpRow.otpID}], userID: [${authedUser.userID}]",
+                        cause,
+                      )
+                    ) *> ZIO.fail(uniqueConstraintViolation)
+                }
+              _ <- userOtpRepository
+                .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, OtpType.PhoneNumberOnboard)
+                .catchAllCause(cause =>
+                  ZIO.logErrorCause(
+                    s"Failed to delete phone number onboard OTP for otpID: [${userOtpRow.otpID}], userID: [${authedUser.userID}]",
+                    cause,
+                  )
+                )
+              _ <- userActionAttemptRepository
+                .deleteUserActionAttempt(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+                .catchAllCause(cause =>
+                  ZIO.logErrorCause(
+                    s"Failed to delete phone number onboard OTP attempts for userID: [${authedUser.userID}]",
+                    cause,
+                  )
+                )
+            } yield ()
           else
             ZIO.fail(
               ServiceError.BadRequestError
@@ -230,29 +305,39 @@ object UserOnboardService {
         )
         userOtpRow <-
           userOtpRepository
-            .getUserOtpByUserID(authedUser.userID, OtpType.PhoneVerification)
+            .getUserOtpByUserID(authedUser.userID, OtpType.PhoneNumberOnboard)
             .someOrFail(
               ServiceError.UnauthorizedError.OtpVerificationFailedError(
-                s"No OTP found for userID: [${authedUser.userID}] and otpType: [${OtpType.PhoneVerification}]"
+                s"No OTP found for userID: [${authedUser.userID}] and otpType: [${OtpType.PhoneNumberOnboard}]"
               )
             )
         instantNow <- timeProvider.instantNow
-        _          <-
-          if (
-            userOtpRow.expiresAt.value
-              .minusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds)
-              .isBefore(instantNow)
-          )
+        otpNearlyExpiredAt = userOtpRow.expiresAt.value
+          .minusMillis(userOnboardConfig.otpPhoneNumberOnboardExpiryMargin.toMillis)
+        _ <-
+          if (!instantNow.isBefore(otpNearlyExpiredAt))
             userOtpRepository
-              .deleteUserOtp(userOtpRow.otpID, userDetailsRow.userID, OtpType.PhoneVerification) *> ZIO.fail(
+              .deleteUserOtp(userOtpRow.otpID, userDetailsRow.userID, OtpType.PhoneNumberOnboard)
+              .catchAllCause(cause =>
+                ZIO.logErrorCause(
+                  s"Failed to delete phone number onboard OTP for otpID: [${userOtpRow.otpID}], userID: [${authedUser.userID}]",
+                  cause,
+                )
+              ) *> ZIO.fail(
               ServiceError.UnauthorizedError.OtpVerificationFailedError(
-                s"OTP expired for otpID: [${userOtpRow.otpID}]"
+                s"OTP expired or nearly expired for otpID: [${userOtpRow.otpID}]"
               )
             )
           else ZIO.unit
       } yield smithy.OnboardVerifyPhoneNumberGetResponse(
         otpID = userOtpRow.otpID.value,
         otpExpiresInSeconds = userOtpRow.expiresAt.value.getEpochSecond - instantNow.getEpochSecond,
+        otpResendInSeconds = math.max(
+          OtpResendInSecondsMinimum,
+          userOtpRow.createdAt.value
+            .plusSeconds(userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds)
+            .getEpochSecond - instantNow.getEpochSecond,
+        ),
       )
   }
 

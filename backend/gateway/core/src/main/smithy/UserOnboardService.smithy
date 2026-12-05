@@ -32,7 +32,7 @@ operation OnboardDetailsPost {
         request: OnboardDetailsPostRequest
     }
     output: OnboardDetailsPostResponse
-    errors: [ValidationError, Unauthorized, Forbidden, Conflict, InternalServerError]
+    errors: [ValidationError, Unauthorized, Forbidden, TooManyRequests, InternalServerError]
 }
 
 /// **Required Onboard Stage:** [`PhoneVerification`]
@@ -44,7 +44,7 @@ operation OnboardVerifyPhoneNumberPost {
         request: OnboardVerifyPhoneNumberPostRequest
     }
     output: OnboardVerifyPhoneNumberPostResponse
-    errors: [BadRequest, ValidationError, Unauthorized, UnauthorizedOtp, Forbidden, InternalServerError]
+    errors: [BadRequest, ValidationError, Unauthorized, UnauthorizedOtp, Forbidden, Conflict, InternalServerError]
 }
 
 /// **Required Onboard Stage:** [`PhoneVerification`]

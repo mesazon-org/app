@@ -10,6 +10,8 @@ import zio.*
 
 import scala.util.chaining.scalaUtilChainingOps
 
+private inline val SensitiveValueRedacted = "<redacted>"
+
 private[validation] def toValidatedRequestIO[B](
     validatedFields: UIO[ValidatedNec[InvalidFieldError, B]]
 ): IO[ServiceError.BadRequestError.ValidationError, B] =
@@ -80,6 +82,15 @@ private[validation] def validateRequiredField[A: Show, T](
 ): ValidatedNec[InvalidFieldError, T] =
   constructor(value).left
     .map(errorMessage => InvalidFieldError(fieldName, errorMessage, Seq(value.show)))
+    .toValidatedNec
+
+private[validation] def validateRequiredFieldSensitive[A, T](
+    fieldName: String,
+    value: A,
+    constructor: A => Either[String, T],
+): ValidatedNec[InvalidFieldError, T] =
+  constructor(value).left
+    .map(errorMessage => InvalidFieldError(fieldName, errorMessage, Seq(SensitiveValueRedacted)))
     .toValidatedNec
 
 private[validation] def validateRequiredFields[A: Show, T](

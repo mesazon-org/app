@@ -26,19 +26,19 @@ These are proven by lower-layer specs and are deliberately not checked in accept
 
 **Behaviour:** "User should receive an SMS with OTP" — [User Onboarding](../pages/epics/01-user-onboarding.md), step 4, scenario 1.
 
-Open part: only that the SMS is sent, to which number, with which code. `UserOnboardApiSpec` proves the OTP row, response and details over HTTP, against a WireMock Twilio stub. The send itself is covered by `it/TwilioClientSpec` (the Twilio request) and `fun/UserOnboardServiceSpec` (sent only for a new OTP, retried, skipped in dev mode, a final failure fails the request).
+Open part: only that the SMS is sent, to which number, with which code. `UserOnboardApiSpec` proves the OTP row with its pending number, the response timers and the details over HTTP, against a WireMock Twilio stub. The send itself is covered by `it/TwilioClientSpec` (the Twilio request) and `fun/UserOnboardServiceSpec` (sent for every accepted request, never for a `429`, skipped for a number another non-archived account holds, skipped in dev mode, retried, a final failure stores nothing and fails the request).
 
-### 5. Re-submitting a changed number while the OTP is still fresh
+### 5. Re-submitting details before the resend timer runs out
 
-**Behaviour:** [User Onboarding](../pages/epics/01-user-onboarding.md), step 4, scenario 2 — details are saved again (including a changed phone number), the existing code is reused, and no new text is sent.
+**Behaviour:** [User Onboarding](../pages/epics/01-user-onboarding.md), step 4, scenario 3 — a re-submission inside the 30-second resend timer, with the same or a different number, is refused as too many requests; nothing is sent or changed.
 
-`UserOnboardApiSpec`, `"POST /onboard/details"`, proves over HTTP that a changed number is saved, the OTP is reused and the verify counter is kept. Open part: only that no new text is sent, covered by the lower-layer specs in entry 1.
+`UserOnboardApiSpec`, `"POST /onboard/details"`, proves over HTTP the `429` and that the name, stage, passcode row with its pending number and both counters are unchanged. Open part: only that no text is sent, covered by the lower-layer specs in entry 1.
 
-### 6. Re-submitting details once the OTP is about to expire
+### 6. Re-submitting details once the resend timer has run out, or for another account's number
 
-**Behaviour:** [User Onboarding](../pages/epics/01-user-onboarding.md), step 4, scenario 3 — a pre-existing code that is about to expire is replaced: details saved, a genuinely new code generated, a new text sent.
+**Behaviour:** [User Onboarding](../pages/epics/01-user-onboarding.md), step 4, scenarios 2 and 4 — after the resend timer a brand-new passcode is texted to the number now given; for a number another account holds, the reply is the same but no text is sent.
 
-`UserOnboardApiSpec`, `"POST /onboard/details"`, proves over HTTP that the about-to-expire OTP is replaced by a new `otpID` and expiry and the verify counter is cleared. Open part: only that a new text is sent, covered by the lower-layer specs in entry 1.
+`UserOnboardApiSpec`, `"POST /onboard/details"`, proves over HTTP the new `otpID`, expiry and pending number, the cleared verify counter, and for another account's number the stored passcode and the usual reply. Open part: only whether a text is sent, covered by the lower-layer specs in entry 1.
 
 ### 15. Email recipient and content
 
@@ -67,6 +67,14 @@ Open part: only that the text is sent, to which number, and with which code. `Us
 `UserForgotPasswordService` wraps this send in `catchAllCause`, deliberately making it best-effort. Nothing proves that. If the `catchAllCause` were dropped, a mail outage would start failing password resets and every existing test would still pass.
 
 **Where:** `UserForgotPasswordApiSpec`, `"POST /forgot/password/reset"`. Needs a way to make MailHog reject a send.
+
+### 21. A passcode email failing to send
+
+**Behaviour:** [User Onboarding](../pages/epics/01-user-onboarding.md) step 1 and [Forgot Password](../pages/epics/02-forgot-password.md) step 1 (issue 607). When the sign-up or forgot-password code email finally fails to send, the request answers `500`. Only that request's daily count is taken back (`decreaseUserActionAttempt`); the wrong-try counter is untouched and nothing is stored.
+
+`fun/UserSignUpServiceSpec` and `fun/UserForgotPasswordServiceSpec` prove it, including the decrease itself failing. Nothing proves it over HTTP.
+
+**Where:** `UserSignUpApiSpec` and `UserForgotPasswordApiSpec`, `"POST /signup/email"` and `"POST /forgot/password"`. It needs the same MailHog send rejection as entry 7. The best-effort deletes and the decrease failing are database failures and stay functional-only by design.
 
 ### 11. ~~A logo upload larger than the cap, over real HTTP~~ — do not write this test
 

@@ -6,8 +6,8 @@ import io.mesazon.clock.TimeProvider
 import io.mesazon.domain.gateway.*
 import io.mesazon.gateway.config.*
 import io.mesazon.gateway.repository.UserManagementRepository
-import io.mesazon.gateway.repository.domain.{UserDetailsRow, UserOtpRow}
-import io.mesazon.gateway.repository.queries.{UserManagementQueries, UserOtpQueries}
+import io.mesazon.gateway.repository.domain.UserDetailsRow
+import io.mesazon.gateway.repository.queries.UserManagementQueries
 import io.mesazon.gateway.utils.*
 import io.mesazon.generator.IDGenerator
 import io.mesazon.test.postgresql.*
@@ -34,9 +34,6 @@ class UserManagementRepositorySpec extends ZWordSpecBase, RepositoryArbitraries,
       postgresClient
         .checkIfTableExists(repositoryConfig.schema, repositoryConfig.userDetailsTable)
         .zioValue shouldBe true
-      postgresClient
-        .checkIfTableExists(repositoryConfig.schema, repositoryConfig.userOtpTable)
-        .zioValue shouldBe true
     }
   }
 
@@ -48,7 +45,7 @@ class UserManagementRepositorySpec extends ZWordSpecBase, RepositoryArbitraries,
 
     eventually {
       postgresClient
-        .truncateTable(repositoryConfig.schema, repositoryConfig.userDetailsTable, repositoryConfig.userOtpTable)
+        .truncateTable(repositoryConfig.schema, repositoryConfig.userDetailsTable)
         .zioValue
     }
   }
@@ -856,32 +853,6 @@ class UserManagementRepositorySpec extends ZWordSpecBase, RepositoryArbitraries,
 
         userManagementRepository.isUniqueUserPhoneNumber(phoneNumber.phoneNumberE164).zioValue shouldBe true
       }
-
-      "return true when the number is only pending in a phone-change passcode" in new TestContext {
-        val phoneNumber = PhoneNumber(
-          PhoneRegion.assume("CY"),
-          PhoneCountryCode.assume("+357"),
-          PhoneNationalNumber.assume("99135215"),
-          PhoneNumberE164.assume("+35799135215"),
-        )
-        val phoneNumberNew = PhoneNumber(
-          PhoneRegion.assume("GB"),
-          PhoneCountryCode.assume("+44"),
-          PhoneNationalNumber.assume("7734737752"),
-          PhoneNumberE164.assume("+447734737752"),
-        )
-        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(phoneNumber = Some(phoneNumber))
-        val userOtpRow     = arbitrarySample[UserOtpRow].copy(
-          userID = userDetailsRow.userID,
-          otpType = OtpType.PhoneNumberChange,
-          data = Some(UserOtpData.PhoneNumberChange(phoneNumberNew)),
-        )
-
-        postgresClient.executeQuery(userManagementQueries.insertUserDetails(userDetailsRow)).zioValue
-        postgresClient.executeQuery(userOtpQueries.insertUserOtp(userOtpRow)).zioValue
-
-        userManagementRepository.isUniqueUserPhoneNumber(phoneNumberNew.phoneNumberE164).zioValue shouldBe true
-      }
     }
   }
 
@@ -891,7 +862,6 @@ class UserManagementRepositorySpec extends ZWordSpecBase, RepositoryArbitraries,
     val repositoryConfig = RepositoryConfig(
       schema = "local_schema",
       userDetailsTable = "user_details",
-      userOtpTable = "user_otp",
     )
 
     val postgreSQLTestClientConfig = withContainers(PostgreSQLTestClientConfig.from(_))
@@ -905,12 +875,6 @@ class UserManagementRepositorySpec extends ZWordSpecBase, RepositoryArbitraries,
       ZIO
         .service[UserManagementQueries]
         .provide(UserManagementQueries.live, ZLayer.succeed(repositoryConfig))
-        .zioValue
-
-    val userOtpQueries =
-      ZIO
-        .service[UserOtpQueries]
-        .provide(UserOtpQueries.live, ZLayer.succeed(repositoryConfig))
         .zioValue
 
     val timeProviderMock = mock[TimeProvider]

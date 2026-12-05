@@ -10,7 +10,7 @@ service UserSignUpService {
     operations: [SignUpEmailPost, SignUpVerifyEmailPost]
 }
 
-/// **Required Onboard Stage:** [`N/A`, `EmailVerification`, `EmailVerified`]
+/// **Required Onboard Stage:** [`N/A`]
 @http(method: "POST", uri: "/signup/email", code: 200)
 operation SignUpEmailPost {
     input := {
@@ -19,10 +19,10 @@ operation SignUpEmailPost {
         request: SignUpEmailPostRequest
     }
     output: SignUpEmailPostResponse
-    errors: [ValidationError, InternalServerError]
+    errors: [ValidationError, TooManyRequests, InternalServerError]
 }
 
-/// **Required Onboard Stage:** [`EmailVerification`]
+/// **Required Onboard Stage:** [`N/A`]
 @http(method: "POST", uri: "/signup/verify/email", code: 200)
 operation SignUpVerifyEmailPost {
     input := {
@@ -31,5 +31,5 @@ operation SignUpVerifyEmailPost {
         request: SignUpVerifyEmailPostRequest
     }
     output: SignUpVerifyEmailPostResponse
-    errors: [BadRequest, ValidationError, Forbidden, InternalServerError]
+    errors: [BadRequest, ValidationError, InternalServerError]
 }

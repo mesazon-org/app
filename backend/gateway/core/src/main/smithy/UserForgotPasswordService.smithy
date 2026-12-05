@@ -10,7 +10,7 @@ service UserForgotPasswordService {
     operations: [ForgotPasswordPost, ForgotPasswordVerifyOTPPost, ForgotPasswordResetPost]
 }
 
-/// **Required Onboard Stage:** [`PasswordProvided`, `PhoneVerification`, `PhoneVerified`]
+/// **Required Onboard Stage:** [`N/A`]
 @http(method: "POST", uri: "/forgot/password", code: 200)
 operation ForgotPasswordPost {
     input := {
@@ -19,10 +19,10 @@ operation ForgotPasswordPost {
         request: ForgotPasswordPostRequest
     }
     output: ForgotPasswordPostResponse
-    errors: [ValidationError, Forbidden, InternalServerError]
+    errors: [ValidationError, TooManyRequests, InternalServerError]
 }
 
-/// **Required Onboard Stage:** [`PasswordProvided`, `PhoneVerification`, `PhoneVerified`]
+/// **Required Onboard Stage:** [`N/A`]
 @http(method: "POST", uri: "/forgot/password/verify-otp", code: 200)
 operation ForgotPasswordVerifyOTPPost {
     input := {
@@ -31,7 +31,7 @@ operation ForgotPasswordVerifyOTPPost {
         request: ForgotPasswordVerifyOTPPostRequest
     }
     output: ForgotPasswordVerifyOTPPostResponse
-    errors: [BadRequest, ValidationError, Forbidden, InternalServerError]
+    errors: [BadRequest, ValidationError, InternalServerError]
 }
 
 /// **Required Onboard Stage:** [`PasswordProvided`, `PhoneVerification`, `PhoneVerified`]

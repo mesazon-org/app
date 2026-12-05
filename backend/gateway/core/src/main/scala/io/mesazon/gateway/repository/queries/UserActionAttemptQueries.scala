@@ -61,6 +61,50 @@ final class UserActionAttemptQueries(
       } yield userActionAttemptRowOld
     }
 
+  def reset(
+      actionAttemptID: ActionAttemptID,
+      userActionAttemptRow: UserActionAttemptRow,
+  ): TranzactIO[Option[UserActionAttemptRow]] =
+    tzio {
+      val q =
+        fr"UPDATE" ++ frTable ++
+          set(
+            NonEmptyList.of(
+              fr"action_attempt_id = ${userActionAttemptRow.actionAttemptID}",
+              fr"attempts = ${userActionAttemptRow.attempts} + 1",
+              fr"created_at = ${userActionAttemptRow.createdAt}",
+              fr"updated_at = ${userActionAttemptRow.updatedAt}",
+            )
+          ) ++
+          whereAnd(
+            fr"user_id = ${userActionAttemptRow.userID}",
+            fr"action_attempt_type = ${userActionAttemptRow.actionAttemptType}",
+            fr"action_attempt_id = $actionAttemptID",
+          ) ++
+          fr"RETURNING action_attempt_id, user_id, action_attempt_type, attempts - 1, created_at, updated_at"
+
+      q.query[UserActionAttemptRow].option
+    }
+
+  def decrease(userID: UserID, actionAttemptType: ActionAttemptType, updatedAt: UpdatedAt): TranzactIO[Unit] =
+    tzio {
+      val q =
+        fr"UPDATE" ++ frTable ++
+          set(
+            NonEmptyList.of(
+              fr"attempts = attempts - 1",
+              fr"updated_at = $updatedAt",
+            )
+          ) ++
+          whereAnd(
+            fr"user_id = $userID",
+            fr"action_attempt_type = $actionAttemptType",
+            fr"attempts > 1",
+          )
+
+      q.update.run.void
+    }
+
   def delete(userID: UserID, actionAttemptType: ActionAttemptType): TranzactIO[Unit] =
     tzio {
       val q =

@@ -8,7 +8,6 @@ import io.mesazon.gateway.repository.*
 import io.mesazon.gateway.utils.*
 import io.mesazon.gateway.validation.service.*
 import io.mesazon.gateway.{smithy, HttpErrorHandler}
-import io.mesazon.generator.IDGenerator
 import zio.*
 
 object UserForgotPasswordService {
@@ -22,102 +21,121 @@ object UserForgotPasswordService {
       userCredentialsRepository: UserCredentialsRepository,
       passwordService: PasswordService,
       otpGenerator: OtpGenerator,
-      idGenerator: IDGenerator,
       emailClient: EmailClient,
       jwtService: JwtService,
       timeProvider: TimeProvider,
       userForgotPasswordRequestValidator: UserForgotPasswordRequestValidator,
   ) extends smithy.UserForgotPasswordService[ServiceTask] {
 
+    private inline val OtpResendInSecondsMinimum = 0L
+
     /** HTTP POST /forgot/password */
     override def forgotPasswordPost(
         forgotPasswordPostRequestSmithy: smithy.ForgotPasswordPostRequest
-    ): ServiceTask[smithy.ForgotPasswordPostResponse] = for {
-      _                         <- ZIO.logDebug(s"Received forgot password request: [$forgotPasswordPostRequestSmithy]")
-      forgotPasswordPostRequest <- userForgotPasswordRequestValidator.validatedForgotPasswordPostRequest(
-        forgotPasswordPostRequestSmithy
-      )
-      userDetailsRowOpt <- userManagementRepository.getUserDetailsByEmail(forgotPasswordPostRequest.email)
-      otpID             <- userDetailsRowOpt match {
-        case Some(userDetailsRow) =>
-          for {
-            _ <- verifyOnboardStage(
-              userDetailsRow.userID,
-              userDetailsRow.onboardStage,
-              OnboardStage.forgotPasswordAllowedStages,
+    ): ServiceTask[smithy.ForgotPasswordPostResponse] =
+      for {
+        _ <- ZIO.logDebug(s"Received forgot password request: [$forgotPasswordPostRequestSmithy]")
+        forgotPasswordPostRequest <- userForgotPasswordRequestValidator.validatedForgotPasswordPostRequest(
+          forgotPasswordPostRequestSmithy
+        )
+        email       = forgotPasswordPostRequest.email
+        userIDEmail = userIDFromEmail(email)
+        userOtpRowOpt <- userOtpRepository.getUserOtpByUserID(userIDEmail, OtpType.ForgotPassword)
+        instantNow    <- timeProvider.instantNow
+        userOtpRowWaitingOpt = userOtpRowOpt.filter(userOtpRow =>
+          instantNow.isBefore(
+            userOtpRow.createdAt.value.plusSeconds(userForgotPasswordConfig.otpForgotPasswordResendAtOffset.toSeconds)
+          )
+        )
+        forgotPasswordPostResponse <- userOtpRowWaitingOpt match {
+          case Some(userOtpRowWaiting) =>
+            ZIO.succeed(
+              smithy.ForgotPasswordPostResponse(
+                otpID = userOtpRowWaiting.otpID.value,
+                otpExpiresInSeconds = userOtpRowWaiting.expiresAt.value.getEpochSecond - instantNow.getEpochSecond,
+                otpResendInSeconds = math.max(
+                  OtpResendInSecondsMinimum,
+                  userOtpRowWaiting.createdAt.value
+                    .plusSeconds(userForgotPasswordConfig.otpForgotPasswordResendAtOffset.toSeconds)
+                    .getEpochSecond - instantNow.getEpochSecond,
+                ),
+              )
             )
-            userOtpRowOpt <- userOtpRepository.getUserOtpByUserID(
-              userDetailsRow.userID,
-              OtpType.ForgotPassword,
-            )
-            instantNow <- timeProvider.instantNow
-            otpID      <- userOtpRowOpt match {
-              case Some(userOtpRow)
-                  if userOtpRow.expiresAt.value
-                    .minusSeconds(userForgotPasswordConfig.otpResendCooldown.toSeconds)
-                    .isAfter(instantNow) =>
-                for {
-                  userActionAttemptRow <- userActionAttemptRepository.getAndIncreaseUserActionAttempt(
-                    userDetailsRow.userID,
-                    ActionAttemptType.ForgotPassword,
+          case None =>
+            for {
+              userActionAttemptRowRequestCounted <- userActionAttemptRepository.getAndIncreaseUserActionAttempt(
+                userIDEmail,
+                ActionAttemptType.ForgotPasswordRequest,
+              )
+              userActionAttemptRowRequest <-
+                if (
+                  instantNow.isBefore(
+                    userActionAttemptRowRequestCounted.createdAt.value
+                      .plusSeconds(userForgotPasswordConfig.forgotPasswordRequestAttemptsWindow.toSeconds)
                   )
-                  otpID <-
-                    if (userActionAttemptRow.attempts.value > userForgotPasswordConfig.otpResetAttemptsMaxRetries) {
-                      // Preventing email scanning by not revealing whether the OTP is valid or not and just returning the existing OTP ID without sending email
-                      // Note: This also means that if the user keeps requesting OTPs, they will keep getting the same OTP until the resend cooldown expires,
-                      // which is a common practice to prevent abuse while still allowing legitimate users to receive their OTPs.
-                      ZIO.succeed(userOtpRow.otpID)
-                    } else
-                      userOtpRepository
-                        .updateUserOtp(
-                          otpID = userOtpRow.otpID,
-                          userID = userDetailsRow.userID,
-                          otpType = OtpType.ForgotPassword,
-                          expiresAtUpdate =
-                            ExpiresAt(instantNow.plusSeconds(userForgotPasswordConfig.otpExpiresAtOffset.toSeconds)),
+                ) ZIO.succeed(userActionAttemptRowRequestCounted)
+                else
+                  userActionAttemptRepository.resetUserActionAttempt(
+                    userActionAttemptRowRequestCounted.actionAttemptID,
+                    userIDEmail,
+                    ActionAttemptType.ForgotPasswordRequest,
+                  )
+              _ <- ZIO.when(
+                userActionAttemptRowRequest.attempts.value > userForgotPasswordConfig.forgotPasswordRequestMaxAttempts
+              )(
+                ZIO.fail(
+                  ServiceError.TooManyRequestsError.EmailOtpRequestLimitReachedError(
+                    email,
+                    OtpType.ForgotPassword,
+                    userForgotPasswordConfig.forgotPasswordRequestMaxAttempts,
+                    userActionAttemptRowRequest.createdAt.value
+                      .plusSeconds(userForgotPasswordConfig.forgotPasswordRequestAttemptsWindow.toSeconds),
+                  )
+                )
+              )
+              otp               <- otpGenerator.generateOtp
+              userDetailsRowOpt <- userManagementRepository.getUserDetailsByEmail(email)
+              isOtpEmailAllowed = userDetailsRowOpt.exists(userDetailsRow =>
+                OnboardStage.forgotPasswordAllowedStages.contains(userDetailsRow.onboardStage)
+              )
+              _ <- ZIO.whenDiscard(isOtpEmailAllowed)(
+                emailClient
+                  .sendForgotPasswordEmail(email, otp)
+                  .retry(
+                    Schedule.recurs(userForgotPasswordConfig.sendForgotPasswordEmailMaxRetries) && Schedule
+                      .exponential(userForgotPasswordConfig.sendForgotPasswordEmailRetryDelay)
+                  )
+                  .tapError(_ =>
+                    userActionAttemptRepository
+                      .decreaseUserActionAttempt(userIDEmail, ActionAttemptType.ForgotPasswordRequest)
+                      .catchAllCause(cause =>
+                        ZIO.logErrorCause(
+                          s"Failed to decrease forgot password request attempts for email: [$email]",
+                          cause,
                         )
-                        .map(_.otpID)
-                } yield otpID
-              case _ =>
-                for {
-                  otpNew <- otpGenerator.generateOtp
-                  expiresAt = ExpiresAt(instantNow.plusSeconds(userForgotPasswordConfig.otpExpiresAtOffset.toSeconds))
-                  userOtpRow <- userOtpRepository.upsertUserOtp(
-                    userID = userDetailsRow.userID,
-                    otpType = OtpType.ForgotPassword,
-                    otp = otpNew,
-                    expiresAt = expiresAt,
-                    data = None,
+                      )
                   )
-                  _ <- userActionAttemptRepository.deleteUserActionAttempt(
-                    userID = userDetailsRow.userID,
-                    actionAttemptType = ActionAttemptType.ForgotPasswordVerifyOTP,
-                  )
-                  _ <- emailClient
-                    .sendForgotPasswordEmail(
-                      email = forgotPasswordPostRequest.email,
-                      otp = userOtpRow.otp,
-                    )
-                    .retry(
-                      Schedule.recurs(userForgotPasswordConfig.sendForgotPasswordEmailMaxRetries) && Schedule
-                        .exponential(userForgotPasswordConfig.sendForgotPasswordEmailRetryDelay)
-                    )
-                } yield userOtpRow.otpID
-            }
-          } yield otpID
-        case None =>
-          idGenerator.generateID
-            .map(OtpID.either)
-            .flatMap(
-              ZIO
-                .fromEither(_)
-                .mapError(e => ServiceError.InternalServerError.UnexpectedError(s"Failed to generate OTP ID: [$e]"))
+              )
+              _ <- userActionAttemptRepository.deleteUserActionAttempt(
+                userIDEmail,
+                ActionAttemptType.ForgotPasswordVerifyOTP,
+              )
+              userOtpRow <- userOtpRepository.upsertUserOtp(
+                userIDEmail,
+                OtpType.ForgotPassword,
+                otp,
+                ExpiresAt(
+                  instantNow.plusSeconds(userForgotPasswordConfig.otpForgotPasswordExpiresAtOffset.toSeconds)
+                ),
+                Some(UserOtpData.ForgotPassword(email)),
+              )
+            } yield smithy.ForgotPasswordPostResponse(
+              otpID = userOtpRow.otpID.value,
+              otpExpiresInSeconds = userForgotPasswordConfig.otpForgotPasswordExpiresAtOffset.toSeconds,
+              otpResendInSeconds = userForgotPasswordConfig.otpForgotPasswordResendAtOffset.toSeconds,
             )
-      }
-    } yield smithy.ForgotPasswordPostResponse(
-      otpID = otpID.value,
-      otpExpiresInSeconds = userForgotPasswordConfig.otpExpiresAtOffset.toSeconds,
-    )
+        }
+      } yield forgotPasswordPostResponse
 
     /** HTTP POST /forgot/password/verify-otp */
     override def forgotPasswordVerifyOTPPost(
@@ -125,92 +143,91 @@ object UserForgotPasswordService {
     ): ServiceTask[smithy.ForgotPasswordVerifyOTPPostResponse] =
       for {
         _ <- ZIO.logDebug(
-          s"Received forgot password verify OTP request for otpID: [$forgotPasswordVerifyOTPPostRequestSmithy]"
+          s"Received forgot password verify OTP request for otpID: [${forgotPasswordVerifyOTPPostRequestSmithy.otpID}]"
         )
         forgotPasswordVerifyOTPPostRequest <- userForgotPasswordRequestValidator
           .validatedForgotPasswordVerifyOTPPostRequest(forgotPasswordVerifyOTPPostRequestSmithy)
         userOtpRow <- userOtpRepository
-          .getUserOtpByOtpID(
-            forgotPasswordVerifyOTPPostRequest.otpID,
-            OtpType.ForgotPassword,
-          )
+          .getUserOtpByOtpID(forgotPasswordVerifyOTPPostRequest.otpID, OtpType.ForgotPassword)
           .someOrFail(
             ServiceError.BadRequestError.OtpVerifyError(
               s"No OTP found for OTP ID [${forgotPasswordVerifyOTPPostRequest.otpID}] and OTP type [${OtpType.ForgotPassword}]"
             )
           )
-        userDetailsRow <- userManagementRepository
-          .getUserDetails(userOtpRow.userID)
-          .someOrFail(
-            ServiceError.InternalServerError.UnexpectedError(
-              s"No user details found for userID: [${userOtpRow.userID}] and otpID: [${userOtpRow.otpID}] or the user is archived"
-            )
-          )
-        _ <- verifyOnboardStage(
-          userID = userDetailsRow.userID,
-          onboardStageUser = userDetailsRow.onboardStage,
-          onboardStagesAllowed = OnboardStage.forgotPasswordAllowedStages,
-        )
-        userActionAttemptsRow <- userActionAttemptRepository.getAndIncreaseUserActionAttempt(
+        userActionAttemptRow <- userActionAttemptRepository.getAndIncreaseUserActionAttempt(
           userID = userOtpRow.userID,
           actionAttemptType = ActionAttemptType.ForgotPasswordVerifyOTP,
         )
-        _ <-
-          if (userActionAttemptsRow.attempts.value > userForgotPasswordConfig.otpVerifyAttemptsMaxRetries)
-            userOtpRepository.deleteUserOtp(
-              otpID = userOtpRow.otpID,
-              userID = userOtpRow.userID,
-              otpType = userOtpRow.otpType,
+        _ <- ZIO.when(userActionAttemptRow.attempts.value > userForgotPasswordConfig.otpVerifyAttemptsMaxRetries)(
+          userOtpRepository
+            .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType)
+            .catchAllCause(cause =>
+              ZIO.logErrorCause(s"Failed to delete forgot password OTP for otpID: [${userOtpRow.otpID}]", cause)
             ) *> ZIO.fail(
-              ServiceError.BadRequestError.OtpVerifyError(
-                s"OTP validation attempts exceeded for OTP ID [${forgotPasswordVerifyOTPPostRequest.otpID}] and OTP type [${OtpType.ForgotPassword}]"
-              )
-            )
-          else ZIO.unit
-        instantNow <- timeProvider.instantNow
-        _          <-
-          if (userOtpRow.expiresAt.value.isBefore(instantNow))
-            userOtpRepository.deleteUserOtp(
-              otpID = userOtpRow.otpID,
-              userID = userOtpRow.userID,
-              otpType = userOtpRow.otpType,
-            ) *> ZIO.fail(
-              ServiceError.BadRequestError.OtpVerifyError(
-                s"Expired OTP provided for OTP ID [${forgotPasswordVerifyOTPPostRequest.otpID}] and OTP type [${OtpType.ForgotPassword}]"
-              )
-            )
-          else if (
-            userOtpRow.otp == forgotPasswordVerifyOTPPostRequest.otp || verifyOtpInDev(
-              forgotPasswordVerifyOTPPostRequest.otp,
-              isDev = userForgotPasswordConfig.isDev,
+            ServiceError.BadRequestError.OtpVerifyError(
+              s"OTP validation attempts exceeded for OTP ID [${userOtpRow.otpID}] and OTP type [${OtpType.ForgotPassword}]"
             )
           )
-            userOtpRepository.deleteUserOtp(
-              otpID = forgotPasswordVerifyOTPPostRequest.otpID,
-              userID = userOtpRow.userID,
-              otpType = OtpType.ForgotPassword,
-            ) *> userActionAttemptRepository.deleteUserActionAttempt(
-              userID = userOtpRow.userID,
-              actionAttemptType = ActionAttemptType.ForgotPassword,
-            ) *> userActionAttemptRepository.deleteUserActionAttempt(
-              userID = userOtpRow.userID,
-              actionAttemptType = ActionAttemptType.ForgotPasswordVerifyOTP,
+        )
+        instantNow <- timeProvider.instantNow
+        _          <- ZIO.when(userOtpRow.expiresAt.value.isBefore(instantNow))(
+          userOtpRepository
+            .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType)
+            .catchAllCause(cause =>
+              ZIO.logErrorCause(s"Failed to delete forgot password OTP for otpID: [${userOtpRow.otpID}]", cause)
+            ) *> ZIO.fail(
+            ServiceError.BadRequestError.OtpVerifyError(
+              s"Expired OTP provided for OTP ID [${userOtpRow.otpID}] and OTP type [${OtpType.ForgotPassword}]"
             )
-          else
-            ZIO.fail(
-              ServiceError.BadRequestError.OtpVerifyError(
-                s"Wrong OTP provided for OTP ID [${forgotPasswordVerifyOTPPostRequest.otpID}] and OTP type [${OtpType.ForgotPassword}]"
-              )
+          )
+        )
+        _ <- ZIO.unless(
+          userOtpRow.otp == forgotPasswordVerifyOTPPostRequest.otp || verifyOtpInDev(
+            forgotPasswordVerifyOTPPostRequest.otp,
+            userForgotPasswordConfig.isDev,
+          )
+        )(
+          ZIO.fail(
+            ServiceError.BadRequestError.OtpVerifyError(
+              s"Wrong OTP provided for OTP ID [${userOtpRow.otpID}] and OTP type [${OtpType.ForgotPassword}]"
             )
+          )
+        )
+        email <- ZIO
+          .fromOption(userOtpRow.data.collect { case UserOtpData.ForgotPassword(email) => email })
+          .orElseFail(
+            ServiceError.InternalServerError.UnexpectedError(
+              s"Forgot password OTP has no email for otpID: [${userOtpRow.otpID}]"
+            )
+          )
+        userDetailsRow <- userManagementRepository
+          .getUserDetailsByEmail(email)
+          .map(
+            _.filter(userDetailsRow => OnboardStage.forgotPasswordAllowedStages.contains(userDetailsRow.onboardStage))
+          )
+          .someOrFail(
+            ServiceError.BadRequestError.OtpVerifyError(
+              s"Email cannot recover a password for forgot password otpID: [${userOtpRow.otpID}] or the user is archived"
+            )
+          )
+        _ <- userOtpRepository
+          .deleteUserOtp(userOtpRow.otpID, userOtpRow.userID, userOtpRow.otpType)
+          .catchAllCause(cause =>
+            ZIO.logErrorCause(s"Failed to delete forgot password OTP for otpID: [${userOtpRow.otpID}]", cause)
+          )
+        _ <- userActionAttemptRepository
+          .deleteUserActionAttempt(userOtpRow.userID, ActionAttemptType.ForgotPasswordVerifyOTP)
+          .catchAllCause(cause =>
+            ZIO.logErrorCause(s"Failed to delete forgot password OTP attempts for otpID: [${userOtpRow.otpID}]", cause)
+          )
         _                <- userTokenRepository.deleteAllUserTokens(userDetailsRow.userID)
         resetPasswordJwt <- jwtService.generateResetPasswordToken(userDetailsRow.userID)
-        _                <- userTokenRepository
-          .upsertUserToken(
-            tokenID = resetPasswordJwt.tokenID,
-            userID = userDetailsRow.userID,
-            tokenType = TokenType.ResetPasswordToken,
-            expiresAt = resetPasswordJwt.expiresAt,
-          )
+        _                <- userTokenRepository.upsertUserToken(
+          tokenID = resetPasswordJwt.tokenID,
+          userID = userDetailsRow.userID,
+          tokenType = TokenType.ResetPasswordToken,
+          expiresAt = resetPasswordJwt.expiresAt,
+        )
       } yield smithy.ForgotPasswordVerifyOTPPostResponse(
         resetPasswordToken = resetPasswordJwt.resetPasswordToken.value,
         resetPasswordTokenExpiresInSeconds = resetPasswordJwt.expiresIn.toSeconds,
@@ -277,12 +294,17 @@ object UserForgotPasswordService {
       } yield ()
   }
 
-  private def observed(service: smithy.UserForgotPasswordService[ServiceTask]): smithy.UserForgotPasswordService[Task] =
+  private def observed(
+      service: smithy.UserForgotPasswordService[ServiceTask],
+      userForgotPasswordConfig: UserForgotPasswordConfig,
+  ): smithy.UserForgotPasswordService[Task] =
     new smithy.UserForgotPasswordService[Task] {
       override def forgotPasswordPost(
           forgotPasswordPostRequestSmithy: smithy.ForgotPasswordPostRequest
       ): Task[smithy.ForgotPasswordPostResponse] =
-        HttpErrorHandler.errorResponseHandler(service.forgotPasswordPost(forgotPasswordPostRequestSmithy))
+        withMinResponseTime(userForgotPasswordConfig.forgotPasswordRequestMinResponseTime)(
+          HttpErrorHandler.errorResponseHandler(service.forgotPasswordPost(forgotPasswordPostRequestSmithy))
+        )
 
       override def forgotPasswordVerifyOTPPost(
           forgotPasswordVerifyOTPPostRequestSmithy: smithy.ForgotPasswordVerifyOTPPostRequest

@@ -29,7 +29,9 @@ final class UserOnboardRequestValidator(phoneNumberDomainValidator: PhoneNumberD
       request: smithy.OnboardPasswordPostRequest
   ): UIO[ValidatedNec[InvalidFieldError, OnboardPasswordPostRequest]] =
     ZIO.succeed(
-      validateRequiredField("password", request.password, Password.either).map(OnboardPasswordPostRequest.apply)
+      validateRequiredFieldSensitive("password", request.password, Password.either).map(
+        OnboardPasswordPostRequest.apply
+      )
     )
 
   private def validateOnboardDetails(
@@ -50,7 +52,7 @@ final class UserOnboardRequestValidator(phoneNumberDomainValidator: PhoneNumberD
     ZIO.succeed(
       (
         validateRequiredField("otpID", request.otpID, OtpID.either),
-        validateRequiredField("otp", request.otp, Otp.either),
+        validateRequiredFieldSensitive("otp", request.otp, Otp.either),
       ).mapN(OnboardVerifyPhoneNumberPostRequest.apply)
     )
 }

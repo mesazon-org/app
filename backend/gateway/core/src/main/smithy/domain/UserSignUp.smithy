@@ -14,6 +14,8 @@ structure SignUpEmailPostResponse {
     otpID: UUID
     @required
     otpExpiresInSeconds: Long
+    @required
+    otpResendInSeconds: Long
 }
 
 structure SignUpVerifyEmailPostRequest {

@@ -4,9 +4,11 @@ import zio.*
 
 case class UserForgotPasswordConfig(
     isDev: Boolean,
-    otpExpiresAtOffset: Duration,
-    otpResendCooldown: Duration,
-    otpResetAttemptsMaxRetries: Int,
+    otpForgotPasswordExpiresAtOffset: Duration,
+    otpForgotPasswordResendAtOffset: Duration,
+    forgotPasswordRequestMaxAttempts: Int,
+    forgotPasswordRequestAttemptsWindow: Duration,
+    forgotPasswordRequestMinResponseTime: Duration,
     sendForgotPasswordEmailMaxRetries: Int,
     sendForgotPasswordEmailRetryDelay: Duration,
     otpVerifyAttemptsMaxRetries: Int,

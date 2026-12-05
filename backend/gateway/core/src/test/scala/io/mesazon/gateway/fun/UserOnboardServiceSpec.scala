@@ -172,7 +172,7 @@ class UserOnboardServiceSpec
               InvalidFieldError(
                 "password",
                 "Should match ^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%#*^,?)(&._-])[A-Za-z\\d@$!%#*^,?)(&._-]{8,72}$",
-                Seq("short"),
+                Seq("<redacted>"),
               )
             )
           )
@@ -205,24 +205,32 @@ class UserOnboardServiceSpec
     }
 
     "onboardDetailsPost" should {
-      "successfully onboard details for user in valid onboard stage" in new TestContext {
+      "successfully save the name, text a new passcode holding the phone number and return both timers on a first submission" in new TestContext {
         val authedUser   = arbitrarySample[AuthedUser]
         val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
 
         val userDetailsRow = arbitrarySample[UserDetailsRow]
           .copy(userID = authedUser.userID, onboardStage = onboardStage)
 
+        val fullName    = arbitrarySample[FullName]
+        val phoneNumber = arbitrarySample[PhoneNumber]
+
+        val userActionAttemptRowPhoneNumberOnboardRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardRequest,
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
+          )
+
         val userOtpRow = arbitrarySample[UserOtpRow]
           .copy(
             userID = authedUser.userID,
-            otpType = OtpType.PhoneVerification,
-            data = None,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
             expiresAt =
-              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
+              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds)),
           )
-
-        val fullName    = arbitrarySample[FullName]
-        val phoneNumber = arbitrarySample[PhoneNumber]
 
         val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
           .copy(
@@ -239,35 +247,41 @@ class UserOnboardServiceSpec
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
-          userManagementRepositoryMock.updateUserDetails
-            .expects(
-              authedUser.userID,
-              OnboardStage.PhoneVerification,
-              Some(fullName),
-              Some(phoneNumber),
-            )
-            .returningZIOUnit
-            .once(),
-          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.getUserOtpByUserID
-            .expects(authedUser.userID, OtpType.PhoneVerification)
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIO(None)
             .once(),
-          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
-          userOtpRepositoryMock.upsertUserOtp
-            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
-            .returningZIO(userOtpRow)
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardRequest)
+            .returningZIO(userActionAttemptRowPhoneNumberOnboardRequest)
             .once(),
-          userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(authedUser.userID, ActionAttemptType.PhoneVerificationVerifyOTP)
-            .returnsZIOUnit
+          userManagementRepositoryMock.updateUserDetails
+            .expects(authedUser.userID, OnboardStage.PhoneVerification, Some(fullName), None)
+            .returningZIOUnit
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.isUniqueUserPhoneNumber
+            .expects(phoneNumber.phoneNumberE164)
+            .returningZIO(true)
             .once(),
           twilioClientMock.sendOtpSms
-            .expects(
-              phoneNumber.phoneNumberE164,
-              userOtpRow.otp,
-            )
+            .expects(phoneNumber.phoneNumberE164, userOtpRow.otp)
             .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              authedUser.userID,
+              OtpType.PhoneNumberOnboard,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            )
+            .returningZIO(userOtpRow)
             .once(),
         )
 
@@ -277,30 +291,548 @@ class UserOnboardServiceSpec
           userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioValue
 
         onboardDetailsPostResponse shouldBe smithy.OnboardDetailsPostResponse(
-          smithy.OnboardStage.PhoneVerification,
-          userOtpRow.otpID.value,
-          userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds,
+          onboardStage = smithy.OnboardStage.PhoneVerification,
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds,
         )
       }
 
-      "successfully onboard details without sending the OTP SMS when isDev is true" in new TestContext {
+      "successfully text a new passcode at exactly the end of the resend timer of the waiting passcode" in new TestContext {
         val authedUser   = arbitrarySample[AuthedUser]
         val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
 
         val userDetailsRow = arbitrarySample[UserDetailsRow]
           .copy(userID = authedUser.userID, onboardStage = onboardStage)
 
+        val fullName    = arbitrarySample[FullName]
+        val phoneNumber = arbitrarySample[PhoneNumber]
+
+        val createdAtExisting = instantNow.minusSeconds(userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds)
+        val userOtpRowExisting = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            createdAt = CreatedAt(createdAtExisting),
+            updatedAt = UpdatedAt(createdAtExisting),
+            expiresAt = ExpiresAt(
+              createdAtExisting.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds)
+            ),
+          )
+
+        val userActionAttemptRowPhoneNumberOnboardRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardRequest,
+            attempts = Attempts.assume(2),
+            createdAt = CreatedAt(createdAtExisting),
+          )
+
         val userOtpRow = arbitrarySample[UserOtpRow]
           .copy(
             userID = authedUser.userID,
-            otpType = OtpType.PhoneVerification,
-            data = None,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
             expiresAt =
-              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
+              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds)),
           )
+
+        val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
+          .copy(
+            fullName = fullName.value,
+            phoneNumber = smithy.PhoneNumberRequest(
+              phoneNumber.phoneNationalNumber.value,
+              phoneNumber.phoneCountryCode.value,
+            ),
+          )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRowExisting))
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardRequest)
+            .returningZIO(userActionAttemptRowPhoneNumberOnboardRequest)
+            .once(),
+          userManagementRepositoryMock.updateUserDetails
+            .expects(authedUser.userID, OnboardStage.PhoneVerification, Some(fullName), None)
+            .returningZIOUnit
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.isUniqueUserPhoneNumber
+            .expects(phoneNumber.phoneNumberE164)
+            .returningZIO(true)
+            .once(),
+          twilioClientMock.sendOtpSms
+            .expects(phoneNumber.phoneNumberE164, userOtpRow.otp)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              authedUser.userID,
+              OtpType.PhoneNumberOnboard,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            )
+            .returningZIO(userOtpRow)
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardDetailsPostResponse =
+          userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioValue
+
+        onboardDetailsPostResponse shouldBe smithy.OnboardDetailsPostResponse(
+          onboardStage = smithy.OnboardStage.PhoneVerification,
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds,
+        )
+      }
+
+      "successfully text a new passcode before the resend timer runs out when the waiting passcode is nearly expired, with exactly the expiry margin left" in new TestContext {
+        val authedUser   = arbitrarySample[AuthedUser]
+        val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
+
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
 
         val fullName    = arbitrarySample[FullName]
         val phoneNumber = arbitrarySample[PhoneNumber]
+
+        val otpResendElapsedSeconds =
+          Random.nextIntBetween(1, userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds.toInt).zioValue
+        val createdAtExisting  = instantNow.minusSeconds(otpResendElapsedSeconds.toLong)
+        val userOtpRowExisting = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
+            createdAt = CreatedAt(createdAtExisting),
+            updatedAt = UpdatedAt(createdAtExisting),
+            expiresAt = ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiryMargin.toSeconds)),
+          )
+
+        val userActionAttemptRowPhoneNumberOnboardRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardRequest,
+            attempts = Attempts.assume(2),
+            createdAt = CreatedAt(createdAtExisting),
+          )
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds)),
+          )
+
+        val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
+          .copy(
+            fullName = fullName.value,
+            phoneNumber = smithy.PhoneNumberRequest(
+              phoneNumber.phoneNationalNumber.value,
+              phoneNumber.phoneCountryCode.value,
+            ),
+          )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRowExisting))
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardRequest)
+            .returningZIO(userActionAttemptRowPhoneNumberOnboardRequest)
+            .once(),
+          userManagementRepositoryMock.updateUserDetails
+            .expects(authedUser.userID, OnboardStage.PhoneVerification, Some(fullName), None)
+            .returningZIOUnit
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.isUniqueUserPhoneNumber
+            .expects(phoneNumber.phoneNumberE164)
+            .returningZIO(true)
+            .once(),
+          twilioClientMock.sendOtpSms
+            .expects(phoneNumber.phoneNumberE164, userOtpRow.otp)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              authedUser.userID,
+              OtpType.PhoneNumberOnboard,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            )
+            .returningZIO(userOtpRow)
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardDetailsPostResponse =
+          userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioValue
+
+        onboardDetailsPostResponse shouldBe smithy.OnboardDetailsPostResponse(
+          onboardStage = smithy.OnboardStage.PhoneVerification,
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds,
+        )
+      }
+
+      "successfully text a new passcode for the last request allowed within the attempts window" in new TestContext {
+        val authedUser   = arbitrarySample[AuthedUser]
+        val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
+
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val fullName    = arbitrarySample[FullName]
+        val phoneNumber = arbitrarySample[PhoneNumber]
+
+        val userActionAttemptRowPhoneNumberOnboardRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardRequest,
+            attempts = Attempts.assume(userOnboardConfig.phoneNumberOnboardRequestMaxAttempts),
+            createdAt = CreatedAt(
+              instantNow
+                .minusSeconds(userOnboardConfig.phoneNumberOnboardRequestAttemptsWindow.toSeconds)
+                .plusMillis(1)
+            ),
+          )
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds)),
+          )
+
+        val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
+          .copy(
+            fullName = fullName.value,
+            phoneNumber = smithy.PhoneNumberRequest(
+              phoneNumber.phoneNationalNumber.value,
+              phoneNumber.phoneCountryCode.value,
+            ),
+          )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(None)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardRequest)
+            .returningZIO(userActionAttemptRowPhoneNumberOnboardRequest)
+            .once(),
+          userManagementRepositoryMock.updateUserDetails
+            .expects(authedUser.userID, OnboardStage.PhoneVerification, Some(fullName), None)
+            .returningZIOUnit
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.isUniqueUserPhoneNumber
+            .expects(phoneNumber.phoneNumberE164)
+            .returningZIO(true)
+            .once(),
+          twilioClientMock.sendOtpSms
+            .expects(phoneNumber.phoneNumberE164, userOtpRow.otp)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              authedUser.userID,
+              OtpType.PhoneNumberOnboard,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            )
+            .returningZIO(userOtpRow)
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardDetailsPostResponse =
+          userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioValue
+
+        onboardDetailsPostResponse shouldBe smithy.OnboardDetailsPostResponse(
+          onboardStage = smithy.OnboardStage.PhoneVerification,
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds,
+        )
+      }
+
+      "successfully start a new attempts window and text a new passcode at exactly the end of the previous window" in new TestContext {
+        val authedUser   = arbitrarySample[AuthedUser]
+        val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
+
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val fullName    = arbitrarySample[FullName]
+        val phoneNumber = arbitrarySample[PhoneNumber]
+
+        val userActionAttemptRowPhoneNumberOnboardRequestExpired = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardRequest,
+            attempts = Attempts.assume(userOnboardConfig.phoneNumberOnboardRequestMaxAttempts + 1),
+            createdAt = CreatedAt(
+              instantNow.minusSeconds(userOnboardConfig.phoneNumberOnboardRequestAttemptsWindow.toSeconds)
+            ),
+          )
+        val userActionAttemptRowPhoneNumberOnboardRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardRequest,
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
+          )
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds)),
+          )
+
+        val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
+          .copy(
+            fullName = fullName.value,
+            phoneNumber = smithy.PhoneNumberRequest(
+              phoneNumber.phoneNationalNumber.value,
+              phoneNumber.phoneCountryCode.value,
+            ),
+          )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(None)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardRequest)
+            .returningZIO(userActionAttemptRowPhoneNumberOnboardRequestExpired)
+            .once(),
+          userActionAttemptRepositoryMock.resetUserActionAttempt
+            .expects(
+              userActionAttemptRowPhoneNumberOnboardRequestExpired.actionAttemptID,
+              authedUser.userID,
+              ActionAttemptType.PhoneNumberOnboardRequest,
+            )
+            .returningZIO(userActionAttemptRowPhoneNumberOnboardRequest)
+            .once(),
+          userManagementRepositoryMock.updateUserDetails
+            .expects(authedUser.userID, OnboardStage.PhoneVerification, Some(fullName), None)
+            .returningZIOUnit
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.isUniqueUserPhoneNumber
+            .expects(phoneNumber.phoneNumberE164)
+            .returningZIO(true)
+            .once(),
+          twilioClientMock.sendOtpSms
+            .expects(phoneNumber.phoneNumberE164, userOtpRow.otp)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              authedUser.userID,
+              OtpType.PhoneNumberOnboard,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            )
+            .returningZIO(userOtpRow)
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardDetailsPostResponse =
+          userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioValue
+
+        onboardDetailsPostResponse shouldBe smithy.OnboardDetailsPostResponse(
+          onboardStage = smithy.OnboardStage.PhoneVerification,
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds,
+        )
+      }
+
+      "successfully store the new passcode without texting it when the phone number belongs to a different user" in new TestContext {
+        val authedUser   = arbitrarySample[AuthedUser]
+        val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
+
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val fullName    = arbitrarySample[FullName]
+        val phoneNumber = arbitrarySample[PhoneNumber]
+
+        val userActionAttemptRowPhoneNumberOnboardRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardRequest,
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
+          )
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds)),
+          )
+
+        val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
+          .copy(
+            fullName = fullName.value,
+            phoneNumber = smithy.PhoneNumberRequest(
+              phoneNumber.phoneNationalNumber.value,
+              phoneNumber.phoneCountryCode.value,
+            ),
+          )
+
+        // No twilioClientMock expectation: a number held by a different user is never texted
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(None)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardRequest)
+            .returningZIO(userActionAttemptRowPhoneNumberOnboardRequest)
+            .once(),
+          userManagementRepositoryMock.updateUserDetails
+            .expects(authedUser.userID, OnboardStage.PhoneVerification, Some(fullName), None)
+            .returningZIOUnit
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.isUniqueUserPhoneNumber
+            .expects(phoneNumber.phoneNumberE164)
+            .returningZIO(false)
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              authedUser.userID,
+              OtpType.PhoneNumberOnboard,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            )
+            .returningZIO(userOtpRow)
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardDetailsPostResponse =
+          userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioValue
+
+        onboardDetailsPostResponse shouldBe smithy.OnboardDetailsPostResponse(
+          onboardStage = smithy.OnboardStage.PhoneVerification,
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds,
+        )
+      }
+
+      "successfully store the new passcode without texting it when isDev is true" in new TestContext {
+        val authedUser   = arbitrarySample[AuthedUser]
+        val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
+
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val fullName    = arbitrarySample[FullName]
+        val phoneNumber = arbitrarySample[PhoneNumber]
+
+        val userActionAttemptRowPhoneNumberOnboardRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardRequest,
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
+          )
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds)),
+          )
 
         val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
           .copy(
@@ -318,28 +850,37 @@ class UserOnboardServiceSpec
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
-          userManagementRepositoryMock.updateUserDetails
-            .expects(
-              authedUser.userID,
-              OnboardStage.PhoneVerification,
-              Some(fullName),
-              Some(phoneNumber),
-            )
-            .returningZIOUnit
-            .once(),
-          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.getUserOtpByUserID
-            .expects(authedUser.userID, OtpType.PhoneVerification)
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIO(None)
             .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardRequest)
+            .returningZIO(userActionAttemptRowPhoneNumberOnboardRequest)
+            .once(),
+          userManagementRepositoryMock.updateUserDetails
+            .expects(authedUser.userID, OnboardStage.PhoneVerification, Some(fullName), None)
+            .returningZIOUnit
+            .once(),
           (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
-          userOtpRepositoryMock.upsertUserOtp
-            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
-            .returningZIO(userOtpRow)
+          userManagementRepositoryMock.isUniqueUserPhoneNumber
+            .expects(phoneNumber.phoneNumberE164)
+            .returningZIO(true)
             .once(),
           userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(authedUser.userID, ActionAttemptType.PhoneVerificationVerifyOTP)
-            .returnsZIOUnit
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              authedUser.userID,
+              OtpType.PhoneNumberOnboard,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            )
+            .returningZIO(userOtpRow)
             .once(),
         )
 
@@ -349,32 +890,39 @@ class UserOnboardServiceSpec
           userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioValue
 
         onboardDetailsPostResponse shouldBe smithy.OnboardDetailsPostResponse(
-          smithy.OnboardStage.PhoneVerification,
-          userOtpRow.otpID.value,
-          userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds,
+          onboardStage = smithy.OnboardStage.PhoneVerification,
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds,
         )
       }
 
-      "successfully onboard details for user with non expired otp" in new TestContext {
-        val authedUser     = arbitrarySample[AuthedUser]
-        val onboardStage   = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
+      "successfully text the new passcode after retrying failed sends" in new TestContext {
+        val authedUser   = arbitrarySample[AuthedUser]
+        val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
+
         val userDetailsRow = arbitrarySample[UserDetailsRow]
           .copy(userID = authedUser.userID, onboardStage = onboardStage)
 
-        val buffer    = Random.nextIntBetween(1, 300).zioValue
-        val expiresAt =
-          ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds + buffer))
+        val fullName    = arbitrarySample[FullName]
+        val phoneNumber = arbitrarySample[PhoneNumber]
+
+        val userActionAttemptRowPhoneNumberOnboardRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardRequest,
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
+          )
 
         val userOtpRow = arbitrarySample[UserOtpRow]
           .copy(
             userID = authedUser.userID,
-            otpType = OtpType.PhoneVerification,
-            data = None,
-            expiresAt = expiresAt,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds)),
           )
-
-        val fullName    = arbitrarySample[FullName]
-        val phoneNumber = arbitrarySample[PhoneNumber]
 
         val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
           .copy(
@@ -385,25 +933,56 @@ class UserOnboardServiceSpec
             ),
           )
 
+        val sendOtpSmsCounter = counterRef.zioValue
+
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
           userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
-          userManagementRepositoryMock.updateUserDetails
-            .expects(
-              authedUser.userID,
-              OnboardStage.PhoneVerification,
-              Some(fullName),
-              Some(phoneNumber),
-            )
-            .returningZIOUnit
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(None)
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-          userOtpRepositoryMock.getUserOtpByUserID
-            .expects(authedUser.userID, OtpType.PhoneVerification)
-            .returningZIO(Some(userOtpRow))
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardRequest)
+            .returningZIO(userActionAttemptRowPhoneNumberOnboardRequest)
+            .once(),
+          userManagementRepositoryMock.updateUserDetails
+            .expects(authedUser.userID, OnboardStage.PhoneVerification, Some(fullName), None)
+            .returningZIOUnit
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.isUniqueUserPhoneNumber
+            .expects(phoneNumber.phoneNumberE164)
+            .returningZIO(true)
+            .once(),
+          twilioClientMock.sendOtpSms
+            .expects(phoneNumber.phoneNumberE164, userOtpRow.otp)
+            .returns(
+              sendOtpSmsCounter.incrementAndGet.flatMap(sendOtpSmsAttempt =>
+                ZIO
+                  .fail(ServiceError.InternalServerError.UnexpectedError("Failed to send sms"))
+                  .when(sendOtpSmsAttempt <= userOnboardConfig.sendPhoneNumberOnboardOtpMaxRetries)
+                  .unit
+              )
+            )
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              authedUser.userID,
+              OtpType.PhoneNumberOnboard,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            )
+            .returningZIO(userOtpRow)
             .once(),
         )
 
@@ -413,92 +992,43 @@ class UserOnboardServiceSpec
           userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioValue
 
         onboardDetailsPostResponse shouldBe smithy.OnboardDetailsPostResponse(
-          smithy.OnboardStage.PhoneVerification,
-          userOtpRow.otpID.value,
-          expiresAt.value.getEpochSecond - instantNow.getEpochSecond,
+          onboardStage = smithy.OnboardStage.PhoneVerification,
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds,
         )
+
+        sendOtpSmsCounter.get.zioValue shouldBe userOnboardConfig.sendPhoneNumberOnboardOtpMaxRetries + 1
       }
 
-      "successfully onboard details for user with expired otp" in new TestContext {
-        val authedUser     = arbitrarySample[AuthedUser]
-        val onboardStage   = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(userID = authedUser.userID, onboardStage = onboardStage)
-
-        val buffer    = Random.nextIntBetween(1, 300).zioValue
-        val expiresAt =
-          ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds - buffer))
-
-        val userOtpRow = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = authedUser.userID,
-            otpType = OtpType.PhoneVerification,
-            data = None,
-            expiresAt = expiresAt,
-          )
-
-        val fullName    = arbitrarySample[FullName]
-        val phoneNumber = arbitrarySample[PhoneNumber]
+      "fail with ValidationError when is request is invalid" in new TestContext {
+        val authedUser = arbitrarySample[AuthedUser]
 
         inSequence(
-          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userManagementRepositoryMock.getUserDetails
-            .expects(authedUser.userID)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-          userManagementRepositoryMock.updateUserDetails
-            .expects(
-              authedUser.userID,
-              OnboardStage.PhoneVerification,
-              Some(fullName),
-              Some(phoneNumber),
-            )
-            .returningZIOUnit
-            .once(),
-          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-          userOtpRepositoryMock.getUserOtpByUserID
-            .expects(authedUser.userID, OtpType.PhoneVerification)
-            .returningZIO(None)
-            .once(),
-          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
-          userOtpRepositoryMock.upsertUserOtp
-            .expects(
-              authedUser.userID,
-              OtpType.PhoneVerification,
-              userOtpRow.otp,
-              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
-              None,
-            )
-            .returningZIO(userOtpRow)
-            .once(),
-          userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(authedUser.userID, ActionAttemptType.PhoneVerificationVerifyOTP)
-            .returnsZIOUnit
-            .once(),
-          twilioClientMock.sendOtpSms
-            .expects(
-              phoneNumber.phoneNumberE164,
-              userOtpRow.otp,
-            )
-            .returningZIOUnit
-            .once(),
+          (() => authStateMock.get).expects().returningZIO(authedUser).once()
         )
 
         val userOnboardService = buildUserOnboardServiceLive()
 
         val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
-          .copy(
-            fullName = fullName.value,
-            phoneNumber = smithy.PhoneNumberRequest(
-              phoneNumber.phoneNationalNumber.value,
-              phoneNumber.phoneCountryCode.value,
-            ),
+          .copy(fullName = "")
+
+        val serviceError =
+          userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.BadRequestError.ValidationError]
+        serviceError
+          .asInstanceOf[ServiceError.BadRequestError.ValidationError] shouldBe ServiceError.BadRequestError
+          .ValidationError(
+            invalidFields = List(
+              InvalidFieldError(
+                fieldName = "fullName",
+                errorMessage =
+                  "Should not have leading or trailing whitespaces & Should have a minimum length of 1 & Should have a maximum length of 255",
+                invalidValues = Seq(""),
+              )
+            )
           )
-
-        val onboardDetailsPostResponse =
-          userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioValue
-
-        onboardDetailsPostResponse.onboardStage.name shouldBe "PhoneVerification"
       }
 
       "fail with InvalidOnboardStage when onboardStage is not valid" in new TestContext {
@@ -532,33 +1062,163 @@ class UserOnboardServiceSpec
           )
       }
 
-      "fail with ValidationError when is request is invalid" in new TestContext {
-        val authedUser = arbitrarySample[AuthedUser]
+      "fail with an OtpResendNotAllowedError one millisecond before the resend timer of the waiting passcode runs out, counting and changing nothing" in new TestContext {
+        val authedUser   = arbitrarySample[AuthedUser]
+        val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
+
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val createdAtExisting = instantNow
+          .minusSeconds(userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds)
+          .plusMillis(1)
+        val userOtpRowExisting = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
+            createdAt = CreatedAt(createdAtExisting),
+            updatedAt = UpdatedAt(createdAtExisting),
+            expiresAt = ExpiresAt(
+              createdAtExisting.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds)
+            ),
+          )
+
+        val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
 
         inSequence(
-          (() => authStateMock.get).expects().returningZIO(authedUser).once()
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRowExisting))
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
         )
 
         val userOnboardService = buildUserOnboardServiceLive()
 
-        val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
-          .copy(fullName = "")
+        val serviceError = userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioError
 
-        val serviceError =
-          userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioError
-
-        serviceError shouldBe a[ServiceError.BadRequestError.ValidationError]
+        serviceError shouldBe a[ServiceError.TooManyRequestsError.OtpResendNotAllowedError]
         serviceError
-          .asInstanceOf[ServiceError.BadRequestError.ValidationError] shouldBe ServiceError.BadRequestError
-          .ValidationError(
-            invalidFields = List(
-              InvalidFieldError(
-                fieldName = "fullName",
-                errorMessage =
-                  "Should not have leading or trailing whitespaces & Should have a minimum length of 1 & Should have a maximum length of 255",
-                invalidValues = Seq(""),
-              )
-            )
+          .asInstanceOf[
+            ServiceError.TooManyRequestsError.OtpResendNotAllowedError
+          ] shouldBe ServiceError.TooManyRequestsError
+          .OtpResendNotAllowedError(
+            authedUser.userID,
+            OtpType.PhoneNumberOnboard,
+            createdAtExisting.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds),
+          )
+      }
+
+      "fail with an OtpResendNotAllowedError before the resend timer runs out when the waiting passcode has one millisecond more than the expiry margin left, counting and changing nothing" in new TestContext {
+        val authedUser   = arbitrarySample[AuthedUser]
+        val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
+
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val otpResendElapsedSeconds =
+          Random.nextIntBetween(1, userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds.toInt).zioValue
+        val createdAtExisting  = instantNow.minusSeconds(otpResendElapsedSeconds.toLong)
+        val userOtpRowExisting = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
+            createdAt = CreatedAt(createdAtExisting),
+            updatedAt = UpdatedAt(createdAtExisting),
+            expiresAt = ExpiresAt(
+              instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiryMargin.toSeconds).plusMillis(1)
+            ),
+          )
+
+        val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRowExisting))
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val serviceError = userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.TooManyRequestsError.OtpResendNotAllowedError]
+        serviceError
+          .asInstanceOf[
+            ServiceError.TooManyRequestsError.OtpResendNotAllowedError
+          ] shouldBe ServiceError.TooManyRequestsError
+          .OtpResendNotAllowedError(
+            authedUser.userID,
+            OtpType.PhoneNumberOnboard,
+            createdAtExisting.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds),
+          )
+      }
+
+      "fail with an OtpRequestLimitReachedError for a request over the limit one millisecond before the attempts window ends, texting and storing nothing" in new TestContext {
+        val authedUser   = arbitrarySample[AuthedUser]
+        val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
+
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val createdAtWindow = instantNow
+          .minusSeconds(userOnboardConfig.phoneNumberOnboardRequestAttemptsWindow.toSeconds)
+          .plusMillis(1)
+        val userActionAttemptRowPhoneNumberOnboardRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardRequest,
+            attempts = Attempts.assume(userOnboardConfig.phoneNumberOnboardRequestMaxAttempts + 1),
+            createdAt = CreatedAt(createdAtWindow),
+          )
+
+        val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(None)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardRequest)
+            .returningZIO(userActionAttemptRowPhoneNumberOnboardRequest)
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val serviceError = userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.TooManyRequestsError.OtpRequestLimitReachedError]
+        serviceError
+          .asInstanceOf[
+            ServiceError.TooManyRequestsError.OtpRequestLimitReachedError
+          ] shouldBe ServiceError.TooManyRequestsError
+          .OtpRequestLimitReachedError(
+            authedUser.userID,
+            OtpType.PhoneNumberOnboard,
+            userOnboardConfig.phoneNumberOnboardRequestMaxAttempts,
+            createdAtWindow.plusSeconds(userOnboardConfig.phoneNumberOnboardRequestAttemptsWindow.toSeconds),
           )
       }
 
@@ -587,61 +1247,63 @@ class UserOnboardServiceSpec
           )
       }
 
-      "fail and retry with UnexpectedError when mobile client fails to sent otp sms" in new TestContext {
+      "fail with UnexpectedError when the passcode text still fails after every retry, storing nothing and leaving the wrong-try counter untouched" in new TestContext {
         val authedUser   = arbitrarySample[AuthedUser]
         val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
 
         val userDetailsRow = arbitrarySample[UserDetailsRow]
           .copy(userID = authedUser.userID, onboardStage = onboardStage)
 
-        val userOtpRow = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = authedUser.userID,
-            otpType = OtpType.PhoneVerification,
-            data = None,
-            expiresAt =
-              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds)),
-          )
-
         val fullName    = arbitrarySample[FullName]
         val phoneNumber = arbitrarySample[PhoneNumber]
+        val otp         = arbitrarySample[Otp]
+
+        val userActionAttemptRowPhoneNumberOnboardRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardRequest,
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
+          )
+
+        val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
+          .copy(
+            fullName = fullName.value,
+            phoneNumber = smithy.PhoneNumberRequest(
+              phoneNumber.phoneNationalNumber.value,
+              phoneNumber.phoneCountryCode.value,
+            ),
+          )
 
         val sendOtpSmsCounter = counterRef.zioValue
 
+        // No upsertUserOtp expectation: a passcode that was never texted is never stored
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
           userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
-          userManagementRepositoryMock.updateUserDetails
-            .expects(
-              authedUser.userID,
-              OnboardStage.PhoneVerification,
-              Some(fullName),
-              Some(phoneNumber),
-            )
-            .returningZIOUnit
-            .once(),
-          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.getUserOtpByUserID
-            .expects(authedUser.userID, OtpType.PhoneVerification)
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIO(None)
             .once(),
-          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
-          userOtpRepositoryMock.upsertUserOtp
-            .expects(authedUser.userID, OtpType.PhoneVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
-            .returningZIO(userOtpRow)
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardRequest)
+            .returningZIO(userActionAttemptRowPhoneNumberOnboardRequest)
             .once(),
-          userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(authedUser.userID, ActionAttemptType.PhoneVerificationVerifyOTP)
-            .returnsZIOUnit
+          userManagementRepositoryMock.updateUserDetails
+            .expects(authedUser.userID, OnboardStage.PhoneVerification, Some(fullName), None)
+            .returningZIOUnit
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
+          userManagementRepositoryMock.isUniqueUserPhoneNumber
+            .expects(phoneNumber.phoneNumberE164)
+            .returningZIO(true)
             .once(),
           twilioClientMock.sendOtpSms
-            .expects(
-              phoneNumber.phoneNumberE164,
-              userOtpRow.otp,
-            )
+            .expects(phoneNumber.phoneNumberE164, otp)
             .returns(
               sendOtpSmsCounter.incrementAndGet *> ZIO.fail(
                 ServiceError.InternalServerError.UnexpectedError("Failed to send sms")
@@ -652,15 +1314,6 @@ class UserOnboardServiceSpec
 
         val userOnboardService = buildUserOnboardServiceLive()
 
-        val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
-          .copy(
-            fullName = fullName.value,
-            phoneNumber = smithy.PhoneNumberRequest(
-              phoneNumber.phoneNationalNumber.value,
-              phoneNumber.phoneCountryCode.value,
-            ),
-          )
-
         val serviceError = userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioError
 
         serviceError shouldBe a[ServiceError.InternalServerError.UnexpectedError]
@@ -668,10 +1321,10 @@ class UserOnboardServiceSpec
           .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
           .UnexpectedError("Failed to send sms")
 
-        sendOtpSmsCounter.get.zioValue shouldBe userOnboardConfig.sendPhoneVerificationOtpMaxRetries + 1
+        sendOtpSmsCounter.get.zioValue shouldBe userOnboardConfig.sendPhoneNumberOnboardOtpMaxRetries + 1
       }
 
-      "fail with ConflictError when the phone number belongs to a different user" in new TestContext {
+      "fail with RepositoryError when checking whether the phone number belongs to a different user fails, texting, storing and resetting nothing" in new TestContext {
         val authedUser   = arbitrarySample[AuthedUser]
         val onboardStage = Random.shuffle(OnboardStage.onboardDetailsStages).zioValue.head
 
@@ -680,6 +1333,15 @@ class UserOnboardServiceSpec
 
         val fullName    = arbitrarySample[FullName]
         val phoneNumber = arbitrarySample[PhoneNumber]
+        val otp         = arbitrarySample[Otp]
+
+        val userActionAttemptRowPhoneNumberOnboardRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardRequest,
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
+          )
 
         val onboardDetailsPostRequest = arbitrarySample[smithy.OnboardDetailsPostRequest]
           .copy(
@@ -690,26 +1352,34 @@ class UserOnboardServiceSpec
             ),
           )
 
-        val serviceErrorConflict = ServiceError.ConflictError.UniqueConstraintViolation(
-          "The phone number given already belongs to a different account",
-          new RuntimeException("unique violation"),
+        val serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
+          "Failed to check phone number uniqueness",
+          new RuntimeException("database error"),
         )
 
-        // No OTP/SMS mock: the constraint violation must reject before any of it is even reached.
         inSequence(
           (() => authStateMock.get).expects().returningZIO(authedUser).once(),
           userManagementRepositoryMock.getUserDetails
             .expects(authedUser.userID)
             .returningZIO(Some(userDetailsRow))
             .once(),
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(None)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardRequest)
+            .returningZIO(userActionAttemptRowPhoneNumberOnboardRequest)
+            .once(),
           userManagementRepositoryMock.updateUserDetails
-            .expects(
-              authedUser.userID,
-              OnboardStage.PhoneVerification,
-              Some(fullName),
-              Some(phoneNumber),
-            )
-            .returns(ZIO.fail(serviceErrorConflict))
+            .expects(authedUser.userID, OnboardStage.PhoneVerification, Some(fullName), None)
+            .returningZIOUnit
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
+          userManagementRepositoryMock.isUniqueUserPhoneNumber
+            .expects(phoneNumber.phoneNumberE164)
+            .returns(ZIO.fail(serviceErrorExpected))
             .once(),
         )
 
@@ -717,33 +1387,33 @@ class UserOnboardServiceSpec
 
         val serviceError = userOnboardService.onboardDetailsPost(onboardDetailsPostRequest).zioError
 
-        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
-        serviceError.asInstanceOf[ServiceError.ConflictError.UniqueConstraintViolation] shouldBe serviceErrorConflict
+        serviceError shouldBe serviceErrorExpected
       }
     }
 
     "onboardVerifyPhoneNumberPost" should {
-      "successfully onboard verify phone number for user in valid onboard stage" in new TestContext {
+      "successfully verify the phone number, saving the pending phone number on the user and moving the user to PhoneVerified" in new TestContext {
         val authedUser     = arbitrarySample[AuthedUser]
         val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
         val userDetailsRow = arbitrarySample[UserDetailsRow]
           .copy(userID = authedUser.userID, onboardStage = onboardStage)
 
+        val phoneNumber     = arbitrarySample[PhoneNumber]
         val expiresAtBuffer = Random.nextIntBetween(1, 1000).zioValue
         val userOtpRow      = arbitrarySample[UserOtpRow]
           .copy(
             userID = authedUser.userID,
-            otpType = OtpType.PhoneVerification,
-            data = None,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
             expiresAt = ExpiresAt(
-              instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds + expiresAtBuffer)
+              instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds + expiresAtBuffer)
             ),
           )
 
         val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
           .copy(
             userID = authedUser.userID,
-            actionAttemptType = ActionAttemptType.PhoneVerificationVerifyOTP,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
             attempts = Attempts.assume(1),
           )
 
@@ -754,24 +1424,24 @@ class UserOnboardServiceSpec
             .returningZIO(Some(userDetailsRow))
             .once(),
           userOtpRepositoryMock.getUserOtp
-            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIO(Some(userOtpRow))
             .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(authedUser.userID, ActionAttemptType.PhoneVerificationVerifyOTP)
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
             .returningZIO(userActionAttemptRow)
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userManagementRepositoryMock.updateUserDetails
-            .expects(authedUser.userID, OnboardStage.PhoneVerified, None, None)
+            .expects(authedUser.userID, OnboardStage.PhoneVerified, None, Some(phoneNumber))
             .returningZIOUnit
             .once(),
           userOtpRepositoryMock.deleteUserOtp
-            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIOUnit
             .once(),
           userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(authedUser.userID, ActionAttemptType.PhoneVerificationVerifyOTP)
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
             .returningZIOUnit
             .once(),
         )
@@ -791,27 +1461,25 @@ class UserOnboardServiceSpec
         )
       }
 
-      "successfully onboard verify phone number with dev OTP not matching the stored OTP when isDev is true" in new TestContext {
+      "successfully verify the phone number with a passcode at exactly its expiry" in new TestContext {
         val authedUser     = arbitrarySample[AuthedUser]
         val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
         val userDetailsRow = arbitrarySample[UserDetailsRow]
           .copy(userID = authedUser.userID, onboardStage = onboardStage)
 
-        val expiresAtBuffer = Random.nextIntBetween(1, 1000).zioValue
-        val userOtpRow      = arbitrarySample[UserOtpRow]
+        val phoneNumber = arbitrarySample[PhoneNumber]
+        val userOtpRow  = arbitrarySample[UserOtpRow]
           .copy(
             userID = authedUser.userID,
-            otpType = OtpType.PhoneVerification,
-            data = None,
-            expiresAt = ExpiresAt(
-              instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationExpiresAtOffset.toSeconds + expiresAtBuffer)
-            ),
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            expiresAt = ExpiresAt(instantNow),
           )
 
         val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
           .copy(
             userID = authedUser.userID,
-            actionAttemptType = ActionAttemptType.PhoneVerificationVerifyOTP,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
             attempts = Attempts.assume(1),
           )
 
@@ -822,24 +1490,93 @@ class UserOnboardServiceSpec
             .returningZIO(Some(userDetailsRow))
             .once(),
           userOtpRepositoryMock.getUserOtp
-            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIO(Some(userOtpRow))
             .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(authedUser.userID, ActionAttemptType.PhoneVerificationVerifyOTP)
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
             .returningZIO(userActionAttemptRow)
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userManagementRepositoryMock.updateUserDetails
-            .expects(authedUser.userID, OnboardStage.PhoneVerified, None, None)
+            .expects(authedUser.userID, OnboardStage.PhoneVerified, None, Some(phoneNumber))
             .returningZIOUnit
             .once(),
           userOtpRepositoryMock.deleteUserOtp
-            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIOUnit
             .once(),
           userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(authedUser.userID, ActionAttemptType.PhoneVerificationVerifyOTP)
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIOUnit
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardVerifyPhoneNumberPostRequest = smithy.OnboardVerifyPhoneNumberPostRequest(
+          userOtpRow.otpID.value,
+          userOtpRow.otp.value,
+        )
+
+        val onboardVerifyPhoneNumberResponse =
+          userOnboardService.onboardVerifyPhoneNumberPost(onboardVerifyPhoneNumberPostRequest).zioValue
+
+        onboardVerifyPhoneNumberResponse shouldBe smithy.OnboardVerifyPhoneNumberPostResponse(
+          smithy.OnboardStage.PhoneVerified
+        )
+      }
+
+      "successfully verify the phone number with the dev OTP not matching the stored OTP when isDev is true, saving the pending phone number on the user" in new TestContext {
+        val authedUser     = arbitrarySample[AuthedUser]
+        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val phoneNumber     = arbitrarySample[PhoneNumber]
+        val expiresAtBuffer = Random.nextIntBetween(1, 1000).zioValue
+        val userOtpRow      = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            expiresAt = ExpiresAt(
+              instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds + expiresAtBuffer)
+            ),
+          )
+
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIO(userActionAttemptRow)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userManagementRepositoryMock.updateUserDetails
+            .expects(authedUser.userID, OnboardStage.PhoneVerified, None, Some(phoneNumber))
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
             .returningZIOUnit
             .once(),
         )
@@ -857,6 +1594,272 @@ class UserOnboardServiceSpec
         onboardVerifyPhoneNumberResponse shouldBe smithy.OnboardVerifyPhoneNumberPostResponse(
           smithy.OnboardStage.PhoneVerified
         )
+      }
+
+      "successfully verify the phone number and reset the attempts counter even when deleting the passcode fails" in new TestContext {
+        val authedUser     = arbitrarySample[AuthedUser]
+        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val phoneNumber     = arbitrarySample[PhoneNumber]
+        val expiresAtBuffer = Random.nextIntBetween(1, 1000).zioValue
+        val userOtpRow      = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            expiresAt = ExpiresAt(
+              instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds + expiresAtBuffer)
+            ),
+          )
+
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
+          "Failed to delete",
+          new RuntimeException("database error"),
+        )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIO(userActionAttemptRow)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userManagementRepositoryMock.updateUserDetails
+            .expects(authedUser.userID, OnboardStage.PhoneVerified, None, Some(phoneNumber))
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returns(ZIO.fail(serviceErrorExpected))
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIOUnit
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardVerifyPhoneNumberPostRequest = smithy.OnboardVerifyPhoneNumberPostRequest(
+          userOtpRow.otpID.value,
+          userOtpRow.otp.value,
+        )
+
+        val onboardVerifyPhoneNumberResponse =
+          userOnboardService.onboardVerifyPhoneNumberPost(onboardVerifyPhoneNumberPostRequest).zioValue
+
+        onboardVerifyPhoneNumberResponse shouldBe smithy.OnboardVerifyPhoneNumberPostResponse(
+          smithy.OnboardStage.PhoneVerified
+        )
+      }
+
+      "successfully verify the phone number and delete the passcode even when resetting the attempts counter fails" in new TestContext {
+        val authedUser     = arbitrarySample[AuthedUser]
+        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val phoneNumber     = arbitrarySample[PhoneNumber]
+        val expiresAtBuffer = Random.nextIntBetween(1, 1000).zioValue
+        val userOtpRow      = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            expiresAt = ExpiresAt(
+              instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds + expiresAtBuffer)
+            ),
+          )
+
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
+          "Failed to delete",
+          new RuntimeException("database error"),
+        )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIO(userActionAttemptRow)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userManagementRepositoryMock.updateUserDetails
+            .expects(authedUser.userID, OnboardStage.PhoneVerified, None, Some(phoneNumber))
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returns(ZIO.fail(serviceErrorExpected))
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardVerifyPhoneNumberPostRequest = smithy.OnboardVerifyPhoneNumberPostRequest(
+          userOtpRow.otpID.value,
+          userOtpRow.otp.value,
+        )
+
+        val onboardVerifyPhoneNumberResponse =
+          userOnboardService.onboardVerifyPhoneNumberPost(onboardVerifyPhoneNumberPostRequest).zioValue
+
+        onboardVerifyPhoneNumberResponse shouldBe smithy.OnboardVerifyPhoneNumberPostResponse(
+          smithy.OnboardStage.PhoneVerified
+        )
+      }
+
+      "fail with OtpVerifyError when otp is wrong" in new TestContext {
+        val authedUser     = arbitrarySample[AuthedUser]
+        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val expiresAtBuffer = Random.nextIntBetween(1, 300).zioValue
+        val userOtpRow      = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
+            expiresAt = ExpiresAt(
+              instantNow.plusSeconds(expiresAtBuffer.toLong)
+            ),
+          )
+
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIO(userActionAttemptRow)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardVerifyPhoneNumberPostRequest = smithy.OnboardVerifyPhoneNumberPostRequest(
+          userOtpRow.otpID.value,
+          "123ABC",
+        )
+
+        val serviceError =
+          userOnboardService.onboardVerifyPhoneNumberPost(onboardVerifyPhoneNumberPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
+        serviceError
+          .asInstanceOf[ServiceError.BadRequestError.OtpVerifyError] shouldBe ServiceError.BadRequestError
+          .OtpVerifyError(
+            s"Wrong OTP provided for otpID: [${userOtpRow.otpID}]"
+          )
+      }
+
+      "fail with OtpVerifyError when wrong otp is submitted on the 5th attempt, at the limit but not exceeding it" in new TestContext {
+        val authedUser     = arbitrarySample[AuthedUser]
+        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val expiresAtBuffer = Random.nextIntBetween(1, 300).zioValue
+        val userOtpRow      = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
+            expiresAt = ExpiresAt(
+              instantNow.plusSeconds(expiresAtBuffer.toLong)
+            ),
+          )
+
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
+            attempts = Attempts.assume(userOnboardConfig.otpVerifyAttemptsMaxRetries),
+          )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIO(userActionAttemptRow)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardVerifyPhoneNumberPostRequest = smithy.OnboardVerifyPhoneNumberPostRequest(
+          userOtpRow.otpID.value,
+          "123ABC",
+        )
+
+        val serviceError =
+          userOnboardService.onboardVerifyPhoneNumberPost(onboardVerifyPhoneNumberPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
+        serviceError
+          .asInstanceOf[ServiceError.BadRequestError.OtpVerifyError] shouldBe ServiceError.BadRequestError
+          .OtpVerifyError(
+            s"Wrong OTP provided for otpID: [${userOtpRow.otpID}]"
+          )
       }
 
       "fail with ValidationError when request is invalid" in new TestContext {
@@ -879,40 +1882,8 @@ class UserOnboardServiceSpec
           .asInstanceOf[ServiceError.BadRequestError.ValidationError] shouldBe ServiceError.BadRequestError
           .ValidationError(invalidFields =
             List(
-              InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", Seq("invalid"))
+              InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", Seq("<redacted>"))
             )
-          )
-      }
-
-      "fail with InvalidOnboardStage when onboard stage is not valid" in new TestContext {
-        val authedUser   = arbitrarySample[AuthedUser]
-        val onboardStage =
-          Random.shuffle(OnboardStage.values.diff(OnboardStage.onboardVerifyPhoneNumberStages).toList).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(userID = authedUser.userID, onboardStage = onboardStage)
-
-        inSequence(
-          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userManagementRepositoryMock.getUserDetails
-            .expects(authedUser.userID)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-        )
-
-        val userOnboardService = buildUserOnboardServiceLive()
-
-        val onboardVerifyPhoneNumberPostRequest = arbitrarySample[smithy.OnboardVerifyPhoneNumberPostRequest]
-
-        val serviceError =
-          userOnboardService.onboardVerifyPhoneNumberPost(onboardVerifyPhoneNumberPostRequest).zioError
-
-        serviceError shouldBe a[ServiceError.ForbiddenError.InvalidOnboardStage]
-        serviceError
-          .asInstanceOf[ServiceError.ForbiddenError.InvalidOnboardStage] shouldBe ServiceError.ForbiddenError
-          .InvalidOnboardStage(
-            userID = userDetailsRow.userID,
-            onboardStageUser = userDetailsRow.onboardStage,
-            onboardStagesAllowed = OnboardStage.onboardVerifyPhoneNumberStages,
           )
       }
 
@@ -926,15 +1897,15 @@ class UserOnboardServiceSpec
         val userOtpRow      = arbitrarySample[UserOtpRow]
           .copy(
             userID = authedUser.userID,
-            otpType = OtpType.PhoneVerification,
-            data = None,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
             expiresAt = ExpiresAt(instantNow.minusSeconds(expiresAtbuffer)),
           )
 
         val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
           .copy(
             userID = authedUser.userID,
-            actionAttemptType = ActionAttemptType.PhoneVerificationVerifyOTP,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
             attempts = Attempts.assume(1),
           )
 
@@ -945,17 +1916,85 @@ class UserOnboardServiceSpec
             .returningZIO(Some(userDetailsRow))
             .once(),
           userOtpRepositoryMock.getUserOtp
-            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIO(Some(userOtpRow))
             .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(authedUser.userID, ActionAttemptType.PhoneVerificationVerifyOTP)
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
             .returningZIO(userActionAttemptRow)
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.deleteUserOtp
-            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIOUnit
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardVerifyPhoneNumberPostRequest = smithy.OnboardVerifyPhoneNumberPostRequest(
+          userOtpRow.otpID.value,
+          userOtpRow.otp.value,
+        )
+
+        val serviceError =
+          userOnboardService.onboardVerifyPhoneNumberPost(onboardVerifyPhoneNumberPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.UnauthorizedError.OtpVerificationFailedError]
+        serviceError
+          .asInstanceOf[
+            ServiceError.UnauthorizedError.OtpVerificationFailedError
+          ] shouldBe ServiceError.UnauthorizedError
+          .OtpVerificationFailedError(
+            s"Expired OTP provided for otpID: [${userOtpRow.otpID}]"
+          )
+      }
+
+      "fail with OtpVerificationFailedError when otp is expired, even when deleting the passcode fails" in new TestContext {
+        val authedUser     = arbitrarySample[AuthedUser]
+        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val expiresAtbuffer = Random.nextIntBetween(1, 1000).zioValue
+        val userOtpRow      = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
+            expiresAt = ExpiresAt(instantNow.minusSeconds(expiresAtbuffer)),
+          )
+
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val serviceErrorDeleteUserOtp = ServiceError.InternalServerError.RepositoryError(
+          "Failed to delete",
+          new RuntimeException("database error"),
+        )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIO(userActionAttemptRow)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returns(ZIO.fail(serviceErrorDeleteUserOtp))
             .once(),
         )
 
@@ -994,7 +2033,7 @@ class UserOnboardServiceSpec
             .returningZIO(Some(userDetailsRow))
             .once(),
           userOtpRepositoryMock.getUserOtp
-            .expects(otpID, authedUser.userID, OtpType.PhoneVerification)
+            .expects(otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIO(None)
             .once(),
         )
@@ -1017,124 +2056,6 @@ class UserOnboardServiceSpec
           )
       }
 
-      "fail with OtpVerifyError when otp is wrong" in new TestContext {
-        val authedUser     = arbitrarySample[AuthedUser]
-        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(userID = authedUser.userID, onboardStage = onboardStage)
-
-        val expiresAtBuffer = Random.nextIntBetween(1, 300).zioValue
-        val userOtpRow      = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = authedUser.userID,
-            otpType = OtpType.PhoneVerification,
-            data = None,
-            expiresAt = ExpiresAt(
-              instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds + expiresAtBuffer)
-            ),
-          )
-
-        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
-          .copy(
-            userID = authedUser.userID,
-            actionAttemptType = ActionAttemptType.PhoneVerificationVerifyOTP,
-            attempts = Attempts.assume(1),
-          )
-
-        inSequence(
-          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userManagementRepositoryMock.getUserDetails
-            .expects(authedUser.userID)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-          userOtpRepositoryMock.getUserOtp
-            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)
-            .returningZIO(Some(userOtpRow))
-            .once(),
-          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(authedUser.userID, ActionAttemptType.PhoneVerificationVerifyOTP)
-            .returningZIO(userActionAttemptRow)
-            .once(),
-          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-        )
-
-        val userOnboardService = buildUserOnboardServiceLive()
-
-        val onboardVerifyPhoneNumberPostRequest = smithy.OnboardVerifyPhoneNumberPostRequest(
-          userOtpRow.otpID.value,
-          "123ABC",
-        )
-
-        val serviceError =
-          userOnboardService.onboardVerifyPhoneNumberPost(onboardVerifyPhoneNumberPostRequest).zioError
-
-        serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
-        serviceError
-          .asInstanceOf[ServiceError.BadRequestError.OtpVerifyError] shouldBe ServiceError.BadRequestError
-          .OtpVerifyError(
-            s"Wrong OTP provided for otpID: [${userOtpRow.otpID}]"
-          )
-      }
-
-      "fail with OtpVerifyError when wrong otp is submitted on the 5th attempt, at the limit but not exceeding it" in new TestContext {
-        val authedUser     = arbitrarySample[AuthedUser]
-        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(userID = authedUser.userID, onboardStage = onboardStage)
-
-        val expiresAtBuffer = Random.nextIntBetween(1, 300).zioValue
-        val userOtpRow      = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = authedUser.userID,
-            otpType = OtpType.PhoneVerification,
-            data = None,
-            expiresAt = ExpiresAt(
-              instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds + expiresAtBuffer)
-            ),
-          )
-
-        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
-          .copy(
-            userID = authedUser.userID,
-            actionAttemptType = ActionAttemptType.PhoneVerificationVerifyOTP,
-            attempts = Attempts.assume(userOnboardConfig.otpVerifyAttemptsMaxRetries),
-          )
-
-        inSequence(
-          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
-          userManagementRepositoryMock.getUserDetails
-            .expects(authedUser.userID)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-          userOtpRepositoryMock.getUserOtp
-            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)
-            .returningZIO(Some(userOtpRow))
-            .once(),
-          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(authedUser.userID, ActionAttemptType.PhoneVerificationVerifyOTP)
-            .returningZIO(userActionAttemptRow)
-            .once(),
-          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-        )
-
-        val userOnboardService = buildUserOnboardServiceLive()
-
-        val onboardVerifyPhoneNumberPostRequest = smithy.OnboardVerifyPhoneNumberPostRequest(
-          userOtpRow.otpID.value,
-          "123ABC",
-        )
-
-        val serviceError =
-          userOnboardService.onboardVerifyPhoneNumberPost(onboardVerifyPhoneNumberPostRequest).zioError
-
-        serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
-        serviceError
-          .asInstanceOf[ServiceError.BadRequestError.OtpVerifyError] shouldBe ServiceError.BadRequestError
-          .OtpVerifyError(
-            s"Wrong OTP provided for otpID: [${userOtpRow.otpID}]"
-          )
-      }
-
       "fail with OtpVerificationFailedError when verify attempts has reached the limit" in new TestContext {
         val authedUser     = arbitrarySample[AuthedUser]
         val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
@@ -1145,17 +2066,17 @@ class UserOnboardServiceSpec
         val userOtpRow      = arbitrarySample[UserOtpRow]
           .copy(
             userID = authedUser.userID,
-            otpType = OtpType.PhoneVerification,
-            data = None,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
             expiresAt = ExpiresAt(
-              instantNow.plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds + expiresAtBuffer)
+              instantNow.plusSeconds(expiresAtBuffer.toLong)
             ),
           )
 
         val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
           .copy(
             userID = authedUser.userID,
-            actionAttemptType = ActionAttemptType.PhoneVerificationVerifyOTP,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
             attempts = Attempts.assume(userOnboardConfig.otpVerifyAttemptsMaxRetries + 1),
           )
 
@@ -1166,15 +2087,15 @@ class UserOnboardServiceSpec
             .returningZIO(Some(userDetailsRow))
             .once(),
           userOtpRepositoryMock.getUserOtp
-            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIO(Some(userOtpRow))
             .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(authedUser.userID, ActionAttemptType.PhoneVerificationVerifyOTP)
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
             .returningZIO(userActionAttemptRow)
             .once(),
           userOtpRepositoryMock.deleteUserOtp
-            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIOUnit
             .once(),
         )
@@ -1198,6 +2119,251 @@ class UserOnboardServiceSpec
           .OtpVerificationFailedError(
             s"OTP validation attempts exceeded for otpID: [${userOtpRow.otpID}]: attempts [${userActionAttemptRow.attempts.value}] reached max [${userOnboardConfig.otpVerifyAttemptsMaxRetries}]"
           )
+      }
+
+      "fail with OtpVerificationFailedError when verify attempts has reached the limit, even when deleting the passcode fails" in new TestContext {
+        val authedUser     = arbitrarySample[AuthedUser]
+        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val expiresAtBuffer = Random.nextIntBetween(1, 300).zioValue
+        val userOtpRow      = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
+            expiresAt = ExpiresAt(
+              instantNow.plusSeconds(expiresAtBuffer.toLong)
+            ),
+          )
+
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
+            attempts = Attempts.assume(userOnboardConfig.otpVerifyAttemptsMaxRetries + 1),
+          )
+
+        val serviceErrorDeleteUserOtp = ServiceError.InternalServerError.RepositoryError(
+          "Failed to delete",
+          new RuntimeException("database error"),
+        )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIO(userActionAttemptRow)
+            .once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returns(ZIO.fail(serviceErrorDeleteUserOtp))
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        // Actually-correct OTP submitted as the 6th call must still be rejected without being checked
+        val onboardVerifyPhoneNumberPostRequest = smithy.OnboardVerifyPhoneNumberPostRequest(
+          userOtpRow.otpID.value,
+          userOtpRow.otp.value,
+        )
+
+        val serviceError =
+          userOnboardService.onboardVerifyPhoneNumberPost(onboardVerifyPhoneNumberPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.UnauthorizedError.OtpVerificationFailedError]
+        serviceError
+          .asInstanceOf[
+            ServiceError.UnauthorizedError.OtpVerificationFailedError
+          ] shouldBe ServiceError.UnauthorizedError
+          .OtpVerificationFailedError(
+            s"OTP validation attempts exceeded for otpID: [${userOtpRow.otpID}]: attempts [${userActionAttemptRow.attempts.value}] reached max [${userOnboardConfig.otpVerifyAttemptsMaxRetries}]"
+          )
+      }
+
+      "fail with InvalidOnboardStage when onboard stage is not valid" in new TestContext {
+        val authedUser   = arbitrarySample[AuthedUser]
+        val onboardStage =
+          Random.shuffle(OnboardStage.values.diff(OnboardStage.onboardVerifyPhoneNumberStages).toList).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardVerifyPhoneNumberPostRequest = arbitrarySample[smithy.OnboardVerifyPhoneNumberPostRequest]
+
+        val serviceError =
+          userOnboardService.onboardVerifyPhoneNumberPost(onboardVerifyPhoneNumberPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.ForbiddenError.InvalidOnboardStage]
+        serviceError
+          .asInstanceOf[ServiceError.ForbiddenError.InvalidOnboardStage] shouldBe ServiceError.ForbiddenError
+          .InvalidOnboardStage(
+            userID = userDetailsRow.userID,
+            onboardStageUser = userDetailsRow.onboardStage,
+            onboardStagesAllowed = OnboardStage.onboardVerifyPhoneNumberStages,
+          )
+      }
+
+      "fail with UniqueConstraintViolation when the pending phone number belongs to a different user, deleting the passcode and keeping the attempts counter" in new TestContext {
+        val authedUser     = arbitrarySample[AuthedUser]
+        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val phoneNumber     = arbitrarySample[PhoneNumber]
+        val expiresAtBuffer = Random.nextIntBetween(1, 1000).zioValue
+        val userOtpRow      = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            expiresAt = ExpiresAt(
+              instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds + expiresAtBuffer)
+            ),
+          )
+
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val serviceErrorExpected = ServiceError.ConflictError.UniqueConstraintViolation(
+          "The phone number given already belongs to a different account",
+          new RuntimeException("unique violation"),
+        )
+
+        // No deleteUserActionAttempt expectation: the attempts counter is kept for the next passcode to reset
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIO(userActionAttemptRow)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userManagementRepositoryMock.updateUserDetails
+            .expects(authedUser.userID, OnboardStage.PhoneVerified, None, Some(phoneNumber))
+            .returns(ZIO.fail(serviceErrorExpected))
+            .once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIOUnit
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardVerifyPhoneNumberPostRequest = smithy.OnboardVerifyPhoneNumberPostRequest(
+          userOtpRow.otpID.value,
+          userOtpRow.otp.value,
+        )
+
+        val serviceError =
+          userOnboardService.onboardVerifyPhoneNumberPost(onboardVerifyPhoneNumberPostRequest).zioError
+
+        serviceError shouldBe serviceErrorExpected
+      }
+
+      "fail with UniqueConstraintViolation when the pending phone number belongs to a different user, even when deleting the passcode fails" in new TestContext {
+        val authedUser     = arbitrarySample[AuthedUser]
+        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val phoneNumber     = arbitrarySample[PhoneNumber]
+        val expiresAtBuffer = Random.nextIntBetween(1, 1000).zioValue
+        val userOtpRow      = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(phoneNumber)),
+            expiresAt = ExpiresAt(
+              instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds + expiresAtBuffer)
+            ),
+          )
+
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val serviceErrorDeleteUserOtp = ServiceError.InternalServerError.RepositoryError(
+          "Failed to delete",
+          new RuntimeException("database error"),
+        )
+
+        val serviceErrorExpected = ServiceError.ConflictError.UniqueConstraintViolation(
+          "The phone number given already belongs to a different account",
+          new RuntimeException("unique violation"),
+        )
+
+        // No deleteUserActionAttempt expectation: the attempts counter is kept for the next passcode to reset
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIO(userActionAttemptRow)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userManagementRepositoryMock.updateUserDetails
+            .expects(authedUser.userID, OnboardStage.PhoneVerified, None, Some(phoneNumber))
+            .returns(ZIO.fail(serviceErrorExpected))
+            .once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returns(ZIO.fail(serviceErrorDeleteUserOtp))
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardVerifyPhoneNumberPostRequest = smithy.OnboardVerifyPhoneNumberPostRequest(
+          userOtpRow.otpID.value,
+          userOtpRow.otp.value,
+        )
+
+        val serviceError =
+          userOnboardService.onboardVerifyPhoneNumberPost(onboardVerifyPhoneNumberPostRequest).zioError
+
+        serviceError shouldBe serviceErrorExpected
       }
 
       "fail with UnexpectedError when user details does not exist" in new TestContext {
@@ -1226,22 +2392,86 @@ class UserOnboardServiceSpec
             s"User details not found for userID: [${authedUser.userID}] or the user is archived"
           )
       }
-    }
 
-    "onboardVerifyPhoneNumberGet" when {
-      "successfully get phone verification otp for user in valid onboard stage" in new TestContext {
+      "fail with UnexpectedError when the passcode holds no phone number, writing nothing" in new TestContext {
         val authedUser     = arbitrarySample[AuthedUser]
         val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
         val userDetailsRow = arbitrarySample[UserDetailsRow]
           .copy(userID = authedUser.userID, onboardStage = onboardStage)
 
+        val expiresAtBuffer = Random.nextIntBetween(1, 1000).zioValue
+        val userOtpRow      = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = None,
+            expiresAt = ExpiresAt(
+              instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds + expiresAtBuffer)
+            ),
+          )
+
+        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = authedUser.userID,
+            actionAttemptType = ActionAttemptType.PhoneNumberOnboardVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(authedUser.userID, ActionAttemptType.PhoneNumberOnboardVerifyOTP)
+            .returningZIO(userActionAttemptRow)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardVerifyPhoneNumberPostRequest = smithy.OnboardVerifyPhoneNumberPostRequest(
+          userOtpRow.otpID.value,
+          userOtpRow.otp.value,
+        )
+
+        val serviceError =
+          userOnboardService.onboardVerifyPhoneNumberPost(onboardVerifyPhoneNumberPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.InternalServerError.UnexpectedError]
+        serviceError
+          .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
+          .UnexpectedError(
+            s"Phone number onboard OTP has no phone number for otpID: [${userOtpRow.otpID}]"
+          )
+      }
+    }
+
+    "onboardVerifyPhoneNumberGet" when {
+      "successfully get the waiting phone number onboard OTP with its remaining seconds and the seconds left on its resend timer" in new TestContext {
+        val authedUser     = arbitrarySample[AuthedUser]
+        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val otpResendElapsedSeconds =
+          Random.nextIntBetween(1, userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds.toInt).zioValue
+        val createdAt  = instantNow.minusSeconds(otpResendElapsedSeconds.toLong)
         val userOtpRow = arbitrarySample[UserOtpRow]
           .copy(
             userID = authedUser.userID,
-            otpType = OtpType.PhoneVerification,
-            data = None,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
+            createdAt = CreatedAt(createdAt),
+            updatedAt = UpdatedAt(createdAt),
             expiresAt =
-              ExpiresAt(Instant.now().plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds + 1)),
+              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds)),
           )
 
         inSequence(
@@ -1251,7 +2481,7 @@ class UserOnboardServiceSpec
             .returningZIO(Some(userDetailsRow))
             .once(),
           userOtpRepositoryMock.getUserOtpByUserID
-            .expects(authedUser.userID, OtpType.PhoneVerification)
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIO(Some(userOtpRow))
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
@@ -1263,8 +2493,149 @@ class UserOnboardServiceSpec
           userOnboardService.onboardVerifyPhoneNumberGet().zioValue
 
         onboardVerifyPhoneNumberGetResponse shouldBe smithy.OnboardVerifyPhoneNumberGetResponse(
-          userOtpRow.otpID.value,
-          userOtpRow.expiresAt.value.getEpochSecond - instantNow.getEpochSecond,
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds - otpResendElapsedSeconds,
+        )
+      }
+
+      "successfully get the waiting phone number onboard OTP with no seconds left on its resend timer at exactly the end of the resend timer" in new TestContext {
+        val authedUser     = arbitrarySample[AuthedUser]
+        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val createdAt  = instantNow.minusSeconds(userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds)
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
+            createdAt = CreatedAt(createdAt),
+            updatedAt = UpdatedAt(createdAt),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds)),
+          )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardVerifyPhoneNumberGetResponse =
+          userOnboardService.onboardVerifyPhoneNumberGet().zioValue
+
+        onboardVerifyPhoneNumberGetResponse shouldBe smithy.OnboardVerifyPhoneNumberGetResponse(
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds,
+          otpResendInSeconds = 0L,
+        )
+      }
+
+      "successfully get the waiting phone number onboard OTP with no seconds left on its resend timer, never negative, once the resend timer has run out" in new TestContext {
+        val authedUser     = arbitrarySample[AuthedUser]
+        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val otpResendOverdueSeconds = Random.nextIntBetween(1, 300).zioValue
+        val createdAt               = instantNow.minusSeconds(
+          userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds + otpResendOverdueSeconds
+        )
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
+            createdAt = CreatedAt(createdAt),
+            updatedAt = UpdatedAt(createdAt),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds)),
+          )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardVerifyPhoneNumberGetResponse =
+          userOnboardService.onboardVerifyPhoneNumberGet().zioValue
+
+        onboardVerifyPhoneNumberGetResponse shouldBe smithy.OnboardVerifyPhoneNumberGetResponse(
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userOnboardConfig.otpPhoneNumberOnboardExpiresAtOffset.toSeconds,
+          otpResendInSeconds = 0L,
+        )
+      }
+
+      "successfully get the waiting phone number onboard OTP with one millisecond more than the expiry margin left, without deleting it" in new TestContext {
+        val authedUser     = arbitrarySample[AuthedUser]
+        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val instantNowWholeSecond      = instantNow.truncatedTo(ChronoUnit.SECONDS)
+        val otpExpiresInSecondsMinimum = 30L
+        val otpResendOverdueSeconds    = Random.nextIntBetween(1, 300).zioValue
+        val createdAt                  = instantNowWholeSecond.minusSeconds(
+          userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds + otpResendOverdueSeconds
+        )
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
+            createdAt = CreatedAt(createdAt),
+            updatedAt = UpdatedAt(createdAt),
+            expiresAt = ExpiresAt(
+              instantNowWholeSecond
+                .plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiryMargin.toSeconds)
+                .plusMillis(1)
+            ),
+          )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNowWholeSecond).once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val onboardVerifyPhoneNumberGetResponse =
+          userOnboardService.onboardVerifyPhoneNumberGet().zioValue
+
+        onboardVerifyPhoneNumberGetResponse shouldBe smithy.OnboardVerifyPhoneNumberGetResponse(
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = otpExpiresInSecondsMinimum,
+          otpResendInSeconds = 0L,
         )
       }
 
@@ -1281,7 +2652,7 @@ class UserOnboardServiceSpec
             .returningZIO(Some(userDetailsRow))
             .once(),
           userOtpRepositoryMock.getUserOtpByUserID
-            .expects(authedUser.userID, OtpType.PhoneVerification)
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIO(None)
             .once(),
         )
@@ -1297,23 +2668,28 @@ class UserOnboardServiceSpec
             ServiceError.UnauthorizedError.OtpVerificationFailedError
           ] shouldBe ServiceError.UnauthorizedError
           .OtpVerificationFailedError(
-            s"No OTP found for userID: [${authedUser.userID}] and otpType: [${OtpType.PhoneVerification}]"
+            s"No OTP found for userID: [${authedUser.userID}] and otpType: [${OtpType.PhoneNumberOnboard}]"
           )
       }
 
-      "fail with OtpVerificationFailedError when otp is expired for user" in new TestContext {
+      "fail with OtpVerificationFailedError and delete the OTP when it is nearly expired, with exactly the expiry margin left" in new TestContext {
         val authedUser     = arbitrarySample[AuthedUser]
         val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
         val userDetailsRow = arbitrarySample[UserDetailsRow]
           .copy(userID = authedUser.userID, onboardStage = onboardStage)
 
+        val otpResendOverdueSeconds = Random.nextIntBetween(1, 300).zioValue
+        val createdAt               = instantNow.minusSeconds(
+          userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds + otpResendOverdueSeconds
+        )
         val userOtpRow = arbitrarySample[UserOtpRow]
           .copy(
             userID = authedUser.userID,
-            otpType = OtpType.PhoneVerification,
-            data = None,
-            expiresAt =
-              ExpiresAt(Instant.now().plusSeconds(userOnboardConfig.otpPhoneVerificationResendCooldown.toSeconds - 1)),
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
+            createdAt = CreatedAt(createdAt),
+            updatedAt = UpdatedAt(createdAt),
+            expiresAt = ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiryMargin.toSeconds)),
           )
 
         inSequence(
@@ -1323,12 +2699,12 @@ class UserOnboardServiceSpec
             .returningZIO(Some(userDetailsRow))
             .once(),
           userOtpRepositoryMock.getUserOtpByUserID
-            .expects(authedUser.userID, OtpType.PhoneVerification)
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIO(Some(userOtpRow))
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
           userOtpRepositoryMock.deleteUserOtp
-            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneVerification)
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
             .returningZIOUnit
             .once(),
         )
@@ -1344,7 +2720,64 @@ class UserOnboardServiceSpec
             ServiceError.UnauthorizedError.OtpVerificationFailedError
           ] shouldBe ServiceError.UnauthorizedError
           .OtpVerificationFailedError(
-            s"OTP expired for otpID: [${userOtpRow.otpID}]"
+            s"OTP expired or nearly expired for otpID: [${userOtpRow.otpID}]"
+          )
+      }
+
+      "fail with OtpVerificationFailedError when the OTP is nearly expired, with exactly the expiry margin left, even when deleting it fails" in new TestContext {
+        val authedUser     = arbitrarySample[AuthedUser]
+        val onboardStage   = Random.shuffle(OnboardStage.onboardVerifyPhoneNumberStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(userID = authedUser.userID, onboardStage = onboardStage)
+
+        val otpResendOverdueSeconds = Random.nextIntBetween(1, 300).zioValue
+        val createdAt               = instantNow.minusSeconds(
+          userOnboardConfig.otpPhoneNumberOnboardResendAtOffset.toSeconds + otpResendOverdueSeconds
+        )
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = authedUser.userID,
+            otpType = OtpType.PhoneNumberOnboard,
+            data = Some(UserOtpData.PhoneNumberOnboard(arbitrarySample[PhoneNumber])),
+            createdAt = CreatedAt(createdAt),
+            updatedAt = UpdatedAt(createdAt),
+            expiresAt = ExpiresAt(instantNow.plusSeconds(userOnboardConfig.otpPhoneNumberOnboardExpiryMargin.toSeconds)),
+          )
+
+        val serviceErrorDeleteUserOtp = ServiceError.InternalServerError.RepositoryError(
+          "Failed to delete",
+          new RuntimeException("database error"),
+        )
+
+        inSequence(
+          (() => authStateMock.get).expects().returningZIO(authedUser).once(),
+          userManagementRepositoryMock.getUserDetails
+            .expects(authedUser.userID)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, authedUser.userID, OtpType.PhoneNumberOnboard)
+            .returns(ZIO.fail(serviceErrorDeleteUserOtp))
+            .once(),
+        )
+
+        val userOnboardService = buildUserOnboardServiceLive()
+
+        val serviceError =
+          userOnboardService.onboardVerifyPhoneNumberGet().zioError
+
+        serviceError shouldBe a[ServiceError.UnauthorizedError.OtpVerificationFailedError]
+        serviceError
+          .asInstanceOf[
+            ServiceError.UnauthorizedError.OtpVerificationFailedError
+          ] shouldBe ServiceError.UnauthorizedError
+          .OtpVerificationFailedError(
+            s"OTP expired or nearly expired for otpID: [${userOtpRow.otpID}]"
           )
       }
 
@@ -1386,13 +2819,16 @@ class UserOnboardServiceSpec
 
     lazy val userOnboardConfig = UserOnboardConfig(
       isDev = false,
-      otpPhoneVerificationExpiresAtOffset = 10.seconds,
-      otpPhoneVerificationResendCooldown = 2.seconds,
+      otpPhoneNumberOnboardExpiresAtOffset = 5.minutes,
+      otpPhoneNumberOnboardResendAtOffset = 30.seconds,
+      otpPhoneNumberOnboardExpiryMargin = 30.seconds,
       sendWelcomeEmailMaxRetries = 3,
       sendWelcomeEmailRetryDelay = 1.millisecond,
-      sendPhoneVerificationOtpMaxRetries = 5,
-      sendPhoneVerificationOtpRetryDelay = 1.millisecond,
+      sendPhoneNumberOnboardOtpMaxRetries = 5,
+      sendPhoneNumberOnboardOtpRetryDelay = 1.millisecond,
       otpVerifyAttemptsMaxRetries = 5,
+      phoneNumberOnboardRequestMaxAttempts = 4,
+      phoneNumberOnboardRequestAttemptsWindow = 24.hours,
     )
 
     val otpGeneratorMock                = mock[OtpGenerator]

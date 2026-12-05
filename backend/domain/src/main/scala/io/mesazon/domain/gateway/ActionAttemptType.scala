@@ -2,11 +2,12 @@ package io.mesazon.domain.gateway
 
 enum ActionAttemptType {
   case SignIn
-  case ForgotPassword
+  case ForgotPasswordRequest
   case ForgotPasswordVerifyOTP
+  case EmailVerificationRequest
   case EmailVerificationVerifyOTP
-  case PhoneVerificationVerifyOTP
-  case EmailVerificationOtpLifetime
+  case PhoneNumberOnboardVerifyOTP
+  case PhoneNumberOnboardRequest
   case PhoneNumberChangeVerifyOTP
   case PhoneNumberChangeRequest
   case UserArchiveVerifyOTP

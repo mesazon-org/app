@@ -5,7 +5,6 @@ namespace io.mesazon.gateway.smithy
 use alloy#UUID
 
 enum OnboardStage {
-    EmailVerification
     EmailVerified
     PasswordProvided
     PhoneVerification

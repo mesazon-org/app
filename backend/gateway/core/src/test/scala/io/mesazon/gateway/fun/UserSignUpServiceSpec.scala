@@ -12,12 +12,13 @@ import io.mesazon.gateway.smithy
 import io.mesazon.gateway.utils.*
 import io.mesazon.gateway.validation.domain.EmailValidator
 import io.mesazon.gateway.validation.service.*
-import io.mesazon.generator.IDGenerator
 import io.mesazon.testkit.base.ZWordSpecBase
 import zio.*
 
+import java.nio.charset.StandardCharsets
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.util.UUID
 
 class UserSignUpServiceSpec
     extends ZWordSpecBase,
@@ -28,571 +29,691 @@ class UserSignUpServiceSpec
 
   "userSignUpService" when {
     "signUpEmailPost" should {
-      "successfully sign up a new user with valid email" in new TestContext {
-        val onboardStage   = Random.shuffle(OnboardStage.signUpEmailStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow].copy(
-          onboardStage = onboardStage
-        )
+      "successfully email a new passcode, stored under the email stand-in with the email, and return both full timers for an email with no user, as for an archived user's email" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userActionAttemptRowEmailVerificationRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationRequest,
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
+          )
 
         val userOtpRow = arbitrarySample[UserOtpRow]
           .copy(
-            userID = userDetailsRow.userID,
+            userID = userIDEmail,
             otpType = OtpType.EmailVerification,
-            data = None,
+            data = Some(UserOtpData.EmailVerification(email)),
             expiresAt =
               ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
           )
-
-        inSequence(
-          userManagementRepositoryMock.getUserDetailsByEmail.expects(userDetailsRow.email).returningZIO(None).once(),
-          userManagementRepositoryMock.insertUserDetails
-            .expects(userDetailsRow.email, OnboardStage.EmailVerification)
-            .returningZIO(userDetailsRow)
-            .once(),
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
-            .once(),
-          (() => otpGeneratorMock.generateOtp)
-            .expects()
-            .returningZIO(userOtpRow.otp)
-            .once(),
-          userOtpRepositoryMock.upsertUserOtp
-            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
-            .returningZIO(userOtpRow)
-            .once(),
-          emailClientMock.sendEmailVerificationEmail.expects(userDetailsRow.email, userOtpRow.otp).returnsZIOUnit.once(),
-        )
-
-        val userSignUpService = buildUserSignUpServiceLive()
-
-        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
-          .copy(email = userDetailsRow.email.value)
-
-        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
-
-        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
-          userOtpRow.otpID.value,
-          userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
-        )
-      }
-
-      "successfully re-sign up a user with sign up email stages with otp found and not expired" in new TestContext {
-        val onboardStage   = Random.shuffle(OnboardStage.signUpEmailStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = onboardStage)
-
-        val expiresAtBuffer      = Random.nextIntBetween(1, 1000).zioValue
-        val userOtpRowNonExpired = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = userDetailsRow.userID,
-            otpType = OtpType.EmailVerification,
-            data = None,
-            createdAt = CreatedAt(instantNow.minusSeconds(1)),
-            expiresAt = ExpiresAt(
-              instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationResendCooldown.toSeconds + expiresAtBuffer)
-            ),
-          )
-
-        // Reuse always issues a fresh id/createdAt via upsertUserOtp, even though the code itself is unchanged.
-        val userOtpRowNew = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = userDetailsRow.userID,
-            otpType = OtpType.EmailVerification,
-            data = None,
-            otp = userOtpRowNonExpired.otp,
-            expiresAt =
-              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
-          )
-
-        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
-          userID = userDetailsRow.userID,
-          actionAttemptType = ActionAttemptType.EmailVerificationOtpLifetime,
-          attempts = Attempts.assume(1),
-        )
-
-        inSequence(
-          userManagementRepositoryMock.getUserDetailsByEmail
-            .expects(userDetailsRow.email)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-          userOtpRepositoryMock.getUserOtpByUserID
-            .expects(
-              userDetailsRow.userID,
-              OtpType.EmailVerification,
-            )
-            .returningZIO(Some(userOtpRowNonExpired))
-            .once(),
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
-            .once(),
-          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationOtpLifetime)
-            .returningZIO(userActionAttemptRow)
-            .once(),
-          userManagementRepositoryMock.updateUserDetails
-            .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
-            .returnsZIOUnit
-            .once(),
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
-            .once(),
-          userOtpRepositoryMock.upsertUserOtp
-            .expects(
-              userDetailsRow.userID,
-              OtpType.EmailVerification,
-              userOtpRowNonExpired.otp,
-              userOtpRowNew.expiresAt,
-              None,
-            )
-            .returningZIO(userOtpRowNew)
-            .once(),
-        )
-
-        val userSignUpService = buildUserSignUpServiceLive()
-
-        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
-          .copy(email = userDetailsRow.email.value)
-
-        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
-
-        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
-          userOtpRowNew.otpID.value,
-          userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
-        )
-
-        userOtpRowNew.otp shouldBe userOtpRowNonExpired.otp
-        userOtpRowNew.otpID should not be userOtpRowNonExpired.otpID
-      }
-
-      "successfully re-sign up a user reusing the otp when resend attempts are at the limit but not exceeding it" in new TestContext {
-        val onboardStage   = Random.shuffle(OnboardStage.signUpEmailStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = onboardStage)
-
-        val expiresAtBuffer      = Random.nextIntBetween(1, 1000).zioValue
-        val userOtpRowNonExpired = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = userDetailsRow.userID,
-            otpType = OtpType.EmailVerification,
-            data = None,
-            expiresAt = ExpiresAt(
-              instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationResendCooldown.toSeconds + expiresAtBuffer)
-            ),
-          )
-
-        // Reuse always issues a fresh id/createdAt via upsertUserOtp, even though the code itself is unchanged.
-        val userOtpRowNew = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = userDetailsRow.userID,
-            otpType = OtpType.EmailVerification,
-            data = None,
-            otp = userOtpRowNonExpired.otp,
-            expiresAt =
-              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
-          )
-
-        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
-          userID = userDetailsRow.userID,
-          actionAttemptType = ActionAttemptType.EmailVerificationOtpLifetime,
-          // At the limit but not exceeding it: still reused, not yet treated as genuinely new.
-          attempts = Attempts.assume(userSignUpConfig.otpEmailVerificationResendAttemptsMaxRetries),
-        )
-
-        inSequence(
-          userManagementRepositoryMock.getUserDetailsByEmail
-            .expects(userDetailsRow.email)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-          userOtpRepositoryMock.getUserOtpByUserID
-            .expects(
-              userDetailsRow.userID,
-              OtpType.EmailVerification,
-            )
-            .returningZIO(Some(userOtpRowNonExpired))
-            .once(),
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
-            .once(),
-          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationOtpLifetime)
-            .returningZIO(userActionAttemptRow)
-            .once(),
-          userManagementRepositoryMock.updateUserDetails
-            .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
-            .returnsZIOUnit
-            .once(),
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
-            .once(),
-          userOtpRepositoryMock.upsertUserOtp
-            .expects(
-              userDetailsRow.userID,
-              OtpType.EmailVerification,
-              userOtpRowNonExpired.otp,
-              userOtpRowNew.expiresAt,
-              None,
-            )
-            .returningZIO(userOtpRowNew)
-            .once(),
-        )
-
-        val userSignUpService = buildUserSignUpServiceLive()
-
-        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
-          .copy(email = userDetailsRow.email.value)
-
-        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
-
-        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
-          userOtpRowNew.otpID.value,
-          userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
-        )
-
-        userOtpRowNew.otp shouldBe userOtpRowNonExpired.otp
-        userOtpRowNew.otpID should not be userOtpRowNonExpired.otpID
-      }
-
-      "successfully re-sign up a user with a genuinely new otp when resend attempts exceed the limit, even though it is still inside its resend cooldown" in new TestContext {
-        val onboardStage   = Random.shuffle(OnboardStage.signUpEmailStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = onboardStage)
-
-        val expiresAtBuffer    = Random.nextIntBetween(1, 1000).zioValue
-        val userOtpRowExceeded = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = userDetailsRow.userID,
-            otpType = OtpType.EmailVerification,
-            data = None,
-            expiresAt = ExpiresAt(
-              instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationResendCooldown.toSeconds + expiresAtBuffer)
-            ),
-          )
-
-        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow].copy(
-          userID = userDetailsRow.userID,
-          actionAttemptType = ActionAttemptType.EmailVerificationOtpLifetime,
-          // One past the limit: treated as genuinely new, same as an expired otp.
-          attempts = Attempts.assume(userSignUpConfig.otpEmailVerificationResendAttemptsMaxRetries + 1),
-        )
-
-        val userOtpRowNew = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = userDetailsRow.userID,
-            otpType = OtpType.EmailVerification,
-            data = None,
-            expiresAt =
-              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
-          )
-
-        inSequence(
-          userManagementRepositoryMock.getUserDetailsByEmail
-            .expects(userDetailsRow.email)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-          userOtpRepositoryMock.getUserOtpByUserID
-            .expects(
-              userDetailsRow.userID,
-              OtpType.EmailVerification,
-            )
-            .returningZIO(Some(userOtpRowExceeded))
-            .once(),
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
-            .once(),
-          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationOtpLifetime)
-            .returningZIO(userActionAttemptRow)
-            .once(),
-          userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationOtpLifetime)
-            .returnsZIOUnit
-            .once(),
-          userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
-            .returnsZIOUnit
-            .once(),
-          userManagementRepositoryMock.updateUserDetails
-            .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
-            .returnsZIOUnit
-            .once(),
-          (() => otpGeneratorMock.generateOtp)
-            .expects()
-            .returningZIO(userOtpRowNew.otp)
-            .once(),
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
-            .once(),
-          userOtpRepositoryMock.upsertUserOtp
-            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRowNew.otp, userOtpRowNew.expiresAt, None)
-            .returningZIO(userOtpRowNew)
-            .once(),
-          emailClientMock.sendEmailVerificationEmail
-            .expects(userDetailsRow.email, userOtpRowNew.otp)
-            .returnsZIOUnit
-            .once(),
-        )
-
-        val userSignUpService = buildUserSignUpServiceLive()
-
-        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
-          .copy(email = userDetailsRow.email.value)
-
-        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
-
-        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
-          userOtpRowNew.otpID.value,
-          userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
-        )
-
-        userOtpRowNew.otpID should not be userOtpRowExceeded.otpID
-      }
-
-      "successfully re-sign up a user with sign up email when no otp found" in new TestContext {
-        val onboardStage   = Random.shuffle(OnboardStage.signUpEmailStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = onboardStage)
-
-        val userOtpRow = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = userDetailsRow.userID,
-            otpType = OtpType.EmailVerification,
-            data = None,
-            expiresAt = ExpiresAt(
-              instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)
-            ),
-          )
-
-        inSequence(
-          userManagementRepositoryMock.getUserDetailsByEmail
-            .expects(userDetailsRow.email)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-          userOtpRepositoryMock.getUserOtpByUserID
-            .expects(
-              userDetailsRow.userID,
-              OtpType.EmailVerification,
-            )
-            .returningZIO(None)
-            .once(),
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
-            .once(),
-          userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationOtpLifetime)
-            .returnsZIOUnit
-            .once(),
-          userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
-            .returnsZIOUnit
-            .once(),
-          userManagementRepositoryMock.updateUserDetails
-            .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
-            .returnsZIOUnit
-            .once(),
-          (() => otpGeneratorMock.generateOtp)
-            .expects()
-            .returningZIO(userOtpRow.otp)
-            .once(),
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
-            .once(),
-          userOtpRepositoryMock.upsertUserOtp
-            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
-            .returningZIO(userOtpRow)
-            .once(),
-          emailClientMock.sendEmailVerificationEmail.expects(userDetailsRow.email, userOtpRow.otp).returnsZIOUnit.once(),
-        )
-
-        val userSignUpService = buildUserSignUpServiceLive()
-
-        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
-          .copy(email = userDetailsRow.email.value)
-
-        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
-
-        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
-          userOtpRow.otpID.value,
-          userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
-        )
-      }
-
-      "successfully re-sign up a user with sign up email when otp found but expired" in new TestContext {
-        val onboardStage   = Random.shuffle(OnboardStage.signUpEmailStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = onboardStage)
-
-        val expiresAtBuffer   = Random.nextIntBetween(1, 1000).zioValue
-        val userOtpRowExpired = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = userDetailsRow.userID,
-            otpType = OtpType.EmailVerification,
-            data = None,
-            expiresAt = ExpiresAt(
-              instantNow
-                .plusSeconds(userSignUpConfig.otpEmailVerificationResendCooldown.toSeconds - expiresAtBuffer)
-            ),
-          )
-
-        val userOtpRowUpdated = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = userDetailsRow.userID,
-            otpType = OtpType.EmailVerification,
-            data = None,
-            expiresAt =
-              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.getSeconds)),
-          )
-
-        inSequence(
-          userManagementRepositoryMock.getUserDetailsByEmail
-            .expects(userDetailsRow.email)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-          userOtpRepositoryMock.getUserOtpByUserID
-            .expects(
-              userDetailsRow.userID,
-              OtpType.EmailVerification,
-            )
-            .returningZIO(Some(userOtpRowExpired))
-            .once(),
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
-            .once(),
-          userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationOtpLifetime)
-            .returnsZIOUnit
-            .once(),
-          userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
-            .returnsZIOUnit
-            .once(),
-          userManagementRepositoryMock.updateUserDetails
-            .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
-            .returnsZIOUnit
-            .once(),
-          (() => otpGeneratorMock.generateOtp)
-            .expects()
-            .returningZIO(userOtpRowUpdated.otp)
-            .once(),
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
-            .once(),
-          userOtpRepositoryMock.upsertUserOtp
-            .expects(
-              userDetailsRow.userID,
-              OtpType.EmailVerification,
-              userOtpRowUpdated.otp,
-              userOtpRowUpdated.expiresAt,
-              None,
-            )
-            .returningZIO(userOtpRowUpdated)
-            .once(),
-          emailClientMock.sendEmailVerificationEmail
-            .expects(userDetailsRow.email, userOtpRowUpdated.otp)
-            .returnsZIOUnit
-            .once(),
-        )
-
-        val userSignUpService = buildUserSignUpServiceLive()
-
-        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
-          .copy(email = userDetailsRow.email.value)
-
-        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
-
-        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
-          userOtpRowUpdated.otpID.value,
-          userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
-        )
-      }
-
-      "successfully fake sign up a user when onboard stage is not in sign up email stages" in new TestContext {
-        val onboardStage =
-          Random.shuffle(OnboardStage.values.diff(OnboardStage.signUpEmailStages).toList).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = onboardStage)
-
-        val otpID = arbitrarySample[OtpID]
-
-        inSequence(
-          userManagementRepositoryMock.getUserDetailsByEmail
-            .expects(userDetailsRow.email)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-          userOtpRepositoryMock.getUserOtpByUserID
-            .expects(
-              userDetailsRow.userID,
-              OtpType.EmailVerification,
-            )
-            .returningZIO(None)
-            .once(),
-          (() => idGeneratorMock.generateID)
-            .expects()
-            .returningZIO(otpID.value)
-            .once(),
-        )
-
-        val userSignUpService = buildUserSignUpServiceLive()
-
-        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
-          .copy(email = userDetailsRow.email.value)
-
-        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
-
-        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
-          otpID.value,
-          userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
-        )
-      }
-
-      "successfully fake sign up, storing and sending nothing, when the email belongs to an archived user" in new TestContext {
-        val email = arbitrarySample[Email]
-        val otpID = arbitrarySample[OtpID]
-
-        inSequence(
-          userManagementRepositoryMock.getUserDetailsByEmail
-            .expects(email)
-            .returningZIO(None)
-            .once(),
-          userManagementRepositoryMock.insertUserDetails
-            .expects(email, OnboardStage.EmailVerification)
-            .failingZIO(
-              ServiceError.ConflictError.UniqueConstraintViolation(
-                "The email given already belongs to a different account",
-                new RuntimeException("uq_user_details_email"),
-              )
-            )
-            .once(),
-          (() => idGeneratorMock.generateID)
-            .expects()
-            .returningZIO(otpID.value)
-            .once(),
-        )
-
-        val userSignUpService = buildUserSignUpServiceLive()
 
         val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
           .copy(email = email.value)
 
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(userIDEmail, OtpType.EmailVerification)
+            .returningZIO(None)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+            .returningZIO(userActionAttemptRowEmailVerificationRequest)
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          emailClientMock.sendEmailVerificationEmail
+            .expects(email, userOtpRow.otp)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              userIDEmail,
+              OtpType.EmailVerification,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.EmailVerification(email)),
+            )
+            .returningZIO(userOtpRow)
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
         val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
 
         signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
-          otpID.value,
-          userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds,
         )
       }
 
-      "fail with ValidationError when sign up a user with invalid email" in new TestContext {
+      "successfully email a new passcode to a user who has not set a password yet" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val onboardStage   = Random.shuffle(OnboardStage.signUpEmailStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(email = email, onboardStage = onboardStage)
+
+        val userActionAttemptRowEmailVerificationRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationRequest,
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
+          )
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+          .copy(email = email.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(userIDEmail, OtpType.EmailVerification)
+            .returningZIO(None)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+            .returningZIO(userActionAttemptRowEmailVerificationRequest)
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          emailClientMock.sendEmailVerificationEmail
+            .expects(email, userOtpRow.otp)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              userIDEmail,
+              OtpType.EmailVerification,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.EmailVerification(email)),
+            )
+            .returningZIO(userOtpRow)
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
+
+        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds,
+        )
+      }
+
+      "successfully store a new passcode without emailing it, giving the same answer, when the email belongs to a user who has set a password" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val onboardStage =
+          Random.shuffle(OnboardStage.values.toList diff OnboardStage.signUpEmailStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(email = email, onboardStage = onboardStage)
+
+        val userActionAttemptRowEmailVerificationRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationRequest,
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
+          )
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+          .copy(email = email.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(userIDEmail, OtpType.EmailVerification)
+            .returningZIO(None)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+            .returningZIO(userActionAttemptRowEmailVerificationRequest)
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              userIDEmail,
+              OtpType.EmailVerification,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.EmailVerification(email)),
+            )
+            .returningZIO(userOtpRow)
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
+
+        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds,
+        )
+      }
+
+      "successfully hand back the waiting passcode with the real time left on both timers inside its resend timer, counting, emailing and storing nothing" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val instantNowWholeSecond   = instantNow.truncatedTo(ChronoUnit.SECONDS)
+        val otpResendElapsedSeconds =
+          Random.nextIntBetween(1, userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds.toInt).zioValue
+        val createdAt  = instantNowWholeSecond.minusSeconds(otpResendElapsedSeconds.toLong)
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            createdAt = CreatedAt(createdAt),
+            updatedAt = UpdatedAt(createdAt),
+            expiresAt = ExpiresAt(createdAt.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+          .copy(email = email.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(userIDEmail, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNowWholeSecond).once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
+
+        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds =
+            userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds - otpResendElapsedSeconds,
+          otpResendInSeconds = userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds - otpResendElapsedSeconds,
+        )
+      }
+
+      "successfully hand back the waiting passcode with no seconds left on its resend timer one millisecond before the resend timer runs out" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val instantNowWholeSecond = instantNow.truncatedTo(ChronoUnit.SECONDS)
+        val createdAt             = instantNowWholeSecond
+          .minusSeconds(userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds)
+          .plusMillis(1)
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            createdAt = CreatedAt(createdAt),
+            updatedAt = UpdatedAt(createdAt),
+            expiresAt = ExpiresAt(createdAt.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+          .copy(email = email.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(userIDEmail, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNowWholeSecond).once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
+
+        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds -
+            userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds,
+          otpResendInSeconds = 0L,
+        )
+      }
+
+      "successfully email a new passcode at exactly the end of the resend timer of the waiting passcode" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val createdAt          = instantNow.minusSeconds(userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds)
+        val userOtpRowExisting = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            createdAt = CreatedAt(createdAt),
+            updatedAt = UpdatedAt(createdAt),
+            expiresAt = ExpiresAt(createdAt.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val userActionAttemptRowEmailVerificationRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationRequest,
+            attempts = Attempts.assume(2),
+            createdAt = CreatedAt(createdAt),
+          )
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+          .copy(email = email.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(userIDEmail, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRowExisting))
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+            .returningZIO(userActionAttemptRowEmailVerificationRequest)
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          emailClientMock.sendEmailVerificationEmail
+            .expects(email, userOtpRow.otp)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              userIDEmail,
+              OtpType.EmailVerification,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.EmailVerification(email)),
+            )
+            .returningZIO(userOtpRow)
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
+
+        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds,
+        )
+      }
+
+      "successfully email a new passcode for the last request allowed within the attempts window" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val createdAtWindow = instantNow
+          .minusSeconds(userSignUpConfig.emailVerificationRequestAttemptsWindow.toSeconds)
+          .plusMillis(1)
+        val userActionAttemptRowEmailVerificationRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationRequest,
+            attempts = Attempts.assume(userSignUpConfig.emailVerificationRequestMaxAttempts),
+            createdAt = CreatedAt(createdAtWindow),
+          )
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+          .copy(email = email.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(userIDEmail, OtpType.EmailVerification)
+            .returningZIO(None)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+            .returningZIO(userActionAttemptRowEmailVerificationRequest)
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          emailClientMock.sendEmailVerificationEmail
+            .expects(email, userOtpRow.otp)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              userIDEmail,
+              OtpType.EmailVerification,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.EmailVerification(email)),
+            )
+            .returningZIO(userOtpRow)
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
+
+        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds,
+        )
+      }
+
+      "successfully start a new attempts window and email a new passcode at exactly the end of the previous window" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val createdAtWindow =
+          instantNow.minusSeconds(userSignUpConfig.emailVerificationRequestAttemptsWindow.toSeconds)
+        val userActionAttemptRowEmailVerificationRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationRequest,
+            attempts = Attempts.assume(userSignUpConfig.emailVerificationRequestMaxAttempts + 1),
+            createdAt = CreatedAt(createdAtWindow),
+          )
+        val userActionAttemptRowEmailVerificationRequestReset = userActionAttemptRowEmailVerificationRequest
+          .copy(attempts = Attempts.assume(1), createdAt = CreatedAt(instantNow))
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+          .copy(email = email.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(userIDEmail, OtpType.EmailVerification)
+            .returningZIO(None)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+            .returningZIO(userActionAttemptRowEmailVerificationRequest)
+            .once(),
+          userActionAttemptRepositoryMock.resetUserActionAttempt
+            .expects(
+              userActionAttemptRowEmailVerificationRequest.actionAttemptID,
+              userIDEmail,
+              ActionAttemptType.EmailVerificationRequest,
+            )
+            .returningZIO(userActionAttemptRowEmailVerificationRequestReset)
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          emailClientMock.sendEmailVerificationEmail
+            .expects(email, userOtpRow.otp)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              userIDEmail,
+              OtpType.EmailVerification,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.EmailVerification(email)),
+            )
+            .returningZIO(userOtpRow)
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
+
+        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds,
+        )
+      }
+
+      "successfully email a new passcode when isDev is true" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userActionAttemptRowEmailVerificationRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationRequest,
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
+          )
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+          .copy(email = email.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(userIDEmail, OtpType.EmailVerification)
+            .returningZIO(None)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+            .returningZIO(userActionAttemptRowEmailVerificationRequest)
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          emailClientMock.sendEmailVerificationEmail
+            .expects(email, userOtpRow.otp)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              userIDEmail,
+              OtpType.EmailVerification,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.EmailVerification(email)),
+            )
+            .returningZIO(userOtpRow)
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive(isDev = true)
+
+        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
+
+        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds,
+        )
+      }
+
+      "successfully email the new passcode after retrying failed sends" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userActionAttemptRowEmailVerificationRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationRequest,
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
+          )
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+          .copy(email = email.value)
+
+        val sendEmailVerificationEmailCounter = counterRef.zioValue
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(userIDEmail, OtpType.EmailVerification)
+            .returningZIO(None)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+            .returningZIO(userActionAttemptRowEmailVerificationRequest)
+            .once(),
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(userOtpRow.otp).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          emailClientMock.sendEmailVerificationEmail
+            .expects(email, userOtpRow.otp)
+            .returns(
+              sendEmailVerificationEmailCounter.incrementAndGet.flatMap(sendEmailVerificationEmailAttempt =>
+                ZIO
+                  .fail(ServiceError.InternalServerError.UnexpectedError("Email client error"))
+                  .when(sendEmailVerificationEmailAttempt <= userSignUpConfig.sendEmailVerificationEmailMaxRetries)
+                  .unit
+              )
+            )
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userOtpRepositoryMock.upsertUserOtp
+            .expects(
+              userIDEmail,
+              OtpType.EmailVerification,
+              userOtpRow.otp,
+              userOtpRow.expiresAt,
+              Some(UserOtpData.EmailVerification(email)),
+            )
+            .returningZIO(userOtpRow)
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val signUpEmailPostResponse = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioValue
+
+        signUpEmailPostResponse shouldBe smithy.SignUpEmailPostResponse(
+          otpID = userOtpRow.otpID.value,
+          otpExpiresInSeconds = userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds,
+          otpResendInSeconds = userSignUpConfig.otpEmailVerificationResendAtOffset.toSeconds,
+        )
+
+        sendEmailVerificationEmailCounter.get.zioValue shouldBe userSignUpConfig.sendEmailVerificationEmailMaxRetries + 1
+      }
+
+      "fail with a ValidationError when the email is invalid, touching nothing" in new TestContext {
         val userSignUpService = buildUserSignUpServiceLive()
 
         val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
@@ -614,74 +735,101 @@ class UserSignUpServiceSpec
           )
       }
 
-      "fail with UnexpectedError and retry sign up for already existing user when sending email when email client fails" in new TestContext {
-        val onboardStage   = Random.shuffle(OnboardStage.signUpEmailStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = onboardStage)
+      "fail with an EmailOtpRequestLimitReachedError for a request over the limit one millisecond before the attempts window ends, emailing and storing nothing" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
 
-        val userOtpRow = arbitrarySample[UserOtpRow]
+        val createdAtWindow = instantNow
+          .minusSeconds(userSignUpConfig.emailVerificationRequestAttemptsWindow.toSeconds)
+          .plusMillis(1)
+        val userActionAttemptRowEmailVerificationRequest = arbitrarySample[UserActionAttemptRow]
           .copy(
-            userID = userDetailsRow.userID,
-            expiresAt =
-              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.getSeconds)),
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationRequest,
+            attempts = Attempts.assume(userSignUpConfig.emailVerificationRequestMaxAttempts + 1),
+            createdAt = CreatedAt(createdAtWindow),
           )
+
+        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+          .copy(email = email.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(userIDEmail, OtpType.EmailVerification)
+            .returningZIO(None)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+            .returningZIO(userActionAttemptRowEmailVerificationRequest)
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val serviceError = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.TooManyRequestsError.EmailOtpRequestLimitReachedError]
+        serviceError
+          .asInstanceOf[
+            ServiceError.TooManyRequestsError.EmailOtpRequestLimitReachedError
+          ] shouldBe ServiceError.TooManyRequestsError
+          .EmailOtpRequestLimitReachedError(
+            email,
+            OtpType.EmailVerification,
+            userSignUpConfig.emailVerificationRequestMaxAttempts,
+            createdAtWindow.plusSeconds(userSignUpConfig.emailVerificationRequestAttemptsWindow.toSeconds),
+          )
+      }
+
+      "fail with the email client's UnexpectedError when the passcode email still fails after every retry, taking back only this request's count, leaving the wrong-try counter untouched and storing nothing" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+        val otp         = arbitrarySample[Otp]
+
+        val userActionAttemptRowEmailVerificationRequest = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationRequest,
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
+          )
+
+        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+          .copy(email = email.value)
 
         val sendEmailVerificationEmailCounter = counterRef.zioValue
 
         inSequence(
-          userManagementRepositoryMock.getUserDetailsByEmail
-            .expects(userDetailsRow.email)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
           userOtpRepositoryMock.getUserOtpByUserID
-            .expects(
-              userDetailsRow.userID,
-              OtpType.EmailVerification,
-            )
+            .expects(userIDEmail, OtpType.EmailVerification)
             .returningZIO(None)
             .once(),
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+            .returningZIO(userActionAttemptRowEmailVerificationRequest)
             .once(),
-          userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationOtpLifetime)
-            .returnsZIOUnit
-            .once(),
-          userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
-            .returnsZIOUnit
-            .once(),
-          userManagementRepositoryMock.updateUserDetails
-            .expects(userDetailsRow.userID, OnboardStage.EmailVerification, None, None)
-            .returnsZIOUnit
-            .once(),
-          (() => otpGeneratorMock.generateOtp)
-            .expects()
-            .returningZIO(userOtpRow.otp)
-            .once(),
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
-            .once(),
-          userOtpRepositoryMock.upsertUserOtp
-            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
-            .returningZIO(userOtpRow)
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
             .once(),
           emailClientMock.sendEmailVerificationEmail
-            .expects(userDetailsRow.email, userOtpRow.otp)
+            .expects(email, otp)
             .returns(
               sendEmailVerificationEmailCounter.incrementAndGet *> ZIO.fail(
                 ServiceError.InternalServerError.UnexpectedError("Email client error")
               )
             )
             .once(),
+          userActionAttemptRepositoryMock.decreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+            .returningZIOUnit
+            .once(),
         )
 
         val userSignUpService = buildUserSignUpServiceLive()
-
-        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
-          .copy(email = userDetailsRow.email.value)
 
         val serviceError = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioError
 
@@ -693,52 +841,59 @@ class UserSignUpServiceSpec
         sendEmailVerificationEmailCounter.get.zioValue shouldBe userSignUpConfig.sendEmailVerificationEmailMaxRetries + 1
       }
 
-      "fail with UnexpectedError and retry sign up new user when sending email when email client fails" in new TestContext {
-        val onboardStage   = Random.shuffle(OnboardStage.signUpEmailStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = onboardStage)
+      "fail with the email client's UnexpectedError when the passcode email still fails after every retry, even when taking back this request's count fails" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+        val otp         = arbitrarySample[Otp]
 
-        val userOtpRow = arbitrarySample[UserOtpRow]
+        val userActionAttemptRowEmailVerificationRequest = arbitrarySample[UserActionAttemptRow]
           .copy(
-            userID = userDetailsRow.userID,
-            expiresAt =
-              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.getSeconds)),
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationRequest,
+            attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
           )
+
+        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+          .copy(email = email.value)
+
+        val serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
+          "Failed to delete",
+          new RuntimeException("database error"),
+        )
 
         val sendEmailVerificationEmailCounter = counterRef.zioValue
 
         inSequence(
-          userManagementRepositoryMock.getUserDetailsByEmail.expects(userDetailsRow.email).returningZIO(None).once(),
-          userManagementRepositoryMock.insertUserDetails
-            .expects(userDetailsRow.email, OnboardStage.EmailVerification)
-            .returningZIO(userDetailsRow)
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(userIDEmail, OtpType.EmailVerification)
+            .returningZIO(None)
             .once(),
-          (() => timeProviderMock.instantNow)
-            .expects()
-            .returningZIO(instantNow)
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+            .returningZIO(userActionAttemptRowEmailVerificationRequest)
             .once(),
-          (() => otpGeneratorMock.generateOtp)
-            .expects()
-            .returningZIO(userOtpRow.otp)
-            .once(),
-          userOtpRepositoryMock.upsertUserOtp
-            .expects(userDetailsRow.userID, OtpType.EmailVerification, userOtpRow.otp, userOtpRow.expiresAt, None)
-            .returningZIO(userOtpRow)
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
             .once(),
           emailClientMock.sendEmailVerificationEmail
-            .expects(userDetailsRow.email, userOtpRow.otp)
+            .expects(email, otp)
             .returns(
               sendEmailVerificationEmailCounter.incrementAndGet *> ZIO.fail(
                 ServiceError.InternalServerError.UnexpectedError("Email client error")
               )
             )
             .once(),
+          userActionAttemptRepositoryMock.decreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+            .returns(ZIO.fail(serviceErrorExpected))
+            .once(),
         )
 
         val userSignUpService = buildUserSignUpServiceLive()
-
-        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
-          .copy(email = userDetailsRow.email.value)
 
         val serviceError = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioError
 
@@ -746,158 +901,140 @@ class UserSignUpServiceSpec
         serviceError
           .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
           .UnexpectedError("Email client error")
+
+        sendEmailVerificationEmailCounter.get.zioValue shouldBe userSignUpConfig.sendEmailVerificationEmailMaxRetries + 1
       }
-    }
 
-    "signUpVerifyEmailPost" should {
-      "successfully verify email with valid otp" in new TestContext {
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = OnboardStage.EmailVerification)
+      "fail with the store's RepositoryError when storing the passcode fails after it was emailed, with the wrong-try counter already reset" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+        val otp         = arbitrarySample[Otp]
 
-        val expiresAtBuffer = Random.nextIntBetween(1, 1000).zioValue
-        val userOtpRow      = arbitrarySample[UserOtpRow]
+        val userActionAttemptRowEmailVerificationRequest = arbitrarySample[UserActionAttemptRow]
           .copy(
-            userID = userDetailsRow.userID,
-            otpType = OtpType.EmailVerification,
-            data = None,
-            expiresAt = ExpiresAt(instantNow.plusSeconds(expiresAtBuffer)),
-          )
-
-        val refreshJwt = arbitrarySample[RefreshJwt]
-        val accessJwt  = arbitrarySample[AccessJwt]
-
-        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
-          .copy(
-            userID = userOtpRow.userID,
-            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationRequest,
             attempts = Attempts.assume(1),
+            createdAt = CreatedAt(instantNow),
           )
+
+        val serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
+          "Failed to upsert",
+          new RuntimeException("database error"),
+        )
+
+        val signUpEmailPostRequest = arbitrarySample[smithy.SignUpEmailPostRequest]
+          .copy(email = email.value)
 
         inSequence(
-          userOtpRepositoryMock.getUserOtpByOtpID
-            .expects(userOtpRow.otpID, OtpType.EmailVerification)
-            .returningZIO(Some(userOtpRow))
-            .once(),
-          userManagementRepositoryMock.getUserDetails
-            .expects(userOtpRow.userID)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(userOtpRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
-            .returningZIO(userActionAttemptRow)
+          userOtpRepositoryMock.getUserOtpByUserID
+            .expects(userIDEmail, OtpType.EmailVerification)
+            .returningZIO(None)
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-          userManagementRepositoryMock.updateUserDetails
-            .expects(userOtpRow.userID, OnboardStage.EmailVerified, None, None)
-            .returnsZIOUnit
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationRequest)
+            .returningZIO(userActionAttemptRowEmailVerificationRequest)
             .once(),
-          userOtpRepositoryMock.deleteUserOtp
-            .expects(userOtpRow.otpID, userDetailsRow.userID, OtpType.EmailVerification)
-            .returnsZIOUnit
+          (() => otpGeneratorMock.generateOtp).expects().returningZIO(otp).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          emailClientMock.sendEmailVerificationEmail
+            .expects(email, otp)
+            .returningZIOUnit
             .once(),
           userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
-            .returnsZIOUnit
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
             .once(),
-          userTokenRepositoryMock.deleteAllUserTokens.expects(userDetailsRow.userID).returnsZIOUnit.once(),
-          jwtServiceMock.generateAccessToken.expects(userDetailsRow.userID).returningZIO(accessJwt).once(),
-          jwtServiceMock.generateRefreshToken.expects(userDetailsRow.userID).returningZIO(refreshJwt).once(),
-          userTokenRepositoryMock.upsertUserToken
+          userOtpRepositoryMock.upsertUserOtp
             .expects(
-              refreshJwt.tokenID,
-              userDetailsRow.userID,
-              TokenType.RefreshToken,
-              refreshJwt.expiresAt,
-              None,
+              userIDEmail,
+              OtpType.EmailVerification,
+              otp,
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+              Some(UserOtpData.EmailVerification(email)),
             )
-            .returnsZIOUnit
+            .returns(ZIO.fail(serviceErrorExpected))
             .once(),
         )
 
         val userSignUpService = buildUserSignUpServiceLive()
 
-        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
-          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
+        val serviceError = userSignUpService.signUpEmailPost(signUpEmailPostRequest).zioError
 
-        val signUpVerifyEmailPostResponse =
-          userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioValue
-
-        signUpVerifyEmailPostResponse shouldBe smithy.SignUpVerifyEmailPostResponse(
-          accessTokenExpiresInSeconds = accessJwt.expiresIn.toSeconds,
-          onboardStage = smithy.OnboardStage.EmailVerified,
-          refreshToken = refreshJwt.refreshToken.value,
-          accessToken = accessJwt.accessToken.value,
-        )
+        serviceError shouldBe serviceErrorExpected
       }
+    }
 
-      "successfully verify email with dev OTP not matching the stored OTP when isDev is true" in new TestContext {
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = OnboardStage.EmailVerification)
+    "signUpVerifyEmailPost" should {
+      "successfully verify the passcode of an email with no user, creating the user at EmailVerified, deleting the passcode then the wrong-try counter and issuing tokens" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
 
-        val expiresAtBuffer = Random.nextIntBetween(1, 1000).zioValue
-        val userOtpRow      = arbitrarySample[UserOtpRow]
+        val userOtpRow = arbitrarySample[UserOtpRow]
           .copy(
-            userID = userDetailsRow.userID,
+            userID = userIDEmail,
             otpType = OtpType.EmailVerification,
-            data = None,
-            expiresAt = ExpiresAt(instantNow.plusSeconds(expiresAtBuffer)),
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
           )
 
-        val refreshJwt = arbitrarySample[RefreshJwt]
-        val accessJwt  = arbitrarySample[AccessJwt]
-
-        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
           .copy(
-            userID = userOtpRow.userID,
+            userID = userIDEmail,
             actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
             attempts = Attempts.assume(1),
           )
+
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(email = email, onboardStage = OnboardStage.EmailVerified)
+
+        val accessJwt  = arbitrarySample[AccessJwt]
+        val refreshJwt = arbitrarySample[RefreshJwt]
+
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
 
         inSequence(
           userOtpRepositoryMock.getUserOtpByOtpID
             .expects(userOtpRow.otpID, OtpType.EmailVerification)
             .returningZIO(Some(userOtpRow))
             .once(),
-          userManagementRepositoryMock.getUserDetails
-            .expects(userOtpRow.userID)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(userOtpRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
-            .returningZIO(userActionAttemptRow)
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
             .once(),
           (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-          userManagementRepositoryMock.updateUserDetails
-            .expects(userOtpRow.userID, OnboardStage.EmailVerified, None, None)
-            .returnsZIOUnit
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          userManagementRepositoryMock.insertUserDetails
+            .expects(email, OnboardStage.EmailVerified)
+            .returningZIO(userDetailsRow)
             .once(),
           userOtpRepositoryMock.deleteUserOtp
-            .expects(userOtpRow.otpID, userDetailsRow.userID, OtpType.EmailVerification)
-            .returnsZIOUnit
+            .expects(userOtpRow.otpID, userIDEmail, OtpType.EmailVerification)
+            .returningZIOUnit
             .once(),
           userActionAttemptRepositoryMock.deleteUserActionAttempt
-            .expects(userDetailsRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
-            .returnsZIOUnit
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
             .once(),
-          userTokenRepositoryMock.deleteAllUserTokens.expects(userDetailsRow.userID).returnsZIOUnit.once(),
+          userTokenRepositoryMock.deleteAllUserTokens.expects(userDetailsRow.userID).returningZIOUnit.once(),
           jwtServiceMock.generateAccessToken.expects(userDetailsRow.userID).returningZIO(accessJwt).once(),
           jwtServiceMock.generateRefreshToken.expects(userDetailsRow.userID).returningZIO(refreshJwt).once(),
           userTokenRepositoryMock.upsertUserToken
-            .expects(
-              refreshJwt.tokenID,
-              userDetailsRow.userID,
-              TokenType.RefreshToken,
-              refreshJwt.expiresAt,
-              None,
-            )
-            .returnsZIOUnit
+            .expects(refreshJwt.tokenID, userDetailsRow.userID, TokenType.RefreshToken, refreshJwt.expiresAt, None)
+            .returningZIOUnit
             .once(),
         )
 
-        val userSignUpService = buildUserSignUpServiceLive(isDev = true)
-
-        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
-          .copy(otpID = userOtpRow.otpID.value, otp = DevOtp)
+        val userSignUpService = buildUserSignUpServiceLive()
 
         val signUpVerifyEmailPostResponse =
           userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioValue
@@ -910,7 +1047,476 @@ class UserSignUpServiceSpec
         )
       }
 
-      "fail with ValidationError when verify email with invalid otp format" in new TestContext {
+      "successfully sign in a user who has not set a password yet without creating a user, ending their earlier sessions" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val onboardStage   = Random.shuffle(OnboardStage.signUpEmailStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(email = email, onboardStage = onboardStage)
+
+        val accessJwt  = arbitrarySample[AccessJwt]
+        val refreshJwt = arbitrarySample[RefreshJwt]
+
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByOtpID
+            .expects(userOtpRow.otpID, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, userIDEmail, OtpType.EmailVerification)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userTokenRepositoryMock.deleteAllUserTokens.expects(userDetailsRow.userID).returningZIOUnit.once(),
+          jwtServiceMock.generateAccessToken.expects(userDetailsRow.userID).returningZIO(accessJwt).once(),
+          jwtServiceMock.generateRefreshToken.expects(userDetailsRow.userID).returningZIO(refreshJwt).once(),
+          userTokenRepositoryMock.upsertUserToken
+            .expects(refreshJwt.tokenID, userDetailsRow.userID, TokenType.RefreshToken, refreshJwt.expiresAt, None)
+            .returningZIOUnit
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val signUpVerifyEmailPostResponse =
+          userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioValue
+
+        signUpVerifyEmailPostResponse shouldBe smithy.SignUpVerifyEmailPostResponse(
+          accessTokenExpiresInSeconds = accessJwt.expiresIn.toSeconds,
+          onboardStage = smithy.OnboardStage.EmailVerified,
+          refreshToken = refreshJwt.refreshToken.value,
+          accessToken = accessJwt.accessToken.value,
+        )
+      }
+
+      "successfully verify the passcode on the last allowed attempt" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
+            attempts = Attempts.assume(userSignUpConfig.otpVerifyAttemptsMaxRetries),
+          )
+
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(email = email, onboardStage = OnboardStage.EmailVerified)
+
+        val accessJwt  = arbitrarySample[AccessJwt]
+        val refreshJwt = arbitrarySample[RefreshJwt]
+
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByOtpID
+            .expects(userOtpRow.otpID, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          userManagementRepositoryMock.insertUserDetails
+            .expects(email, OnboardStage.EmailVerified)
+            .returningZIO(userDetailsRow)
+            .once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, userIDEmail, OtpType.EmailVerification)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userTokenRepositoryMock.deleteAllUserTokens.expects(userDetailsRow.userID).returningZIOUnit.once(),
+          jwtServiceMock.generateAccessToken.expects(userDetailsRow.userID).returningZIO(accessJwt).once(),
+          jwtServiceMock.generateRefreshToken.expects(userDetailsRow.userID).returningZIO(refreshJwt).once(),
+          userTokenRepositoryMock.upsertUserToken
+            .expects(refreshJwt.tokenID, userDetailsRow.userID, TokenType.RefreshToken, refreshJwt.expiresAt, None)
+            .returningZIOUnit
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val signUpVerifyEmailPostResponse =
+          userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioValue
+
+        signUpVerifyEmailPostResponse shouldBe smithy.SignUpVerifyEmailPostResponse(
+          accessTokenExpiresInSeconds = accessJwt.expiresIn.toSeconds,
+          onboardStage = smithy.OnboardStage.EmailVerified,
+          refreshToken = refreshJwt.refreshToken.value,
+          accessToken = accessJwt.accessToken.value,
+        )
+      }
+
+      "successfully verify a passcode at exactly its expiry" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt = ExpiresAt(instantNow),
+          )
+
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(email = email, onboardStage = OnboardStage.EmailVerified)
+
+        val accessJwt  = arbitrarySample[AccessJwt]
+        val refreshJwt = arbitrarySample[RefreshJwt]
+
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByOtpID
+            .expects(userOtpRow.otpID, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          userManagementRepositoryMock.insertUserDetails
+            .expects(email, OnboardStage.EmailVerified)
+            .returningZIO(userDetailsRow)
+            .once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, userIDEmail, OtpType.EmailVerification)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userTokenRepositoryMock.deleteAllUserTokens.expects(userDetailsRow.userID).returningZIOUnit.once(),
+          jwtServiceMock.generateAccessToken.expects(userDetailsRow.userID).returningZIO(accessJwt).once(),
+          jwtServiceMock.generateRefreshToken.expects(userDetailsRow.userID).returningZIO(refreshJwt).once(),
+          userTokenRepositoryMock.upsertUserToken
+            .expects(refreshJwt.tokenID, userDetailsRow.userID, TokenType.RefreshToken, refreshJwt.expiresAt, None)
+            .returningZIOUnit
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val signUpVerifyEmailPostResponse =
+          userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioValue
+
+        signUpVerifyEmailPostResponse shouldBe smithy.SignUpVerifyEmailPostResponse(
+          accessTokenExpiresInSeconds = accessJwt.expiresIn.toSeconds,
+          onboardStage = smithy.OnboardStage.EmailVerified,
+          refreshToken = refreshJwt.refreshToken.value,
+          accessToken = accessJwt.accessToken.value,
+        )
+      }
+
+      "successfully verify with the dev passcode not matching the stored passcode when isDev is true" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otp = Otp.assume("ABC123"),
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(email = email, onboardStage = OnboardStage.EmailVerified)
+
+        val accessJwt  = arbitrarySample[AccessJwt]
+        val refreshJwt = arbitrarySample[RefreshJwt]
+
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = userOtpRow.otpID.value, otp = DevOtp)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByOtpID
+            .expects(userOtpRow.otpID, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          userManagementRepositoryMock.insertUserDetails
+            .expects(email, OnboardStage.EmailVerified)
+            .returningZIO(userDetailsRow)
+            .once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, userIDEmail, OtpType.EmailVerification)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userTokenRepositoryMock.deleteAllUserTokens.expects(userDetailsRow.userID).returningZIOUnit.once(),
+          jwtServiceMock.generateAccessToken.expects(userDetailsRow.userID).returningZIO(accessJwt).once(),
+          jwtServiceMock.generateRefreshToken.expects(userDetailsRow.userID).returningZIO(refreshJwt).once(),
+          userTokenRepositoryMock.upsertUserToken
+            .expects(refreshJwt.tokenID, userDetailsRow.userID, TokenType.RefreshToken, refreshJwt.expiresAt, None)
+            .returningZIOUnit
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive(isDev = true)
+
+        val signUpVerifyEmailPostResponse =
+          userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioValue
+
+        signUpVerifyEmailPostResponse shouldBe smithy.SignUpVerifyEmailPostResponse(
+          accessTokenExpiresInSeconds = accessJwt.expiresIn.toSeconds,
+          onboardStage = smithy.OnboardStage.EmailVerified,
+          refreshToken = refreshJwt.refreshToken.value,
+          accessToken = accessJwt.accessToken.value,
+        )
+      }
+
+      "successfully verify the passcode, delete the wrong-try counter and issue tokens even when deleting the passcode fails" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(email = email, onboardStage = OnboardStage.EmailVerified)
+
+        val accessJwt  = arbitrarySample[AccessJwt]
+        val refreshJwt = arbitrarySample[RefreshJwt]
+
+        val serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
+          "Failed to delete",
+          new RuntimeException("database error"),
+        )
+
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByOtpID
+            .expects(userOtpRow.otpID, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          userManagementRepositoryMock.insertUserDetails
+            .expects(email, OnboardStage.EmailVerified)
+            .returningZIO(userDetailsRow)
+            .once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, userIDEmail, OtpType.EmailVerification)
+            .returns(ZIO.fail(serviceErrorExpected))
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIOUnit
+            .once(),
+          userTokenRepositoryMock.deleteAllUserTokens.expects(userDetailsRow.userID).returningZIOUnit.once(),
+          jwtServiceMock.generateAccessToken.expects(userDetailsRow.userID).returningZIO(accessJwt).once(),
+          jwtServiceMock.generateRefreshToken.expects(userDetailsRow.userID).returningZIO(refreshJwt).once(),
+          userTokenRepositoryMock.upsertUserToken
+            .expects(refreshJwt.tokenID, userDetailsRow.userID, TokenType.RefreshToken, refreshJwt.expiresAt, None)
+            .returningZIOUnit
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val signUpVerifyEmailPostResponse =
+          userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioValue
+
+        signUpVerifyEmailPostResponse shouldBe smithy.SignUpVerifyEmailPostResponse(
+          accessTokenExpiresInSeconds = accessJwt.expiresIn.toSeconds,
+          onboardStage = smithy.OnboardStage.EmailVerified,
+          refreshToken = refreshJwt.refreshToken.value,
+          accessToken = accessJwt.accessToken.value,
+        )
+      }
+
+      "successfully verify the passcode and issue tokens even when deleting the wrong-try counter fails" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(email = email, onboardStage = OnboardStage.EmailVerified)
+
+        val accessJwt  = arbitrarySample[AccessJwt]
+        val refreshJwt = arbitrarySample[RefreshJwt]
+
+        val serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
+          "Failed to delete",
+          new RuntimeException("database error"),
+        )
+
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByOtpID
+            .expects(userOtpRow.otpID, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          userManagementRepositoryMock.insertUserDetails
+            .expects(email, OnboardStage.EmailVerified)
+            .returningZIO(userDetailsRow)
+            .once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, userIDEmail, OtpType.EmailVerification)
+            .returningZIOUnit
+            .once(),
+          userActionAttemptRepositoryMock.deleteUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returns(ZIO.fail(serviceErrorExpected))
+            .once(),
+          userTokenRepositoryMock.deleteAllUserTokens.expects(userDetailsRow.userID).returningZIOUnit.once(),
+          jwtServiceMock.generateAccessToken.expects(userDetailsRow.userID).returningZIO(accessJwt).once(),
+          jwtServiceMock.generateRefreshToken.expects(userDetailsRow.userID).returningZIO(refreshJwt).once(),
+          userTokenRepositoryMock.upsertUserToken
+            .expects(refreshJwt.tokenID, userDetailsRow.userID, TokenType.RefreshToken, refreshJwt.expiresAt, None)
+            .returningZIOUnit
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val signUpVerifyEmailPostResponse =
+          userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioValue
+
+        signUpVerifyEmailPostResponse shouldBe smithy.SignUpVerifyEmailPostResponse(
+          accessTokenExpiresInSeconds = accessJwt.expiresIn.toSeconds,
+          onboardStage = smithy.OnboardStage.EmailVerified,
+          refreshToken = refreshJwt.refreshToken.value,
+          accessToken = accessJwt.accessToken.value,
+        )
+      }
+
+      "fail with a ValidationError when the passcode is invalid, touching nothing" in new TestContext {
         val userSignUpService = buildUserSignUpServiceLive()
 
         val otpID = arbitrarySample[OtpID]
@@ -928,14 +1534,17 @@ class UserSignUpServiceSpec
               ServiceError.BadRequestError.InvalidFieldError(
                 fieldName = "otp",
                 errorMessage = "Should match ^[A-Z0-9]{6}$",
-                invalidValue = "invalid-otp",
+                invalidValue = "<redacted>",
               )
             )
           )
       }
 
-      "fail with OtpVerifyError when verify email with non-existing otp" in new TestContext {
+      "fail with an OtpVerifyError when no email verification passcode exists for the otpID, counting and deleting nothing" in new TestContext {
         val otpID = arbitrarySample[OtpID]
+
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = otpID.value)
 
         inSequence(
           userOtpRepositoryMock.getUserOtpByOtpID
@@ -943,8 +1552,6 @@ class UserSignUpServiceSpec
             .returningZIO(None)
             .once()
         )
-        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
-          .copy(otpID = otpID.value)
 
         val userSignUpService = buildUserSignUpServiceLive()
 
@@ -952,259 +1559,422 @@ class UserSignUpServiceSpec
 
         serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
         serviceError
-          .asInstanceOf[
-            ServiceError.BadRequestError.OtpVerifyError
-          ] shouldBe ServiceError.BadRequestError
+          .asInstanceOf[ServiceError.BadRequestError.OtpVerifyError] shouldBe ServiceError.BadRequestError
           .OtpVerifyError(
-            s"No otp found for otpID: [${signUpVerifyEmailPostRequest.otpID}] and otpType: [${OtpType.EmailVerification}]"
+            s"No otp found for otpID: [$otpID] and otpType: [${OtpType.EmailVerification}]"
           )
       }
 
-      "fail with InvalidOnboardStage when verify email is send for user with no email verification stage" in new TestContext {
-        val onboardStage =
-          Random.shuffle(OnboardStage.values.toList diff OnboardStage.signUpVerifyEmailStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = onboardStage)
-
-        val userOtpRow = arbitrarySample[UserOtpRow]
-          .copy(userID = userDetailsRow.userID, otpType = OtpType.EmailVerification, data = None)
-
-        inSequence(
-          userOtpRepositoryMock.getUserOtpByOtpID
-            .expects(userOtpRow.otpID, OtpType.EmailVerification)
-            .returningZIO(Some(userOtpRow))
-            .once(),
-          userManagementRepositoryMock.getUserDetails
-            .expects(userOtpRow.userID)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-        )
-
-        val userSignUpService = buildUserSignUpServiceLive()
-
-        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
-          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
-
-        val serviceError = userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioError
-
-        serviceError shouldBe a[ServiceError.ForbiddenError.InvalidOnboardStage]
-        serviceError
-          .asInstanceOf[ServiceError.ForbiddenError.InvalidOnboardStage] shouldBe ServiceError.ForbiddenError
-          .InvalidOnboardStage(
-            userID = userDetailsRow.userID,
-            onboardStageUser = onboardStage,
-            onboardStagesAllowed = OnboardStage.signUpVerifyEmailStages,
-          )
-      }
-
-      "fail with OtpVerifyError when verify email with expired otp" in new TestContext {
-        val onboardStage   = Random.shuffle(OnboardStage.signUpVerifyEmailStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = onboardStage)
+      "fail with an OtpVerifyError and delete the passcode without comparing it on the first attempt over the limit" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
 
         val userOtpRow = arbitrarySample[UserOtpRow]
           .copy(
-            userID = userDetailsRow.userID,
+            userID = userIDEmail,
             otpType = OtpType.EmailVerification,
-            data = None,
-            expiresAt = ExpiresAt(instantNow.minusSeconds(10)),
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
           )
 
-        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
           .copy(
-            userID = userOtpRow.userID,
-            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
-            attempts = Attempts.assume(1),
-          )
-
-        inSequence(
-          userOtpRepositoryMock.getUserOtpByOtpID
-            .expects(userOtpRow.otpID, OtpType.EmailVerification)
-            .returningZIO(Some(userOtpRow))
-            .once(),
-          userManagementRepositoryMock.getUserDetails
-            .expects(userOtpRow.userID)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(userOtpRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
-            .returningZIO(userActionAttemptRow)
-            .once(),
-          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-          userOtpRepositoryMock.deleteUserOtp
-            .expects(userOtpRow.otpID, userDetailsRow.userID, OtpType.EmailVerification)
-            .returnsZIOUnit
-            .once(),
-        )
-
-        val userSignUpService = buildUserSignUpServiceLive()
-
-        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
-          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
-
-        val serviceError = userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioError
-
-        serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
-        serviceError
-          .asInstanceOf[
-            ServiceError.BadRequestError.OtpVerifyError
-          ] shouldBe ServiceError.BadRequestError
-          .OtpVerifyError(s"Expired OTP provided for otpID: [${userOtpRow.otpID}]")
-      }
-
-      "fail with OtpVerifyError when verify email with wrong otp" in new TestContext {
-        val onboardStage   = Random.shuffle(OnboardStage.signUpVerifyEmailStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = onboardStage)
-
-        val userOtpRow = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = userDetailsRow.userID,
-            otpType = OtpType.EmailVerification,
-            data = None,
-            expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
-          )
-
-        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
-          .copy(
-            userID = userOtpRow.userID,
-            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
-            attempts = Attempts.assume(1),
-          )
-
-        inSequence(
-          userOtpRepositoryMock.getUserOtpByOtpID
-            .expects(userOtpRow.otpID, OtpType.EmailVerification)
-            .returningZIO(Some(userOtpRow))
-            .once(),
-          userManagementRepositoryMock.getUserDetails
-            .expects(userOtpRow.userID)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(userOtpRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
-            .returningZIO(userActionAttemptRow)
-            .once(),
-          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-        )
-
-        val userSignUpService = buildUserSignUpServiceLive()
-
-        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
-          .copy(otpID = userOtpRow.otpID.value, otp = "123ABC")
-
-        val serviceError = userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioError
-
-        serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
-        serviceError
-          .asInstanceOf[ServiceError.BadRequestError.OtpVerifyError] shouldBe ServiceError.BadRequestError
-          .OtpVerifyError(s"Wrong OTP provided for otpID: [${userOtpRow.otpID}]")
-      }
-
-      "fail with OtpVerifyError when wrong otp is submitted on the 5th attempt, at the limit but not exceeding it" in new TestContext {
-        val onboardStage   = Random.shuffle(OnboardStage.signUpVerifyEmailStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = onboardStage)
-
-        val userOtpRow = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = userDetailsRow.userID,
-            otpType = OtpType.EmailVerification,
-            data = None,
-            expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
-          )
-
-        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
-          .copy(
-            userID = userOtpRow.userID,
-            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
-            attempts = Attempts.assume(userSignUpConfig.otpVerifyAttemptsMaxRetries),
-          )
-
-        inSequence(
-          userOtpRepositoryMock.getUserOtpByOtpID
-            .expects(userOtpRow.otpID, OtpType.EmailVerification)
-            .returningZIO(Some(userOtpRow))
-            .once(),
-          userManagementRepositoryMock.getUserDetails
-            .expects(userOtpRow.userID)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
-          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(userOtpRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
-            .returningZIO(userActionAttemptRow)
-            .once(),
-          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
-        )
-
-        val userSignUpService = buildUserSignUpServiceLive()
-
-        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
-          .copy(otpID = userOtpRow.otpID.value, otp = "123ABC")
-
-        val serviceError = userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioError
-
-        serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
-        serviceError
-          .asInstanceOf[ServiceError.BadRequestError.OtpVerifyError] shouldBe ServiceError.BadRequestError
-          .OtpVerifyError(s"Wrong OTP provided for otpID: [${userOtpRow.otpID}]")
-      }
-
-      "fail with OtpVerifyError when verify attempts has reached the limit" in new TestContext {
-        val onboardStage   = Random.shuffle(OnboardStage.signUpVerifyEmailStages).zioValue.head
-        val userDetailsRow = arbitrarySample[UserDetailsRow]
-          .copy(onboardStage = onboardStage)
-
-        val userOtpRow = arbitrarySample[UserOtpRow]
-          .copy(
-            userID = userDetailsRow.userID,
-            otpType = OtpType.EmailVerification,
-            data = None,
-            expiresAt = ExpiresAt(instantNow.plusSeconds(10)),
-          )
-
-        val userActionAttemptRow = arbitrarySample[UserActionAttemptRow]
-          .copy(
-            userID = userOtpRow.userID,
+            userID = userIDEmail,
             actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
             attempts = Attempts.assume(userSignUpConfig.otpVerifyAttemptsMaxRetries + 1),
           )
 
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
+
         inSequence(
           userOtpRepositoryMock.getUserOtpByOtpID
             .expects(userOtpRow.otpID, OtpType.EmailVerification)
             .returningZIO(Some(userOtpRow))
             .once(),
-          userManagementRepositoryMock.getUserDetails
-            .expects(userOtpRow.userID)
-            .returningZIO(Some(userDetailsRow))
-            .once(),
           userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
-            .expects(userOtpRow.userID, ActionAttemptType.EmailVerificationVerifyOTP)
-            .returningZIO(userActionAttemptRow)
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
             .once(),
           userOtpRepositoryMock.deleteUserOtp
-            .expects(userOtpRow.otpID, userOtpRow.userID, OtpType.EmailVerification)
-            .returnsZIOUnit
+            .expects(userOtpRow.otpID, userIDEmail, OtpType.EmailVerification)
+            .returningZIOUnit
             .once(),
         )
 
         val userSignUpService = buildUserSignUpServiceLive()
 
-        // Actually-correct OTP submitted as the 6th call must still be rejected without being checked
+        val serviceError = userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
+        serviceError
+          .asInstanceOf[ServiceError.BadRequestError.OtpVerifyError] shouldBe ServiceError.BadRequestError
+          .OtpVerifyError(
+            s"OTP validation attempts exceeded for otpID: [${userOtpRow.otpID}]: attempts [${userActionAttemptRowEmailVerificationVerifyOTP.attempts.value}] reached max [${userSignUpConfig.otpVerifyAttemptsMaxRetries}]"
+          )
+      }
+
+      "fail with an OtpVerifyError on the first attempt over the limit even when deleting the passcode fails" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
+            attempts = Attempts.assume(userSignUpConfig.otpVerifyAttemptsMaxRetries + 1),
+          )
+
+        val serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
+          "Failed to delete",
+          new RuntimeException("database error"),
+        )
+
         val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
           .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByOtpID
+            .expects(userOtpRow.otpID, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
+            .once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, userIDEmail, OtpType.EmailVerification)
+            .returns(ZIO.fail(serviceErrorExpected))
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
 
         val serviceError = userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioError
 
         serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
         serviceError
-          .asInstanceOf[
-            ServiceError.BadRequestError.OtpVerifyError
-          ] shouldBe ServiceError.BadRequestError
+          .asInstanceOf[ServiceError.BadRequestError.OtpVerifyError] shouldBe ServiceError.BadRequestError
           .OtpVerifyError(
-            s"OTP validation attempts exceeded for otpID: [${userOtpRow.otpID}]: attempts [${userActionAttemptRow.attempts.value}] reached max [${userSignUpConfig.otpVerifyAttemptsMaxRetries}]"
+            s"OTP validation attempts exceeded for otpID: [${userOtpRow.otpID}]: attempts [${userActionAttemptRowEmailVerificationVerifyOTP.attempts.value}] reached max [${userSignUpConfig.otpVerifyAttemptsMaxRetries}]"
           )
+      }
+
+      "fail with an OtpVerifyError and delete the passcode when it expired one millisecond ago" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt = ExpiresAt(instantNow.minusMillis(1)),
+          )
+
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByOtpID
+            .expects(userOtpRow.otpID, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, userIDEmail, OtpType.EmailVerification)
+            .returningZIOUnit
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val serviceError = userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
+        serviceError
+          .asInstanceOf[ServiceError.BadRequestError.OtpVerifyError] shouldBe ServiceError.BadRequestError
+          .OtpVerifyError(s"Expired OTP provided for otpID: [${userOtpRow.otpID}]")
+      }
+
+      "fail with an OtpVerifyError when the passcode expired even when deleting the passcode fails" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt = ExpiresAt(instantNow.minusMillis(1)),
+          )
+
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val serviceErrorExpected = ServiceError.InternalServerError.RepositoryError(
+          "Failed to delete",
+          new RuntimeException("database error"),
+        )
+
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByOtpID
+            .expects(userOtpRow.otpID, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userOtpRepositoryMock.deleteUserOtp
+            .expects(userOtpRow.otpID, userIDEmail, OtpType.EmailVerification)
+            .returns(ZIO.fail(serviceErrorExpected))
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val serviceError = userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
+        serviceError
+          .asInstanceOf[ServiceError.BadRequestError.OtpVerifyError] shouldBe ServiceError.BadRequestError
+          .OtpVerifyError(s"Expired OTP provided for otpID: [${userOtpRow.otpID}]")
+      }
+
+      "fail with an OtpVerifyError when the passcode is wrong, deleting nothing" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otp = Otp.assume("ABC123"),
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+        val otpWrong = Otp.assume("XYZ789")
+
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = userOtpRow.otpID.value, otp = otpWrong.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByOtpID
+            .expects(userOtpRow.otpID, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val serviceError = userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
+        serviceError
+          .asInstanceOf[ServiceError.BadRequestError.OtpVerifyError] shouldBe ServiceError.BadRequestError
+          .OtpVerifyError(s"Wrong OTP provided for otpID: [${userOtpRow.otpID}]")
+      }
+
+      "fail with the wrong-passcode OtpVerifyError when the passcode is correct but the email belongs to a user who has set a password, keeping the passcode and writing nothing" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val onboardStage =
+          Random.shuffle(OnboardStage.values.toList diff OnboardStage.signUpEmailStages).zioValue.head
+        val userDetailsRow = arbitrarySample[UserDetailsRow]
+          .copy(email = email, onboardStage = onboardStage)
+
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByOtpID
+            .expects(userOtpRow.otpID, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(Some(userDetailsRow))
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val serviceError = userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
+        serviceError
+          .asInstanceOf[ServiceError.BadRequestError.OtpVerifyError] shouldBe ServiceError.BadRequestError
+          .OtpVerifyError(s"Email is registered for email verification otpID: [${userOtpRow.otpID}]")
+      }
+
+      "fail with the wrong-passcode OtpVerifyError when the passcode is correct but creating the user hits the email's unique constraint, keeping the passcode and issuing no tokens" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = Some(UserOtpData.EmailVerification(email)),
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val uniqueConstraintViolation = ServiceError.ConflictError.UniqueConstraintViolation(
+          "The email given already belongs to a different account",
+          new RuntimeException("uq_user_details_email"),
+        )
+
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByOtpID
+            .expects(userOtpRow.otpID, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          userManagementRepositoryMock.getUserDetailsByEmail
+            .expects(email)
+            .returningZIO(None)
+            .once(),
+          userManagementRepositoryMock.insertUserDetails
+            .expects(email, OnboardStage.EmailVerified)
+            .returns(ZIO.fail(uniqueConstraintViolation))
+            .once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val serviceError = userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.BadRequestError.OtpVerifyError]
+        serviceError
+          .asInstanceOf[ServiceError.BadRequestError.OtpVerifyError] shouldBe ServiceError.BadRequestError
+          .OtpVerifyError(
+            s"Email is held by an archived user or was signed up by a concurrent verify for email verification otpID: [${userOtpRow.otpID}]"
+          )
+      }
+
+      "fail with an UnexpectedError when the passcode holds no email, writing nothing" in new TestContext {
+        val email       = arbitrarySample[Email]
+        val userIDEmail = UserID(UUID.nameUUIDFromBytes(email.value.getBytes(StandardCharsets.UTF_8)))
+
+        val userOtpRow = arbitrarySample[UserOtpRow]
+          .copy(
+            userID = userIDEmail,
+            otpType = OtpType.EmailVerification,
+            data = None,
+            expiresAt =
+              ExpiresAt(instantNow.plusSeconds(userSignUpConfig.otpEmailVerificationExpiresAtOffset.toSeconds)),
+          )
+
+        val userActionAttemptRowEmailVerificationVerifyOTP = arbitrarySample[UserActionAttemptRow]
+          .copy(
+            userID = userIDEmail,
+            actionAttemptType = ActionAttemptType.EmailVerificationVerifyOTP,
+            attempts = Attempts.assume(1),
+          )
+
+        val signUpVerifyEmailPostRequest = arbitrarySample[smithy.SignUpVerifyEmailPostRequest]
+          .copy(otpID = userOtpRow.otpID.value, otp = userOtpRow.otp.value)
+
+        inSequence(
+          userOtpRepositoryMock.getUserOtpByOtpID
+            .expects(userOtpRow.otpID, OtpType.EmailVerification)
+            .returningZIO(Some(userOtpRow))
+            .once(),
+          userActionAttemptRepositoryMock.getAndIncreaseUserActionAttempt
+            .expects(userIDEmail, ActionAttemptType.EmailVerificationVerifyOTP)
+            .returningZIO(userActionAttemptRowEmailVerificationVerifyOTP)
+            .once(),
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+        )
+
+        val userSignUpService = buildUserSignUpServiceLive()
+
+        val serviceError = userSignUpService.signUpVerifyEmailPost(signUpVerifyEmailPostRequest).zioError
+
+        serviceError shouldBe a[ServiceError.InternalServerError.UnexpectedError]
+        serviceError
+          .asInstanceOf[ServiceError.InternalServerError.UnexpectedError] shouldBe ServiceError.InternalServerError
+          .UnexpectedError(s"Email verification OTP has no email for otpID: [${userOtpRow.otpID}]")
       }
     }
   }
@@ -1214,11 +1984,13 @@ class UserSignUpServiceSpec
 
     lazy val userSignUpConfig = UserSignUpConfig(
       isDev = false,
-      otpEmailVerificationExpiresAtOffset = 10.seconds,
-      otpEmailVerificationResendCooldown = 5.seconds,
-      otpEmailVerificationResendAttemptsMaxRetries = 5,
-      sendEmailVerificationEmailMaxRetries = 3,
-      sendEmailVerificationEmailRetryDelay = 1.millisecond,
+      otpEmailVerificationExpiresAtOffset = 5.minutes,
+      otpEmailVerificationResendAtOffset = 30.seconds,
+      emailVerificationRequestMaxAttempts = 4,
+      emailVerificationRequestAttemptsWindow = 24.hours,
+      emailVerificationRequestMinResponseTime = 3.seconds,
+      sendEmailVerificationEmailMaxRetries = 5,
+      sendEmailVerificationEmailRetryDelay = 100.milliseconds,
       otpVerifyAttemptsMaxRetries = 5,
     )
 
@@ -1228,7 +2000,6 @@ class UserSignUpServiceSpec
     val userActionAttemptRepositoryMock = mock[UserActionAttemptRepository]
     val jwtServiceMock                  = mock[JwtService]
     val emailClientMock                 = mock[EmailClient]
-    val idGeneratorMock                 = mock[IDGenerator]
     val otpGeneratorMock                = mock[OtpGenerator]
     val timeProviderMock                = mock[TimeProvider]
 
@@ -1246,7 +2017,6 @@ class UserSignUpServiceSpec
           ZLayer.succeed(userActionAttemptRepositoryMock),
           ZLayer.succeed(jwtServiceMock),
           ZLayer.succeed(emailClientMock),
-          ZLayer.succeed(idGeneratorMock),
           ZLayer.succeed(otpGeneratorMock),
           ZLayer.succeed(timeProviderMock),
         )

@@ -132,7 +132,9 @@ object UserManagementService {
         _             <- ZIO.foreachDiscard(userOtpRowOpt) { userOtpRow =>
           val otpResendAllowedAt = userOtpRow.createdAt.value
             .plusSeconds(userManagementConfig.otpPhoneNumberChangeResendAtOffset.toSeconds)
-          ZIO.when(instantNow.isBefore(otpResendAllowedAt))(
+          val otpNearlyExpiredAt = userOtpRow.expiresAt.value
+            .minusMillis(userManagementConfig.otpPhoneNumberChangeExpiryMargin.toMillis)
+          ZIO.when(instantNow.isBefore(otpResendAllowedAt) && instantNow.isBefore(otpNearlyExpiredAt))(
             ZIO.fail(
               ServiceError.TooManyRequestsError.OtpResendNotAllowedError(
                 authedUser.userID,
@@ -154,10 +156,8 @@ object UserManagementService {
             )
           ) ZIO.succeed(userActionAttemptRowRequestCounted)
           else
-            userActionAttemptRepository.deleteUserActionAttempt(
-              authedUser.userID,
-              ActionAttemptType.PhoneNumberChangeRequest,
-            ) *> userActionAttemptRepository.getAndIncreaseUserActionAttempt(
+            userActionAttemptRepository.resetUserActionAttempt(
+              userActionAttemptRowRequestCounted.actionAttemptID,
               authedUser.userID,
               ActionAttemptType.PhoneNumberChangeRequest,
             )
@@ -174,10 +174,6 @@ object UserManagementService {
             )
           )
         )
-        _ <- userActionAttemptRepository.deleteUserActionAttempt(
-          authedUser.userID,
-          ActionAttemptType.PhoneNumberChangeVerifyOTP,
-        )
         otp      <- otpGenerator.generateOtp
         isUnique <- userManagementRepository.isUniqueUserPhoneNumber(phoneNumber.phoneNumberE164)
         _        <- ZIO.unlessDiscard(userManagementConfig.isDev || !isUnique)(
@@ -187,6 +183,10 @@ object UserManagementService {
               Schedule.recurs(userManagementConfig.sendPhoneNumberChangeOtpMaxRetries) && Schedule
                 .exponential(userManagementConfig.sendPhoneNumberChangeOtpRetryDelay)
             )
+        )
+        _ <- userActionAttemptRepository.deleteUserActionAttempt(
+          authedUser.userID,
+          ActionAttemptType.PhoneNumberChangeVerifyOTP,
         )
         userOtpRow <- userOtpRepository.upsertUserOtp(
           authedUser.userID,
@@ -339,10 +339,6 @@ object UserManagementService {
               s"User details not found for userID: [${authedUser.userID}] or the user is archived"
             )
           )
-        _ <- userActionAttemptRepository.deleteUserActionAttempt(
-          authedUser.userID,
-          ActionAttemptType.UserArchiveVerifyOTP,
-        )
         otp <- otpGenerator.generateOtp
         _   <- emailClient
           .sendUserArchiveOtpEmail(userDetailsRow.email, otp)
@@ -350,6 +346,10 @@ object UserManagementService {
             Schedule.recurs(userManagementConfig.sendUserArchiveOtpEmailMaxRetries) && Schedule
               .exponential(userManagementConfig.sendUserArchiveOtpEmailRetryDelay)
           )
+        _ <- userActionAttemptRepository.deleteUserActionAttempt(
+          authedUser.userID,
+          ActionAttemptType.UserArchiveVerifyOTP,
+        )
         userOtpRow <- userOtpRepository.upsertUserOtp(
           authedUser.userID,
           OtpType.UserArchive,
