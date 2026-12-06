@@ -17,3 +17,8 @@ case class UserManagementUserArchiveVerifyPutRequest(
     otpID: OtpID,
     otp: Otp,
 )
+
+case class UserManagementUserPasswordPutRequest(
+    passwordOld: Password,
+    passwordNew: Password,
+)

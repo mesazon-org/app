@@ -76,6 +76,14 @@ Open part: only that the text is sent, to which number, and with which code. `Us
 
 **Where:** `UserSignUpApiSpec` and `UserForgotPasswordApiSpec`, `"POST /signup/email"` and `"POST /forgot/password"`. It needs the same MailHog send rejection as entry 7. The best-effort deletes and the decrease failing are database failures and stay functional-only by design.
 
+### 22. Confirmation email failing does not break a password change
+
+**Behaviour:** [User Management](../pages/epics/09-user-management.md), step 8, scenario 7 (issue 607): the change stands and the new session still comes back when the password-change confirmation email cannot be sent.
+
+`fun/UserManagementServiceSpec` proves it (the send retried, then failing, still a success). Nothing over HTTP, for the same reason as entry 7.
+
+**Where:** `UserManagementApiSpec`, `"PUT /user-management/user/password"`. It needs the same MailHog send rejection as entry 7.
+
 ### 11. ~~A logo upload larger than the cap, over real HTTP~~ — do not write this test
 
 **Correction, 2026-09-03:** this entry originally asked for an acceptance test sending an oversized body to `/upload/organization/logo` over real HTTP. Do not write that test. [Known issues](known-issues.md#oversized-tapir-upload-can-hang-the-request-instead-of-failing-fast) already documents that exact request as a reproduction of an open hang: it explicitly says not to add a real end-to-end acceptance test past the entity limit, because it destabilizes the rest of the acceptance suite.
@@ -136,3 +144,9 @@ Chains across features are not acceptance cases ([Acceptance testing](project/ac
 **Behaviour:** after a user archives their account, renewing a session with a refresh token from before the archive is refused as not signed in — [User Management](../pages/epics/09-user-management.md), step 6, scenario 8.
 
 Proven in parts today. `UserManagementApiSpec`, `"PUT /user-management/user/archive/verify"`, shows the archive deletes all of the user's tokens. `UserTokenRefreshApiSpec` shows a refresh token not found in the database gets `401`. Open part: the story as one chain, archive ask → archive verify → `POST /token/refresh` with the old token → `401`, to be covered by a later QA epic.
+
+### 23. An old refresh token is refused after signing out or changing the password
+
+**Behaviour:** after signing out or changing the password, renewing the session with the refresh token from before is refused as not signed in. [User Management](../pages/epics/09-user-management.md), step 7 scenario 1 and step 8 scenario 8 (issue 607).
+
+Proven in parts today, as for entry 20. `UserManagementApiSpec` shows that both operations delete all of the user's stored tokens. `UserTokenRefreshApiSpec` already shows a refresh token not found in the database gets `401`. Open part: each story as one chain (sign out or change password → `POST /token/refresh` with the old token → `401`), for a later QA epic.

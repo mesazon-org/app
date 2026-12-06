@@ -9,7 +9,7 @@ Three-step password recovery for users who already set a password: request an OT
 - the wrong-try limit on verifications;
 - a single-use DB-backed reset token.
 
-It reuses the shared OTP machinery (`UserOtpRepository`, type `ForgotPassword`), the email stand-in id from [User Sign up](user-signup.md#storage-the-email-stand-in-id-user-decision-1a-issue-607), and the token model ([User Token Management](user-token-management.md)). Changing a password while signed in is not implemented anywhere yet. Whether an email can recover is checked only after a correct code.
+It reuses the shared OTP machinery (`UserOtpRepository`, type `ForgotPassword`), the email stand-in id from [User Sign up](user-signup.md#storage-the-email-stand-in-id-user-decision-1a-issue-607), and the token model ([User Token Management](user-token-management.md)). Changing a password while signed in is built in [User Management](user-management.md#sign-out-and-change-password-issue-607) (`PUT /user-management/user/password`, issue 607); it uses the same password rules (`Password`) and the same `sendPasswordChangeConfirmationEmail`, with its own retry keys in the `user-management` block. Whether an email can recover is checked only after a correct code.
 
 ## Status: built (issue 607)
 
@@ -130,6 +130,8 @@ Request validation (password rules) runs before any token check, so an invalid p
 3. Send a password-change confirmation email. It is best-effort: retried, a final failure is only logged, and the request still succeeds (204).
 
 All other sessions are already gone by this point: they were deleted at verify-otp step 6.4.
+
+**Ended by a later session change.** Sign in, and User Management's sign-out and password change (issue 607), delete all of the user's stored tokens, the reset-password token included. A reset token issued before any of them then has no row and gets the missing-row `500` above. A code that was emailed but not yet verified is stored under the email stand-in id, so none of them deletes it: verifying it within its 5 minutes still issues a reset token and ends whatever session exists ([User Management](user-management.md#sign-out-and-change-password-issue-607), product note A).
 
 ### Archived users
 

@@ -30,6 +30,11 @@ final class UserManagementRequestValidator(phoneNumberDomainValidator: PhoneNumb
   ): IO[ServiceError.BadRequestError.ValidationError, UserManagementUserArchiveVerifyPutRequest] =
     toValidatedRequestIO(validateUserManagementUserArchiveVerifyPut(request))
 
+  def validatedUserManagementUserPasswordPutRequest(
+      request: smithy.UserManagementUserPasswordPutRequest
+  ): IO[ServiceError.BadRequestError.ValidationError, UserManagementUserPasswordPutRequest] =
+    toValidatedRequestIO(validateUserManagementUserPasswordPut(request))
+
   private def validateUserManagementUserPut(
       request: smithy.UserManagementUserPutRequest
   ): UIO[ValidatedNec[InvalidFieldError, UserManagementUserPutRequest]] =
@@ -62,6 +67,16 @@ final class UserManagementRequestValidator(phoneNumberDomainValidator: PhoneNumb
         validateRequiredField("otpID", request.otpID, OtpID.either),
         validateRequiredFieldSensitive("otp", request.otp, Otp.either),
       ).mapN(UserManagementUserArchiveVerifyPutRequest.apply)
+    )
+
+  private def validateUserManagementUserPasswordPut(
+      request: smithy.UserManagementUserPasswordPutRequest
+  ): UIO[ValidatedNec[InvalidFieldError, UserManagementUserPasswordPutRequest]] =
+    ZIO.succeed(
+      (
+        validateRequiredFieldSensitive("passwordOld", request.passwordOld, Password.either),
+        validateRequiredFieldSensitive("passwordNew", request.passwordNew, Password.either),
+      ).mapN(UserManagementUserPasswordPutRequest.apply)
     )
 }
 

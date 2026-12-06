@@ -54,7 +54,7 @@ This standard states principles and links to the doc that owns the mechanics; it
    - 5 wrong tries per code, counted before the comparison; over the limit, the code is deleted without comparing;
    - single use, and one waiting code per key and type.
 
-   Exception: User Management's user-archive passcode (an authenticated request) still expires after 45 seconds and has no daily limit, only the 30 s resend timer ([User Management epic](../../pages/epics/09-user-management.md), not built yet; [Service: order of effects](../features/flow/05-service.md#passcode-otp-flows)).
+   Exception: User Management's user-archive passcode (an authenticated request) still expires after 45 seconds and has no daily limit, only the 30 s resend timer ([User Management epic](../../pages/epics/09-user-management.md), built for issue 607; [User Management: archive](../features/user-management.md#archive-put-user-managementuserarchive); [Service: order of effects](../features/flow/05-service.md#passcode-otp-flows)).
 
    Pointers: the feature docs, and [Service: passcode flows](../features/flow/05-service.md#passcode-otp-flows).
 3. **Order of effects.** The wrong-try counter is reset only after a successful send. A failed email send takes back only its own count with `decreaseUserActionAttempt`, never deleting the counter. A failed text still counts. Pointer: [Service: order of effects](../features/flow/05-service.md#passcode-otp-flows).
@@ -67,7 +67,8 @@ This standard states principles and links to the doc that owns the mechanics; it
    - phone passcodes: 4 a day per user;
    - the user-archive passcode: no daily limit, only its resend timer (authenticated; Passcodes 2);
    - wrong tries: 5 per code;
-   - sign in: 10 attempts then a 15-minute block per account (`authentication` config).
+   - sign in: 10 attempts then a 15-minute block per account (`authentication` config);
+   - password change while signed in (issue 607): 10 tries of the current password then a 15-minute block per account, on its own `PasswordChange` counter (`user-management` config). Only the holder of the account's access token can reach it, so it gives a stranger no lockout ([User Management](../features/user-management.md#sign-out-and-change-password-issue-607)).
 2. **Accepted:** anyone who knows an address can use up its daily codes, burn its waiting code, or keep its sign-in blocked. These are listed in the epics (Sign In gaps 1 and 3, the issue 607 known issues).
 3. **Open:** there is no per-IP or global rate limiting.
 
@@ -107,7 +108,7 @@ These are owned elsewhere; follow the linked docs.
 - **Tokens:**
   - The access token lasts 15 minutes and cannot be revoked.
   - Refresh (30 days) and reset-password (2 minutes) tokens are stored, revocable and audience-bound.
-  - Sign in and a forgot-password verify end every other session.
+  - Sign in, a forgot-password verify and the archive verify end every other session. Since issue 607, sign-out and the signed-in password change end it too, with the same `deleteAllUserTokens`; the access token in hand still works until it expires (user decision 7a).
   - [User Token Management](../features/user-token-management.md).
 - **Secrets:** deployed secrets come from Terraform `secret_vars` (`terraform/dev/gateway/app.tf`); see [Terraform](../project/terraform.md). See Part 2 for the placeholder defaults.
 

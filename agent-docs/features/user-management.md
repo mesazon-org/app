@@ -1,10 +1,10 @@
 # User Management
 
-Lets a signed-in person who has finished onboarding (`PhoneVerified`) read their own profile, change their full name, move to a new phone number after proving they own it with a texted one-time passcode (OTP), and archive (close) their own account. Product contract: [User Management epic](../../pages/epics/09-user-management.md) (issue 607).
+Lets a signed-in person who has finished onboarding (`PhoneVerified`) read their own profile, change their full name, move to a new phone number after proving they own it with a texted one-time passcode (OTP), archive (close) their own account, sign out, and change their password while signed in by giving the current one ([Sign out and change password](#sign-out-and-change-password-issue-607)). Product contract: [User Management epic](../../pages/epics/09-user-management.md) (issue 607).
 
 ## Status
 
-Issue 607 is complete: all six endpoints, the archived-user handling across the product, and the rename to `UserManagementRepository`/`UserManagementQueries`. Delivered in slices 1R (skeleton on `user_otp.data`), 2 (validation and persistence), 3 (profile, name and phone change), 4 round A (archived users everywhere), 4 follow-ups (missing-user suffix, removal of a non-current member → `403`), 4 round B (archive ask and verify), 5 (rename) and 6 (timestamp assertions and test titles).
+Issue 607 is complete: all eight endpoints, the archived-user handling across the product, and the rename to `UserManagementRepository`/`UserManagementQueries`. Delivered in slices 1R (skeleton on `user_otp.data`), 2 (validation and persistence), 3 (profile, name and phone change), 4 round A (archived users everywhere), 4 follow-ups (missing-user suffix, removal of a non-current member → `403`), 4 round B (archive ask and verify), 5 (rename) and 6 (timestamp assertions and test titles).
 
 Decisions the user reopened along the way, all reflected below:
 
@@ -19,10 +19,13 @@ Decisions the user reopened along the way, all reflected below:
 
 Not built, by product decision: cleaning up the rest of an archived user's data (memberships, passcodes, counters) and a notice when the phone number changes; see the epic's known gaps.
 
+**Built (issue 607, branch `607-sign-out`):** epic steps 7 (sign out) and 8 (change password), in three slices: the skeleton with every failing test, then the validator and sign-out, then the password change ([Sign out and change password](#sign-out-and-change-password-issue-607)).
+
 ## Scope
 
 - **Owns:** reading the person's own profile, changing their full name, the pending phone-number change with its passcode, switching the account's phone number once that passcode is verified, and archiving the account (`user_details.is_archived`).
-- **Does not own:** account creation and the first name/phone ([User Onboarding](user-onboarding.md), which also owns `OnboardStage`), the email address (cannot be changed anywhere), passwords ([User Forgot Password](user-forgot-password.md)).
+- **Also owns:** signing out, which ends the session, and changing the password while signed in by giving the current one, with its own wrong-try counter.
+- **Does not own:** account creation and the first name/phone ([User Onboarding](user-onboarding.md), which also owns `OnboardStage`), the email address (cannot be changed anywhere), setting the first password ([User Onboarding](user-onboarding.md)) and recovering a forgotten one ([User Forgot Password](user-forgot-password.md)), starting a session ([User Sign in](user-signin.md)) and renewing it ([User Token Management](user-token-management.md)).
 - **Never changes:** the onboard stage or roles. User Management never writes `onboard_stage` (user decision, issue 607): every write goes through `updateUserDetailsOptional` with no onboard stage. The account's `user_details` row stays at `PhoneVerified`. The archive sets `user_details.is_archived` and deletes all of the user's stored tokens; it touches no organization or membership.
 - Every request is about the person behind the access token. No endpoint takes a user ID, so nobody can address another account.
 
@@ -38,6 +41,8 @@ Service `UserManagementService` (`@simpleRestJson`, `@completedOnboardStage`, `@
 | PUT | `/user-management/user/phone-number/verify` | `UserManagementUserPhoneNumberVerifyPut` | 204 | BadRequest, ValidationError, Unauthorized, UnauthorizedOtp, Forbidden, Conflict, InternalServerError |
 | PUT | `/user-management/user/archive` | `UserManagementUserArchivePut` | 200 `{otpID, otpExpiresInSeconds, otpResendInSeconds}` | Unauthorized, Forbidden, TooManyRequests, InternalServerError |
 | PUT | `/user-management/user/archive/verify` | `UserManagementUserArchiveVerifyPut` | 204 | BadRequest, ValidationError, Unauthorized, UnauthorizedOtp, Forbidden, InternalServerError |
+| PUT | `/user-management/user/sign-out` (path: user answer 1a, issue 607) | `UserManagementUserSignOutPut` | 204 | Unauthorized, Forbidden, InternalServerError |
+| PUT | `/user-management/user/password` | `UserManagementUserPasswordPut` | 200 `{accessToken, accessTokenExpiresInSeconds, refreshToken}` | BadRequest, ValidationError, Unauthorized, Forbidden, TooManyRequests, InternalServerError |
 
 Shapes in `domain/UserManagement.smithy`:
 
@@ -260,6 +265,132 @@ Product rules: epic [step 5, ask](../../pages/epics/09-user-management.md#5-user
 
 The verify reuses `otp-verify-attempts-max-retries` (5) and `is-dev`. The notice-email defaults match the welcome email.
 
+## Sign out and change password (issue 607)
+
+Product rules: epic [step 7](../../pages/epics/09-user-management.md#7-user-signs-out) and [step 8](../../pages/epics/09-user-management.md#8-user-changes-their-password), rule 8 across the epic. User decisions, issue 607: 1a (sign-out only at `PhoneVerified`, in this service), 2a (a separate counter with sign in's numbers), 3a (wrong current password → `400 BAD_REQUEST_ERROR`), 4b (a new password equal to the current one is accepted), 5 (the person stays signed in with a new pair), 6a (the existing confirmation email, unchanged), 7a (the old access token works until it expires; no change to the shared auth check), 8a (change password deletes all stored tokens, then issues the new pair), and sign-out question 1a (the path). The rest is EM decisions, listed as such; the user may override them at the plan gate.
+
+Neither operation changes middleware, a Smithy trait or mixin, `AuthState` or the schema. Both inherit the service's `@completedOnboardStage` and `@httpBearerAuth`, so the gates are exactly those in [Endpoints](#endpoints): `401` (missing, invalid or expired access token, or a refresh or reset-password token sent as Bearer), `403` (stage not completed), `500` (missing or archived user), all before the body is read.
+
+### Contract
+
+- **Sign out:** `PUT /user-management/user/sign-out`, `UserManagementUserSignOutPut`, bodiless, no output, `204`. Errors `[Unauthorized, Forbidden, InternalServerError]`. `sign-out` is a state-transition segment on the person, like `archive`: repeating it leaves the same state ([Resource paths](../standards/smithy.md#resource-paths); user answer 1a, issue 607).
+- **Change password:** `PUT /user-management/user/password`, `UserManagementUserPasswordPut`, `200`. Errors `[BadRequest, ValidationError, Unauthorized, Forbidden, TooManyRequests, InternalServerError]`.
+  - `UserManagementUserPasswordPutRequest { @required passwordOld: String, @required passwordNew: String }`. The shape holds two passwords, so each takes a role qualifier after the noun ([Smithy names](../standards/smithy.md#names)). They are the epic's "Password Old" and "Password New". The replaced value is `passwordOld`, not `passwordCurrent` (user correction, issue 607; [Smithy names](../standards/smithy.md#names)).
+  - `UserManagementUserPasswordPutResponse { @required accessToken: String, @required accessTokenExpiresInSeconds: Long, @required refreshToken: String }`. It is its own shape, named for its operation, with the same members as `TokenRefreshPostResponse`.
+
+### Domain, config and errors
+
+- Domain request `UserManagementUserPasswordPutRequest(passwordOld: Password, passwordNew: Password)` in `UserManagement.scala`. No new newtype.
+- `ActionAttemptType.PasswordChange`: the password-change tries counter, the flow's name like `SignIn`. Stored as text in `user_action_attempt.action_attempt_type`; no schema change.
+- `ServiceError.BadRequestError.PasswordChangeInvalidCredentialsError(userID)`: a wrong current password. The existing `BadRequestError` branch of `HttpErrorHandler` answers `400 BAD_REQUEST_ERROR` with the fixed body.
+- `ServiceError.TooManyRequestsError.PasswordChangeTooManyAttemptsError(userID, actionAttemptType, blockDurationSeconds)`: the block, shaped like `AuthenticationTooManySignInAttempts`. The existing branch answers `429 TOO_MANY_REQUESTS_ERROR`.
+- No `HttpErrorHandler` change. Every message names the `userID`, never a password, a hash or the email.
+- Config, block `user-management`. These are separate keys (EM decision): sign in's `authentication` keys and forgot password's email keys are not reused, so each flow keeps its own numbers and names ([Scala naming](../standards/scala.md#naming), flow names). The counter keys use sign in's lockout naming (`-attempts-max`, `-attempts-block-duration`), not the daily cap's `-attempts-window`, because the block restarts on every try (user decision, issue 607, slice 1). Every override is optional, so Terraform needs no change.
+
+| Key | Default | Env override |
+|---|---|---|
+| `password-change-attempts-max` | `10` (counted tries before the block) | `USER_MANAGEMENT_PASSWORD_CHANGE_ATTEMPTS_MAX` |
+| `password-change-attempts-block-duration` | `15 minutes` (after the last try) | `USER_MANAGEMENT_PASSWORD_CHANGE_ATTEMPTS_BLOCK_DURATION` |
+| `send-password-change-confirmation-email-max-retries` | `5` | `USER_MANAGEMENT_SEND_PASSWORD_CHANGE_CONFIRMATION_EMAIL_MAX_RETRIES` |
+| `send-password-change-confirmation-email-retry-delay` | `100 milliseconds` | `USER_MANAGEMENT_SEND_PASSWORD_CHANGE_CONFIRMATION_EMAIL_RETRY_DELAY` |
+
+- `UserManagementService` gains the dependencies `PasswordService`, `JwtService` and `UserCredentialsRepository`, all already in `Main`'s graph (`ZLayer.derive`).
+- Validator `validatedUserManagementUserPasswordPutRequest`. Both fields use `validateRequiredFieldSensitive(…, Password.either)`, so a rejected value is recorded as `<redacted>` ([Security: logging](../standards/security.md#logging)).
+
+### PUT /user-management/user/sign-out
+
+1. `authState.get`.
+2. `userTokenRepository.deleteAllUserTokens(userID)`: the existing method used by sign in and the archive. It deletes every stored token of the user, the refresh token and any reset-password token.
+3. `204`.
+
+- Nothing else is read or written: no counter (sign in's or password change's), no passcode, no profile field, no membership, no email.
+- Signing out again while the access token is still valid deletes nothing and answers `204` (epic scenario 3). There is no special branch.
+- A failing delete → its `RepositoryError` (`500`).
+- After it, `/token/refresh` with the old refresh token gets the existing `401` "Refresh token not found in database". A reset-password token from before gets the reset step's missing-row `500` ([User Forgot Password](user-forgot-password.md#post-forgotpasswordreset)). The access token keeps working until it expires (15 minutes), because access verification never reads `user_token` (user decision 7a; [User Token Management](user-token-management.md)).
+
+### PUT /user-management/user/password
+
+The checks run in the epic's order, form → block → current password. The counter mechanics are exactly those of sign in ([User Sign in](user-signin.md) step 4).
+
+1. `authState.get`; validate. A failure → `400 ValidationError`, before any read; nothing is counted.
+   - `passwordOld` is checked against the same password rules as `passwordNew`, as sign in checks its password (EM decision). Every stored password was set under these rules, so a value that breaks them can never be right. It gets the uncounted `400 VALIDATION_ERROR`, not the counted `400 BAD_REQUEST_ERROR`.
+2. `userActionAttemptRepository.getAndIncreaseUserActionAttempt(userID, ActionAttemptType.PasswordChange)`: one atomic, row-locked call ([Security: concurrency](../standards/security.md#concurrency)). It returns the row as it was before this try (stored count one ahead), so `attempts` is this try's number and `updatedAt` is the previous try's time. Every try that passes the form is counted, including one made while blocked.
+3. `timeProvider.instantNow`. If `attempts > passwordChangeAttemptsMax` (10) **and** `updatedAt + passwordChangeAttemptsBlockDuration` (15 minutes) is after `instantNow` → `429` `PasswordChangeTooManyAttemptsError`, with no password checked. Tries 1 to 10 reach the check, and the 11th is refused while the 10th is under 15 minutes old. At exactly `updatedAt + 15 minutes` the block has lapsed. Each try restarts the 15 minutes, so the block lapses only after 15 minutes with no tries. A lapsed block lets one try through; if it is wrong, the next try within 15 minutes is refused again, as in sign in.
+4. `userCredentialsRepository.getUserCredentials(userID)`. `None` → `500 UnexpectedError("User credentials not found for userID: [<userID>]")`, still counted, as sign in does. Onboarding rules this out at `PhoneVerified`.
+5. `passwordService.verifyPassword(passwordOld, passwordHash)`. `false` → `400` `PasswordChangeInvalidCredentialsError`. It is counted, and nothing else changes: the tokens are kept and the person stays signed in.
+6. `userActionAttemptRepository.deleteUserActionAttempt(userID, ActionAttemptType.PasswordChange)`: the right password clears the count, right after it is verified, as in sign in. This is not best-effort: a failure is `500` with nothing changed and this try still counted.
+7. `userManagementRepository.getUserDetails(userID)` for the email. `None` → the type-forced `500` `User details not found for userID: [<userID>] or the user is archived`.
+8. `passwordService.hashPassword(passwordNew)`, before any write. A hashing failure (`PasswordServiceError`, `500`) changes nothing.
+9. `userTokenRepository.deleteAllUserTokens(userID)`: ends the session and a reset in progress (decision 8a).
+10. `userCredentialsRepository.updateUserCredentials(userID, passwordHash)`.
+11. `jwtService.generateAccessToken(userID)`, `jwtService.generateRefreshToken(userID)`, then `userTokenRepository.upsertUserToken(tokenID = refreshJwt.tokenID, userID, TokenType.RefreshToken, refreshJwt.expiresAt)`. This is the same sequence as `UserSignInService`, written inline, with no shared helper.
+12. `emailClient.sendPasswordChangeConfirmationEmail(email)`, retried with `Schedule.recurs(sendPasswordChangeConfirmationEmailMaxRetries) && Schedule.exponential(sendPasswordChangeConfirmationEmailRetryDelay)`. It is **best-effort**: a final failure is logged with `.catchAllCause(cause => ZIO.logErrorCause("Failed to send password change confirmation email for userID: [<userID>]", cause))` and never fails the request (decision 6a; the same template and subject as forgot password's reset).
+13. `200` with `accessToken`, `accessTokenExpiresInSeconds` (`accessJwt.expiresIn.toSeconds`) and `refreshToken`.
+
+- A new password equal to the current one takes the same path: hashed and saved again, a new session, the email sent (decision 4b). There is no comparison.
+- Never touched: the sign-in counter (in either direction), any passcode, memberships, and the profile.
+- **Not touched: a waiting forgot-password code** (product note A, issue 607). Epic rule 8 ends the reset-password token only, as at sign in, and says a waiting code still works. A forgot-password code that was emailed but not yet verified is stored under the email stand-in id, not the user's id, so neither step deletes it, exactly as sign in does not. Verifying it later still works within its 5 minutes: it issues a reset-password token and, as today, deletes all of the user's tokens, which ends the session this change or a later sign-in started ([User Forgot Password](user-forgot-password.md#post-forgotpasswordverify-otp)).
+- No minimum response time and no constant-work dummy check. The caller is already that account's session holder, and the `429`, `400 VALIDATION_ERROR` and `400 BAD_REQUEST_ERROR` differ by status anyway, so the sign-in timing rule (credentials `401`s that must look alike) does not apply ([Security: timing](../standards/security.md#timing)).
+- Only a holder of the account's access token can trigger this block, so unlike sign in's block it gives a stranger no way to lock the account.
+
+### Writes without one transaction (EM decision)
+
+Steps 9 to 11 are separate repository calls, because a feature's repository writes only its own tables ([Repository boundary](flow/04-repository.md#repository-boundary)). The archive verify does the same. **Tokens are deleted before the password changes**, so there is never a moment when the new password is set while an old, possibly stolen, refresh token still renews. Each partial failure answers `500`:
+
+- **Step 9 fails:** nothing changed. The count is already cleared.
+- **Step 10 fails:** the stored tokens are gone and the password is unchanged. The access token in hand still works, so the same request can be sent again.
+- **Step 11 fails:** the password changed and no new session exists. The person signs in with the new password. A retry that sends the old password as the current one gets the counted `400`.
+- **Step 12** never fails the request.
+
+### Races (accepted, no lock; EM decision)
+
+- **A refresh in flight** that read its token before step 9 and commits its rotation after step 9 leaves one renewable refresh token, as for sign in and the archive ([User Token Management](user-token-management.md)).
+- **Two simultaneous correct changes:** both pass the check. The last `updateUserCredentials` decides the password. The other request's new refresh token may be deleted by the later step 9, so that client's next refresh gets `401` and it signs in again.
+- **A sign-in, sign-out or password change racing another:** each deletes all stored tokens before issuing any, so at most the last one's session survives (single-session policy).
+- **Simultaneous tries:** the counter is atomic, so each gets a distinct number and a parallel burst cannot push more than 10 through the check.
+
+### Tests (written in the skeleton slice, all passing)
+
+- **Unit** `unit/validation/service/UserManagementRequestValidatorSpec`: the password request round-trips; both fields breaking the rules accumulate two field errors, `passwordOld` and `passwordNew`, with the values recorded as `<redacted>`.
+- **Integration:** none new. The existing `it/UserActionAttemptRepositorySpec` (the shared counter), `it/UserTokenRepositorySpec` (`deleteAllUserTokens`, `upsertUserToken`), `it/UserCredentialsRepositorySpec` (`updateUserCredentials`) and `it/EmailClientSpec` (the confirmation email) cover every call.
+- **Functional** `fun/UserManagementServiceSpec`: the context gains `PasswordService`, `JwtService` and `UserCredentialsRepository` mocks and the four config fields at their `application.conf` values.
+  - Sign out:
+    - `deleteAllUserTokens` once, then `204`, with nothing else called;
+    - a failing delete → `RepositoryError`.
+  - Change password, successes:
+    - the full call order above, with the email retried and then sent (`maxRetries + 1` calls);
+    - a new password equal to the current one;
+    - the last allowed try (returned attempts = max);
+    - the block lapsed at exactly `updatedAt + 15 minutes`;
+    - the email failing after every retry, still a success with the new pair.
+  - Change password, failures:
+    - blocked 1 ms before the lapse → `429` with no credentials read, even though the mock password would match;
+    - wrong current password → `400` `PasswordChangeInvalidCredentialsError`, with no clear, hash, token or credentials write;
+    - validation `400` with no counter call;
+    - missing credentials → `500` after the count;
+    - a failing `deleteAllUserTokens` → no credentials update;
+    - a failing `updateUserCredentials` after the token delete → no token issued, no email;
+    - a failing `upsertUserToken` → `500`, no email.
+- **Acceptance** `it/UserManagementApiSpec`, with `GatewayClient` methods `userManagementUserSignOutPut` and `userManagementUserPasswordPut`. In operation order:
+  - `PUT /user-management/user/sign-out`:
+    - the user's refresh and reset-password rows are deleted and another user's are kept, with the profile, passcodes and counters unchanged and no email;
+    - a user with no stored tokens → `204`;
+    - signing out again with the same access token → `204`.
+  - `PUT /user-management/user/password`, successes:
+    - one test for the whole success: the stored hash verifies with the new password and not the old one, `updated_at` moves, the old refresh and reset-password rows are gone, exactly one new `RefreshToken` row exists whose id is the returned refresh token's `jti`, the returned access token belongs to the user, the response timer equals the configured access lifetime, the `PasswordChange` counter is deleted and one email is sent ([one scenario, one test](../project/acceptance-testing.md#assertions));
+    - a new password equal to the current one;
+    - the last allowed try (counter seeded at max);
+    - the block lapsed (counter seeded above max, `updated_at` over 15 minutes ago);
+    - a `SignIn` counter seeded over its limit neither blocks the change nor is touched.
+  - `PUT /user-management/user/password`, rejections:
+    - `400 BadRequest` for a wrong current password: counter stored at 2, hash and tokens unchanged, no email;
+    - `429` with the right password while blocked: counted, hash and tokens unchanged, no email;
+    - `400 ValidationError` for a new password that breaks the rules, and, as its own test, for an old one that does: no counter row, nothing changed.
+  - The `"middleware"` section covers all eight endpoints in every gate. The not-onboarded and archived-user gates also seed the caller's refresh token and credentials and assert both are kept.
+  - Not over HTTP:
+    - The email failing ([Acceptance test gaps](../acceptance-test-gaps.md) entry 22).
+    - The old refresh token refused after sign-out or a change. That is proven in two parts, as for the archive: the rows are deleted here, and `UserTokenRefreshApiSpec`'s revocation case answers `401` (entry 23).
+
 ## Rename (last slice, user decision, issue 607)
 
 Done in slice 5: `UserDetailsRepository` → `UserManagementRepository` and `UserDetailsQueries` → `UserManagementQueries`, with every usage replaced. That covered:
@@ -274,14 +405,14 @@ It is a pure rename with no behaviour change. `UserDetailsRow`, the `user_detail
 ## Key files and config
 
 - Smithy: `backend/gateway/core/src/main/smithy/UserManagementService.smithy`, `.../smithy/domain/UserManagement.smithy`
-- Domain requests: `backend/domain/src/main/scala/io/mesazon/domain/gateway/UserManagement.scala` (`UserManagementUserPutRequest(fullName)`, `UserManagementUserPhoneNumberPutRequest(phoneNumber)`, `UserManagementUserPhoneNumberVerifyPutRequest(otpID, otp)`, `UserManagementUserArchiveVerifyPutRequest(otpID, otp)`); no new newtypes
+- Domain requests: `backend/domain/src/main/scala/io/mesazon/domain/gateway/UserManagement.scala` (`UserManagementUserPutRequest(fullName)`, `UserManagementUserPhoneNumberPutRequest(phoneNumber)`, `UserManagementUserPhoneNumberVerifyPutRequest(otpID, otp)`, `UserManagementUserArchiveVerifyPutRequest(otpID, otp)`, `UserManagementUserPasswordPutRequest(passwordOld, passwordNew)`); no new newtypes
 - Shared domain additions:
   - `OtpType.PhoneNumberChange` and `OtpType.UserArchive`;
-  - `ActionAttemptType.PhoneNumberChangeVerifyOTP`, `ActionAttemptType.PhoneNumberChangeRequest` and `ActionAttemptType.UserArchiveVerifyOTP`;
-  - `ServiceError.TooManyRequestsError` (`OtpResendNotAllowedError`, `OtpRequestLimitReachedError`) for the `429`;
+  - `ActionAttemptType.PhoneNumberChangeVerifyOTP`, `ActionAttemptType.PhoneNumberChangeRequest`, `ActionAttemptType.UserArchiveVerifyOTP` and `ActionAttemptType.PasswordChange`;
+  - `ServiceError.TooManyRequestsError` (`OtpResendNotAllowedError`, `OtpRequestLimitReachedError`, `PasswordChangeTooManyAttemptsError`) for the `429`, and `ServiceError.BadRequestError.PasswordChangeInvalidCredentialsError` for a wrong old password;
   - `UserOtpData` (`backend/domain/src/main/scala/io/mesazon/domain/gateway/UserOtpData.scala`: `enum UserOtpData { case PhoneNumberChange(phoneNumber: PhoneNumber) }`).
-- Validator: `validation/service/UserManagementRequestValidator.scala` (`validatedUserManagementUserPutRequest`, `validatedUserManagementUserPhoneNumberPutRequest`, `validatedUserManagementUserPhoneNumberVerifyPutRequest`, `validatedUserManagementUserArchiveVerifyPutRequest`; depends on `PhoneNumberDomainValidator`). The GET and the archive ask have no input and no validator.
-- Service: `service/UserManagementService.scala` (`.local`/`.observed`/`.live`), depending on `UserManagementConfig`, `AuthState`, `UserManagementRepository`, `UserOtpRepository`, `UserActionAttemptRepository`, `TwilioClient`, `TimeProvider`, `OtpGenerator` and `UserManagementRequestValidator`, plus `OrganizationManagementRepository` (the ownership check) and `EmailClient` (the archive passcode and notice) from slice 4. Emails: `clients/EmailClient.scala` with `twirl/UserArchiveOtpHTML.scala.html` and `twirl/UserArchivedHTML.scala.html`. It is wired in `Main.scala`, `HttpApp.externalSmithyRoutes` and the Smithy docs list.
+- Validator: `validation/service/UserManagementRequestValidator.scala` (`validatedUserManagementUserPutRequest`, `validatedUserManagementUserPhoneNumberPutRequest`, `validatedUserManagementUserPhoneNumberVerifyPutRequest`, `validatedUserManagementUserArchiveVerifyPutRequest`, `validatedUserManagementUserPasswordPutRequest`; depends on `PhoneNumberDomainValidator`). The GET, the archive ask and sign-out have no input and no validator.
+- Service: `service/UserManagementService.scala` (`.local`/`.observed`/`.live`), depending on `UserManagementConfig`, `AuthState`, `UserManagementRepository`, `UserOtpRepository`, `UserActionAttemptRepository`, `TwilioClient`, `TimeProvider`, `OtpGenerator` and `UserManagementRequestValidator`, plus `OrganizationManagementRepository` (the ownership check), `UserTokenRepository` (ending sessions) and `EmailClient` (the archive passcode and notice, and the password-change confirmation) from slice 4, and `UserCredentialsRepository`, `PasswordService` and `JwtService` for the password change. Emails: `clients/EmailClient.scala` with `twirl/UserArchiveOtpHTML.scala.html` and `twirl/UserArchivedHTML.scala.html`. It is wired in `Main.scala`, `HttpApp.externalSmithyRoutes` and the Smithy docs list.
 - Config: `config/UserManagementConfig.scala`, block `user-management` in `gateway/core/src/main/resources/application.conf`:
 
 | Key | Default | Env override |
@@ -296,11 +427,13 @@ It is a pure rename with no behaviour change. `UserDetailsRow`, the `user_detail
 | `phone-number-change-request-max-attempts` | `4` (passcode requests per window) | `USER_MANAGEMENT_PHONE_NUMBER_CHANGE_REQUEST_MAX_ATTEMPTS` |
 | `phone-number-change-request-attempts-window` | `24 hours` (from the window's first counted request) | `USER_MANAGEMENT_PHONE_NUMBER_CHANGE_REQUEST_ATTEMPTS_WINDOW` |
 
+The archive keys and the four password-change keys (`password-change-attempts-max`, `password-change-attempts-block-duration`, `send-password-change-confirmation-email-max-retries`, `send-password-change-confirmation-email-retry-delay`) are listed in their own sections ([Archive](#archive-put-user-managementuserarchive), [Sign out and change password](#sign-out-and-change-password-issue-607)).
+
 Every override is optional, so Terraform needs no change. The onboarding keys are separate: onboarding has its own `otp-phone-number-onboard-resend-at-offset` (30 s, counted forward from issue like this one) and its own daily limit keys and counter (`ActionAttemptType.PhoneNumberOnboardRequest`), so neither limit counts towards the other ([User Onboarding](user-onboarding.md#key-files)).
 
 ## Tests
 
-Built for the profile, name and phone-change endpoints (slices 1–3), for archived accounts (slice 4, round A) and for the archive endpoints (slice 4, round B). Each layer proves the rules listed.
+Built for the profile, name and phone-change endpoints (slices 1–3), for archived accounts (slice 4, round A), for the archive endpoints (slice 4, round B) and for sign-out and the password change (branch `607-sign-out`, listed in [their own section](#tests-written-in-the-skeleton-slice-all-passing)). Each layer proves the rules listed.
 
 - **Unit** `unit/validation/service/UserManagementRequestValidatorSpec.scala`: round-trip and accumulation for the name, phone-change and phone-verify validators (the archive verify validator is listed under round B). Phone edge cases stay in `PhoneNumberDomainValidatorSpec`.
 - **Integration**

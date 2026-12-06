@@ -13,6 +13,9 @@ import zio.*
 
 class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSmithyArbitraries {
 
+  private val passwordError =
+    "Should match ^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%#*^,?)(&._-])[A-Za-z\\d@$!%#*^,?)(&._-]{8,72}$"
+
   private val nonEmptyTrimmedError =
     "Should not have leading or trailing whitespaces & Should have a minimum length of 1 & Should have a maximum length of 255"
 
@@ -185,6 +188,49 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
           )
           _ = serviceError.message should not include "invalid-otp"
         } yield ()
+      }
+    }
+
+    "validatedUserManagementUserPasswordPutRequest" should {
+      "successfully validate a valid password change request" in withContext { context =>
+        import context.*
+
+        for {
+          userManagementUserPasswordPutRequest = arbitrarySample[UserManagementUserPasswordPutRequest]
+
+          userManagementUserPasswordPutRequestValidated <- userManagementRequestValidator
+            .validatedUserManagementUserPasswordPutRequest(
+              userManagementUserPasswordPutRequest.transformInto[smithy.UserManagementUserPasswordPutRequest]
+            )
+
+          _ = userManagementUserPasswordPutRequestValidated shouldBe userManagementUserPasswordPutRequest
+        } yield ()
+      }
+
+      "fail with a ValidationError accumulating the old and new password errors, redacting both values" in withContext {
+        context =>
+          import context.*
+
+          for {
+            userManagementUserPasswordPutRequestSmithy = smithy.UserManagementUserPasswordPutRequest(
+              passwordOld = "old-short",
+              passwordNew = "new-short",
+            )
+
+            validatedUserManagementUserPasswordPutRequestResult <- userManagementRequestValidator
+              .validatedUserManagementUserPasswordPutRequest(userManagementUserPasswordPutRequestSmithy)
+              .either
+            serviceError = validatedUserManagementUserPasswordPutRequestResult.left.value
+
+            _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
+              invalidFields = List(
+                InvalidFieldError("passwordOld", passwordError, List("<redacted>")),
+                InvalidFieldError("passwordNew", passwordError, List("<redacted>")),
+              )
+            )
+            _ = serviceError.message should not include "old-short"
+            _ = serviceError.message should not include "new-short"
+          } yield ()
       }
     }
   }

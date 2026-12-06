@@ -11,4 +11,5 @@ enum ActionAttemptType {
   case PhoneNumberChangeVerifyOTP
   case PhoneNumberChangeRequest
   case UserArchiveVerifyOTP
+  case PasswordChange
 }

@@ -72,6 +72,9 @@ object ServiceError {
         extends BadRequestError(s"request validation error ${invalidFields.mkString("[", ",", "]")}")
 
     case class OtpVerifyError(error: String) extends BadRequestError(error)
+
+    case class PasswordChangeInvalidCredentialsError(userID: UserID)
+        extends BadRequestError(s"Invalid current password for password change for userID: [$userID]")
   }
 
   object UnauthorizedError {
@@ -154,6 +157,14 @@ object ServiceError {
         otpRequestAllowedAt: Instant,
     ) extends TooManyRequestsError(
           s"OTP request limit of [$attemptsMax] reached for email: [$email] and otpType: [$otpType] until [$otpRequestAllowedAt]"
+        )
+
+    case class PasswordChangeTooManyAttemptsError(
+        userID: UserID,
+        actionAttemptType: ActionAttemptType,
+        blockDurationSeconds: Long,
+    ) extends TooManyRequestsError(
+          s"too many password change attempts for userID: [$userID] and action attempt type [$actionAttemptType], block for [$blockDurationSeconds] seconds"
         )
   }
 

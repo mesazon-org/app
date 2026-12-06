@@ -54,3 +54,19 @@ structure UserManagementUserArchiveVerifyPutRequest {
     @required
     otp: String
 }
+
+structure UserManagementUserPasswordPutRequest {
+    @required
+    passwordOld: String
+    @required
+    passwordNew: String
+}
+
+structure UserManagementUserPasswordPutResponse {
+    @required
+    accessToken: String
+    @required
+    accessTokenExpiresInSeconds: Long
+    @required
+    refreshToken: String
+}

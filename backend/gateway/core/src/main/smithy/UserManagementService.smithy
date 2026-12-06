@@ -22,6 +22,10 @@ service UserManagementService {
         UserManagementUserArchivePut
 
         UserManagementUserArchiveVerifyPut
+
+        UserManagementUserSignOutPut
+
+        UserManagementUserPasswordPut
     ]
 }
 
@@ -76,4 +80,20 @@ operation UserManagementUserArchiveVerifyPut {
         request: UserManagementUserArchiveVerifyPutRequest
     }
     errors: [BadRequest, ValidationError, Unauthorized, UnauthorizedOtp, Forbidden, InternalServerError]
+}
+
+@http(method: "PUT", uri: "/user-management/user/sign-out", code: 204)
+operation UserManagementUserSignOutPut {
+    errors: [Unauthorized, Forbidden, InternalServerError]
+}
+
+@http(method: "PUT", uri: "/user-management/user/password", code: 200)
+operation UserManagementUserPasswordPut {
+    input := {
+        @required
+        @httpPayload
+        request: UserManagementUserPasswordPutRequest
+    }
+    output: UserManagementUserPasswordPutResponse
+    errors: [BadRequest, ValidationError, Unauthorized, Forbidden, TooManyRequests, InternalServerError]
 }

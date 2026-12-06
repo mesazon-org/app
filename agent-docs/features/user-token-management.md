@@ -28,7 +28,7 @@ All tokens are signed JWTs (jjwt, HMAC via `JwtConfig.secretKey`, issuer claim r
 - Refresh and reset tokens carry a generated `tokenID` in `jti` and **must also exist in the `user_token` table** to be accepted, which makes them revocable and single-use. Deleting the row kills the token.
 - Verification failures from bad/expired JWTs map to `UnauthorizedError.FailedToVerifyJwt`; anything unexpected maps to `InternalServerError.JwtServiceError`.
 
-`user_token` rows are per (`tokenID`, `userID`, `tokenType`); sign-in and sign-up-verify call `deleteAllUserTokens(userID)` first, so a user has a single active refresh token.
+`user_token` rows are per (`tokenID`, `userID`, `tokenType`); sign-in and sign-up-verify call `deleteAllUserTokens(userID)` first, so a user has a single active refresh token. The forgot-password verify and the archive verify also call it. Issue 607 added two more callers: User Management's sign-out (`PUT /user-management/user/sign-out`) deletes all stored tokens and issues none, and its password change (`PUT /user-management/user/password`) deletes them before issuing a new access and refresh pair ([User Management](user-management.md#sign-out-and-change-password-issue-607)). Neither touches access tokens, which stay valid until they expire (user decision 7a).
 
 ## Endpoint (smithy, no header auth — the refresh token is the credential, in the body)
 
@@ -41,7 +41,7 @@ Defined in `backend/gateway/core/src/main/smithy/UserTokenService.smithy`.
 ### Flow (`UserTokenService.tokenRefreshPost`)
 1. Validate request (`UserTokenRequestValidator.validatedTokenRefreshPostRequest`).
 2. `jwtService.verifyRefreshToken` — checks signature, expiry, issuer, and `auth:refresh` audience; yields (`tokenID`, `userID`).
-3. The token row must exist in `user_token` → otherwise `UnauthorizedError.TokenFailedAuthorization` ("Refresh token not found in database"). This is how sign-in/sign-out-style revocation takes effect.
+3. The token row must exist in `user_token` → otherwise `UnauthorizedError.TokenFailedAuthorization` ("Refresh token not found in database"). This is how revocation by sign-in, the forgot-password verify, the archive and, once built, sign-out and the password change takes effect.
 4. **Rotation**: generate a new access + refresh JWT, then `upsertUserToken(..., tokenIDOptOld = Some(old))` — atomically replaces the old refresh row with the new one, so the old refresh token can never be used again.
 5. Response: new `refreshToken`, `accessToken`, `accessTokenExpiresInSeconds`.
 

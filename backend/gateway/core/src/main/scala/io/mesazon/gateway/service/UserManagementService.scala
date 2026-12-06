@@ -23,10 +23,13 @@ object UserManagementService {
       userActionAttemptRepository: UserActionAttemptRepository,
       organizationManagementRepository: OrganizationManagementRepository,
       userTokenRepository: UserTokenRepository,
+      userCredentialsRepository: UserCredentialsRepository,
       twilioClient: TwilioClient,
       emailClient: EmailClient,
       timeProvider: TimeProvider,
       otpGenerator: OtpGenerator,
+      passwordService: PasswordService,
+      jwtService: JwtService,
       userManagementRequestValidator: UserManagementRequestValidator,
   ) extends smithy.UserManagementService[ServiceTask] {
 
@@ -453,6 +456,94 @@ object UserManagementService {
               )
             )
       } yield ()
+
+    /** HTTP PUT /user-management/user/sign-out */
+    override def userManagementUserSignOutPut(): ServiceTask[Unit] =
+      for {
+        authedUser <- authState.get
+        _          <- userTokenRepository.deleteAllUserTokens(authedUser.userID)
+      } yield ()
+
+    /** HTTP PUT /user-management/user/password */
+    override def userManagementUserPasswordPut(
+        userManagementUserPasswordPutRequestSmithy: smithy.UserManagementUserPasswordPutRequest
+    ): ServiceTask[smithy.UserManagementUserPasswordPutResponse] =
+      for {
+        authedUser                           <- authState.get
+        userManagementUserPasswordPutRequest <- userManagementRequestValidator
+          .validatedUserManagementUserPasswordPutRequest(userManagementUserPasswordPutRequestSmithy)
+        userActionAttemptRow <- userActionAttemptRepository.getAndIncreaseUserActionAttempt(
+          authedUser.userID,
+          ActionAttemptType.PasswordChange,
+        )
+        instantNow <- timeProvider.instantNow
+        _          <- ZIO.when(
+          userActionAttemptRow.attempts.value > userManagementConfig.passwordChangeAttemptsMax &&
+            userActionAttemptRow.updatedAt.value
+              .plusSeconds(userManagementConfig.passwordChangeAttemptsBlockDuration.toSeconds)
+              .isAfter(instantNow)
+        )(
+          ZIO.fail(
+            ServiceError.TooManyRequestsError.PasswordChangeTooManyAttemptsError(
+              authedUser.userID,
+              ActionAttemptType.PasswordChange,
+              userManagementConfig.passwordChangeAttemptsBlockDuration.toSeconds,
+            )
+          )
+        )
+        userCredentialsRow <- userCredentialsRepository
+          .getUserCredentials(authedUser.userID)
+          .someOrFail(
+            ServiceError.InternalServerError.UnexpectedError(
+              s"User credentials not found for userID: [${authedUser.userID}]"
+            )
+          )
+        isPasswordOldVerified <- passwordService.verifyPassword(
+          userManagementUserPasswordPutRequest.passwordOld,
+          userCredentialsRow.passwordHash,
+        )
+        _ <- ZIO.unless(isPasswordOldVerified)(
+          ZIO.fail(ServiceError.BadRequestError.PasswordChangeInvalidCredentialsError(authedUser.userID))
+        )
+        _ <- userActionAttemptRepository.deleteUserActionAttempt(
+          authedUser.userID,
+          ActionAttemptType.PasswordChange,
+        )
+        userDetailsRow <- userManagementRepository
+          .getUserDetails(authedUser.userID)
+          .someOrFail(
+            ServiceError.InternalServerError.UnexpectedError(
+              s"User details not found for userID: [${authedUser.userID}] or the user is archived"
+            )
+          )
+        passwordHashNew <- passwordService.hashPassword(userManagementUserPasswordPutRequest.passwordNew)
+        _               <- userTokenRepository.deleteAllUserTokens(authedUser.userID)
+        _               <- userCredentialsRepository.updateUserCredentials(authedUser.userID, passwordHashNew)
+        accessJwt       <- jwtService.generateAccessToken(authedUser.userID)
+        refreshJwt      <- jwtService.generateRefreshToken(authedUser.userID)
+        _               <- userTokenRepository.upsertUserToken(
+          tokenID = refreshJwt.tokenID,
+          userID = authedUser.userID,
+          tokenType = TokenType.RefreshToken,
+          expiresAt = refreshJwt.expiresAt,
+        )
+        _ <- emailClient
+          .sendPasswordChangeConfirmationEmail(userDetailsRow.email)
+          .retry(
+            Schedule.recurs(userManagementConfig.sendPasswordChangeConfirmationEmailMaxRetries) && Schedule
+              .exponential(userManagementConfig.sendPasswordChangeConfirmationEmailRetryDelay)
+          )
+          .catchAllCause(cause =>
+            ZIO.logErrorCause(
+              s"Failed to send password change confirmation email for userID: [${authedUser.userID}]",
+              cause,
+            )
+          )
+      } yield smithy.UserManagementUserPasswordPutResponse(
+        accessToken = accessJwt.accessToken.value,
+        accessTokenExpiresInSeconds = accessJwt.expiresIn.toSeconds,
+        refreshToken = refreshJwt.refreshToken.value,
+      )
   }
 
   private def observed(
@@ -508,6 +599,20 @@ object UserManagementService {
           userManagementService.userManagementUserArchiveVerifyPut(
             userManagementUserArchiveVerifyPutRequestSmithy
           )
+        )
+
+      /** HTTP PUT /user-management/user/sign-out */
+      override def userManagementUserSignOutPut(): Task[Unit] =
+        HttpErrorHandler.errorResponseHandler(
+          userManagementService.userManagementUserSignOutPut()
+        )
+
+      /** HTTP PUT /user-management/user/password */
+      override def userManagementUserPasswordPut(
+          userManagementUserPasswordPutRequestSmithy: smithy.UserManagementUserPasswordPutRequest
+      ): Task[smithy.UserManagementUserPasswordPutResponse] =
+        HttpErrorHandler.errorResponseHandler(
+          userManagementService.userManagementUserPasswordPut(userManagementUserPasswordPutRequestSmithy)
         )
     }
 

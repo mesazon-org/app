@@ -104,6 +104,8 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
     JsonCodecMaker.make[smithy.UserManagementUserPhoneNumberVerifyPutRequest]
   given JsonValueCodec[smithy.UserManagementUserArchiveVerifyPutRequest] =
     JsonCodecMaker.make[smithy.UserManagementUserArchiveVerifyPutRequest]
+  given JsonValueCodec[smithy.UserManagementUserPasswordPutRequest] =
+    JsonCodecMaker.make[smithy.UserManagementUserPasswordPutRequest]
 
   given JsonValueCodec[smithy.CustomerType] = new JsonValueCodec[smithy.CustomerType] {
     override def decodeValue(in: JsonReader, default: smithy.CustomerType): smithy.CustomerType = {
@@ -334,6 +336,8 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
     JsonCodecMaker.make[smithy.UserManagementUserPhoneNumberPutResponse]
   given JsonValueCodec[smithy.UserManagementUserArchivePutResponse] =
     JsonCodecMaker.make[smithy.UserManagementUserArchivePutResponse]
+  given JsonValueCodec[smithy.UserManagementUserPasswordPutResponse] =
+    JsonCodecMaker.make[smithy.UserManagementUserPasswordPutResponse]
 
   private def asJsonErrorUnit[E: JsonValueCodec]: ResponseAs[Either[E, Unit]] =
     asEither(asJsonAlways[E].map(_.fold(e => throw e, identity)), ignore)
@@ -1278,6 +1282,34 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
         )
       )
       .response(asJsonErrorUnit[E])
+      .send(sttpBackend)
+
+  def userManagementUserSignOutPut[E: JsonValueCodec](
+      accessTokenOpt: Option[AccessToken]
+  ): Task[Response[Either[E, Unit]]] =
+    basicRequest
+      .put(externalUri.addPath("user-management", "user", "sign-out"))
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonErrorUnit[E])
+      .send(sttpBackend)
+
+  def userManagementUserPasswordPut[E: JsonValueCodec](
+      userManagementUserPasswordPutRequest: smithy.UserManagementUserPasswordPutRequest,
+      accessTokenOpt: Option[AccessToken],
+  ): Task[Response[Either[E, smithy.UserManagementUserPasswordPutResponse]]] =
+    basicRequest
+      .put(externalUri.addPath("user-management", "user", "password"))
+      .body(asJson(userManagementUserPasswordPutRequest))
+      .pipe(request =>
+        accessTokenOpt.fold(request)(accessToken =>
+          request.header(HeaderNames.Authorization, s"Bearer ${accessToken.value}")
+        )
+      )
+      .response(asJsonEitherOrFail[E, smithy.UserManagementUserPasswordPutResponse])
       .send(sttpBackend)
 }
 
