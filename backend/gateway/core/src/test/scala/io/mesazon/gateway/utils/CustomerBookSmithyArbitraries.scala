@@ -56,10 +56,22 @@ trait CustomerBookSmithyArbitraries extends CustomerBookDomainArbitraries, IronR
     for {
       organizationID                   <- Arbitrary.arbitrary[OrganizationID]
       customerBookUniquenessGetRequest <- Arbitrary.arbitrary[CustomerBookUniquenessGetRequest]
-    } yield customerBookUniquenessGetRequest
-      .into[smithy.CustomerBookUniquenessGetInput]
-      .withFieldConst(_.organizationID, organizationID.value)
-      .transform
+    } yield smithy.CustomerBookUniquenessGetInput(
+      organizationID = organizationID.value,
+      name = customerBookUniquenessGetRequest.customerNameUniquenessCheck.map(_.name.value),
+      customerType = customerBookUniquenessGetRequest.customerNameUniquenessCheck.map(
+        _.customerType.transformInto[smithy.CustomerType]
+      ),
+      customerID = customerBookUniquenessGetRequest.customerNameUniquenessCheck
+        .flatMap(_.customerID)
+        .orElse(customerBookUniquenessGetRequest.customerBusinessContactFullNameUniquenessCheck.map(_.customerID))
+        .map(_.value),
+      businessContactFullName = customerBookUniquenessGetRequest.customerBusinessContactFullNameUniquenessCheck
+        .map(_.businessContactFullName.value),
+      customerBusinessContactID = customerBookUniquenessGetRequest.customerBusinessContactFullNameUniquenessCheck
+        .flatMap(_.customerBusinessContactID)
+        .map(_.value),
+    )
   )
 
 }

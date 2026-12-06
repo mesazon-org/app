@@ -175,6 +175,9 @@ type CustomerTaxID = CustomerTaxID.T
 object CustomerVatID extends RefinedType[String, NonEmptyTrimmed]
 type CustomerVatID = CustomerVatID.T
 
+object CustomerBusinessContactFullName extends RefinedType[String, NonEmptyTrimmed]
+type CustomerBusinessContactFullName = CustomerBusinessContactFullName.T
+
 object CustomerBusinessContactRole extends RefinedType[String, NonEmptyTrimmed]
 type CustomerBusinessContactRole = CustomerBusinessContactRole.T
 

@@ -960,6 +960,7 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
   def catalogueItemUniquenessGet[E: JsonValueCodec](
       nameOpt: Option[String],
       skuOpt: Option[String],
+      labelOpt: Option[String],
       catalogueItemIDOpt: Option[CatalogueItemID],
       catalogueItemVariantIDOpt: Option[CatalogueItemVariantID],
       organizationIDOpt: Option[OrganizationID],
@@ -970,8 +971,11 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
     )(name => externalUri.addPath("catalogue", "item", "uniqueness").addParam("name", name))
     val catalogueItemUniquenessUriWithSku =
       skuOpt.fold(catalogueItemUniquenessUriWithName)(sku => catalogueItemUniquenessUriWithName.addParam("sku", sku))
-    val catalogueItemUniquenessUriWithItemID = catalogueItemIDOpt.fold(catalogueItemUniquenessUriWithSku)(
-      catalogueItemID => catalogueItemUniquenessUriWithSku.addParam("catalogueItemID", catalogueItemID.value.toString)
+    val catalogueItemUniquenessUriWithLabel = labelOpt.fold(catalogueItemUniquenessUriWithSku)(label =>
+      catalogueItemUniquenessUriWithSku.addParam("label", label)
+    )
+    val catalogueItemUniquenessUriWithItemID = catalogueItemIDOpt.fold(catalogueItemUniquenessUriWithLabel)(
+      catalogueItemID => catalogueItemUniquenessUriWithLabel.addParam("catalogueItemID", catalogueItemID.value.toString)
     )
     val catalogueItemUniquenessUri =
       catalogueItemVariantIDOpt.fold(catalogueItemUniquenessUriWithItemID)(catalogueItemVariantID =>
@@ -1144,6 +1148,8 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
       nameOpt: Option[String],
       customerTypeOpt: Option[smithy.CustomerType],
       customerIDOpt: Option[CustomerID],
+      businessContactFullNameOpt: Option[String],
+      customerBusinessContactIDOpt: Option[CustomerBusinessContactID],
       organizationIDOpt: Option[OrganizationID],
       accessTokenOpt: Option[AccessToken],
   ): Task[Response[Either[E, smithy.CustomerBookUniquenessGetResponse]]] = {
@@ -1153,9 +1159,19 @@ case class GatewayClient(config: GatewayClientConfig, sttpBackend: Backend[Task]
     val customerBookUniquenessUriWithType = customerTypeOpt.fold(customerBookUniquenessUriWithName)(customerType =>
       customerBookUniquenessUriWithName.addParam("customerType", customerType.stringValue)
     )
-    val customerBookUniquenessUri = customerIDOpt.fold(customerBookUniquenessUriWithType)(customerID =>
+    val customerBookUniquenessUriWithCustomerID = customerIDOpt.fold(customerBookUniquenessUriWithType)(customerID =>
       customerBookUniquenessUriWithType.addParam("customerID", customerID.value.toString)
     )
+    val customerBookUniquenessUriWithBusinessContactFullName =
+      businessContactFullNameOpt.fold(customerBookUniquenessUriWithCustomerID)(businessContactFullName =>
+        customerBookUniquenessUriWithCustomerID.addParam("businessContactFullName", businessContactFullName)
+      )
+    val customerBookUniquenessUri =
+      customerBusinessContactIDOpt.fold(customerBookUniquenessUriWithBusinessContactFullName)(
+        customerBusinessContactID =>
+          customerBookUniquenessUriWithBusinessContactFullName
+            .addParam("customerBusinessContactID", customerBusinessContactID.value.toString)
+      )
 
     basicRequest
       .get(customerBookUniquenessUri)

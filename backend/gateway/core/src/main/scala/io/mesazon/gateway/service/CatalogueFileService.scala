@@ -59,6 +59,8 @@ object CatalogueFileService {
 
     private inline val SkuProperty = "sku"
 
+    private inline val LabelProperty = "label"
+
     private inline val SellingUnitProperty = "sellingUnit"
 
     private inline val PriceProperty = "price"
@@ -132,12 +134,14 @@ object CatalogueFileService {
         catalogueItemVariantAIExtract: CatalogueItemVariantAIExtract,
         catalogueItemVariantIndex: Int,
         catalogueItemVariantSkuCounts: Map[String, Int],
+        catalogueItemVariantLabelCounts: Map[CatalogueItemVariantLabel, Int],
     ): CatalogueItemFieldsComputed = {
       lazy val sellingUnitFieldInfo =
         FieldInfo.fromPathSegments(VariantsProperty, catalogueItemVariantIndex, SellingUnitProperty)
       lazy val currencyFieldInfo =
         FieldInfo.fromPathSegments(VariantsProperty, catalogueItemVariantIndex, PriceProperty, CurrencyProperty)
-      lazy val skuFieldInfo = FieldInfo.fromPathSegments(VariantsProperty, catalogueItemVariantIndex, SkuProperty)
+      lazy val skuFieldInfo   = FieldInfo.fromPathSegments(VariantsProperty, catalogueItemVariantIndex, SkuProperty)
+      lazy val labelFieldInfo = FieldInfo.fromPathSegments(VariantsProperty, catalogueItemVariantIndex, LabelProperty)
 
       (
         inferredFields = Option
@@ -163,6 +167,12 @@ object CatalogueFileService {
                 .exists(_ > SingleOccurrenceCount)
             )
           )(skuFieldInfo)
+          .toList ++ Option
+          .when(
+            catalogueItemVariantAIExtract.label.exists(catalogueItemVariantLabel =>
+              catalogueItemVariantLabelCounts.get(catalogueItemVariantLabel).exists(_ > SingleOccurrenceCount)
+            )
+          )(labelFieldInfo)
           .toList,
       )
     }
@@ -172,12 +182,16 @@ object CatalogueFileService {
         catalogueItemNameCounts: Map[CatalogueItemName, Int],
         catalogueItemVariantSkuCounts: Map[String, Int],
     ): CatalogueItemFieldsComputed = {
+      val catalogueItemVariantLabelCounts = catalogueItemAIExtract.variants
+        .flatMap(_.label)
+        .groupMapReduce(identity)(_ => SingleOccurrenceCount)(_ + _)
       val catalogueItemVariantFieldsComputed = catalogueItemAIExtract.variants.zipWithIndex.map {
         case (catalogueItemVariantAIExtract, catalogueItemVariantIndex) =>
           computeCatalogueItemVariantFields(
             catalogueItemVariantAIExtract,
             catalogueItemVariantIndex,
             catalogueItemVariantSkuCounts,
+            catalogueItemVariantLabelCounts,
           )
       }
 

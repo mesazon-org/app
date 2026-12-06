@@ -33,6 +33,7 @@ Every request in this epic names the organization it applies to, and only touche
 5. A customer may have any number of email addresses and phone numbers. Each business contact has at most one email address and one phone number, and no address.
 6. A customer has no address, exactly one address marked as both shipping and billing, or exactly two addresses, one shipping and one billing in either order. Whenever addresses are sent, anything else is rejected: three or more, two of the same type, a single shipping-only or billing-only address, or a both-purposes address alongside another.
 7. Every customer, person or business, has exactly one language: English, Greek or Russian (see **Customer language** below). It is English unless another one is chosen. Business contacts have no language. *Before this round, customers had no language (nothing is stored live yet; user decision).*
+8. A business contact's full name must be unique among that business's active contacts, compared exactly as written, with capital letters counting, so `Maria Georgiou` and `maria georgiou` are different names. Contacts at different businesses may share a name, and archiving a contact frees its name. *Before issue 607, a business could have any number of contacts with the same full name (user decision).*
 
 #### Non-functional
 
@@ -110,6 +111,7 @@ Unlike the earlier epics, these steps are not a single journey. They are the sta
 | 13. User leaves the language out | - Stored as English (`en`) |
 | 14. User gives any other language value, such as `fr`, `EN` or `en-GB` | - Rejected and nothing is stored |
 | 15. User gives a person or a business a tax ID, a VAT ID, or both, in any country's format, such as `12345678L` and `CY12345678L` | - Each is stored as given, separately - Neither is checked for a format or for being unique |
+| 16. User gives two contacts at the same business the same full name | - Rejected as a conflict and nothing is stored (functional rule 8) - Names that differ only in capital letters are different - Contacts at different businesses, including in one batch, may share a name - *Before issue 607, both contacts were stored* |
 
 #### Requirements
 
@@ -121,6 +123,7 @@ Unlike the earlier epics, these steps are not a single journey. They are the sta
 6. Adding several customers at once succeeds completely or not at all.
 7. Every address text field is optional. Missing or null values are absent. Supplied values must contain 1–255 characters with no leading or trailing whitespace; empty or whitespace-only values are rejected for that field. An address must contain at least one non-empty text field, its type is required, and together the addresses must be an allowed combination (functional rule 6).
 8. The language is optional, and must be exactly `en`, `el` or `ru` when given; other capitalisation and regional forms such as `en-GB` are rejected. Left out, it is English (`en`). This holds for one person, one business, and every customer in a mixed batch.
+9. The contacts given with a business must have different full names (functional rule 8); a clash is a conflict, like a taken customer name. *(Issue 607.)*
 
 #### Request / Response / Outcome
 
@@ -246,7 +249,7 @@ Adding one person or one business returns only the new customer's identifier. A 
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - A language other than `en`, `el` or `ru`, including `EN` or `en-GB`; rejected before other field errors are reported |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes - The organization is archived |
-| 409 | `CONFLICT_ERROR` | - A customer of this kind already has that name |
+| 409 | `CONFLICT_ERROR` | - A customer of this kind already has that name - Two contacts given with one business have the same full name |
 | 500 | `INTERNAL_SERVER_ERROR` | - The person does not belong to the organization - Unexpected error |
 
 ### 2. User Browses the Customer Book
@@ -419,6 +422,8 @@ Nothing changes. This step only reads.
 | 11. User changes a missing or archived business | - Nothing happens, and the change is reported as successful |
 | 12. A contact ID is repeated in either list, or appears in both update and archive lists | - Rejected with a validation error before any change is stored |
 | 13. User changes a customer's language, or leaves it out | - A supplied `en`, `el` or `ru` replaces it - Left out, it stays as it was - It cannot be cleared, and any other value is rejected with nothing stored |
+| 14. User adds or renames a business contact to a full name another active contact at that business already has, or gives two contacts in the same change the same name | - Rejected as a conflict and nothing is stored (functional rule 8) - Archived contacts do not count - *Before issue 607, the change was stored* |
+| 15. In one change, user archives or renames a contact and gives its old name to another contact, such as archiving the old `Maria Georgiou` while adding a new one, or renaming `John` to `Jon` and `Jon` to `John` | - Accepted, because only the result of the whole change counts - Rejected as a conflict only when two active contacts of that business still share a name afterwards - *Issue 607, user decision* |
 
 #### Requirements
 
@@ -432,6 +437,7 @@ Nothing changes. This step only reads.
 8. A missing, archived, or foreign contact referenced for update rejects the whole business update. A missing, archived, or foreign contact named for archive is ignored, matching the catalogue's update and archive behavior.
 9. Contact IDs must be unique within each list and across the update and archive lists. Duplicate or overlapping IDs are rejected before any write.
 10. The language is an optional replacement field for both kinds, like the name: leaving it out keeps it, a supplied `en`, `el` or `ru` replaces it, and it can never be cleared.
+11. A business's active contacts must have different full names once the whole change is applied (functional rule 8). Within one business update, a name freed by archiving or renaming one contact may be given to another contact in the same change; a clash that remains afterwards, including one between two contacts in the change, is rejected as a conflict. Only one business is updated at a time; adding several customers at once frees no name, so a clash there is always a conflict. *(Issue 607, user decision.)*
 
 #### Request / Response / Outcome
 
@@ -500,7 +506,7 @@ Response is empty. A successful change answers with nothing but a success status
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - A language other than `en`, `el` or `ru`, including `EN` or `en-GB`; rejected before other field errors are reported |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes - The organization is archived |
-| 409 | `CONFLICT_ERROR` | - An active customer of this kind already has that name |
+| 409 | `CONFLICT_ERROR` | - An active customer of this kind already has that name - An active contact at this business already has that full name, or two contacts in the change share it |
 | 500 | `INTERNAL_SERVER_ERROR` | - The person does not belong to the organization - A contact named for update is missing, archived, or belongs to another business - Unexpected error |
 
 ### 5. User Manages a Business's Contacts
@@ -523,6 +529,8 @@ Response is empty. A successful change answers with nothing but a success status
 | 7. User archives a contact that is missing, archived, or belongs to another business | - Nothing changes for that contact and the request still succeeds |
 | 8. User manages contacts on an archived or missing business | - Nothing happens, and it is reported as successful - See [gap 2](#2-changes-to-an-archived-customer-are-silently-discarded) |
 | 9. A contact ID is repeated in either list, or appears in both update and archive lists | - Rejected with a validation error before any change is stored |
+| 10. User adds or renames a contact to a full name another active contact at that business already has, or gives two contacts in the same change the same name | - Rejected as a conflict and no change is stored (functional rule 8) - A name used only by archived contacts is free - Names that differ only in capital letters are different - *Before issue 607, the change was stored* |
+| 11. In one change, user archives or renames a contact and gives its old name to another contact | - Accepted, because only the result of the whole change counts (step 4 requirement 11) - *Issue 607, user decision* |
 
 #### Requirements
 
@@ -533,6 +541,7 @@ Response is empty. A successful change answers with nothing but a success status
 5. All contact changes and business-field changes in one update are applied atomically.
 6. Archiving a business keeps its contacts and their states.
 7. Contact IDs are unique within each list and across the update and archive lists.
+8. A business's active contacts have different full names (functional rule 8). *(Issue 607.)*
 
 #### Request / Response / Outcome
 
@@ -575,6 +584,7 @@ Response is empty.
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - A language other than `en`, `el` or `ru`, including `EN` or `en-GB`; rejected before other field errors are reported |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes - The organization is archived |
+| 409 | `CONFLICT_ERROR` | - An active contact at this business already has that full name, or two contacts in the change share it |
 | 500 | `INTERNAL_SERVER_ERROR` | - The person does not belong to the organization - A contact named for update is missing, archived, or belongs to another business - Unexpected error |
 
 ### 6. User Archives a Customer
@@ -629,6 +639,7 @@ Response is empty, whether the customer was archived just now, was already archi
 **Who can reach this step: any user of the organization.**
 
 - Before adding or renaming a customer, the user may check whether the name is available for that kind of customer.
+- While updating a business, the user may also use the same check to ask whether a contact's full name is free among that business's active contacts, on its own or together with the customer's name. *(Issue 607, user decision.)*
 - The check reserves nothing. A later add or update can still lose a race and return a conflict.
 
 #### Business Scenarios
@@ -640,8 +651,15 @@ Response is empty, whether the customer was archived just now, was already archi
 | 3. A customer of the other kind uses the name | - The name is still reported as free |
 | 4. Only archived customers use the name | - The name is reported as free |
 | 5. User checks the current name while updating that customer | - The current customer is ignored, so the name is reported as free unless another active customer of the same kind uses it |
-| 6. User omits the name or customer kind, or supplies an invalid name | - The request is rejected with a validation error |
+| 6. User sends neither a name nor a contact full name, sends a name without the customer kind, or supplies an invalid name | - The request is rejected with a validation error - When neither a name nor a contact full name is sent, both are named - *Before issue 607, the name and kind were always required* |
 | 7. User supplies an unknown customer kind | - The request is rejected while the request is read |
+| 8. User checks a contact's full name, naming the business, and another active contact there has exactly that name | - The contact name is reported as taken - Capital letters count, so `maria georgiou` is free when only `Maria Georgiou` is taken |
+| 9. Only archived contacts of that business, or contacts of other businesses, have the contact name | - The contact name is reported as free |
+| 10. User checks a contact's current name while renaming that contact, giving the contact's identifier | - That contact is ignored, so the contact name is reported as free unless another active contact of the business has it |
+| 11. The customer identifier matches no active business of this organization: missing, archived, a person, or another organization's | - The contact name is reported as free - The request is not rejected |
+| 12. User sends a contact full name without the customer identifier, or an invalid contact full name | - The request is rejected with a validation error |
+| 13. User sends a customer kind without a name, or a contact identifier without a contact full name | - The request is rejected with a validation error naming the field sent on its own |
+| 14. User checks a business's name and one of its contact names together while updating that business | - Each is answered separately: the name check ignores the business itself, and the contact check compares against that business's active contacts |
 
 #### Requirements
 
@@ -650,22 +668,31 @@ Response is empty, whether the customer was archived just now, was already archi
 3. Archived customers do not reserve names.
 4. An optional customer identifier excludes that customer from the check, for use while updating.
 5. The check does not reserve the name or change stored data.
+6. The same check also answers for a contact's full name, using the contact-name rule of adding and updating (functional rule 8): exact match, capital letters counting, among the active contacts of the business named by the customer identifier. *(Issue 607, user decision.)*
+7. At least one of the name and the contact full name must be sent; when neither is, both are named in the validation response. The kind is required whenever a name is sent. Each result is returned only when its own value was sent. *Before issue 607, the name and customer kind were always required and the name result was always returned.*
+8. The customer identifier means the customer being updated: it is left out of the name check, as today, and it names the business for the contact check, where it is required. An optional contact identifier leaves that contact out of the contact check, for use while renaming it. A customer kind sent without a name, or a contact identifier sent without a contact full name, is rejected with a validation error naming that field. A customer identifier sent with only a name stays valid.
+9. A new business that is not saved yet has no stored contacts, so there is nothing to check; clashes inside the form are the app's to spot. Both checks look only at what is saved: a name being freed and reused within the same unsaved change can show as taken, while saving that change is accepted ([step 4](#4-user-updates-a-customer) requirement 11).
 
 #### Request / Response / Outcome
 
 **Request**
 
+The contact-name fields were added in issue 607.
+
 | **Field Name** | **Type** | **Constraint** | **Required** | **Description** |
 | --- | --- | --- | --- | --- |
-| Name | `String` | 1–255 characters, trimmed | ✅ | The person or business name to check |
-| Customer Type | `CustomerType` | `Individual` or `Business` | ✅ | Which kind of customer to check |
-| Customer ID | `UUID` | Canonical 36-character form | ❌ | The customer being renamed, which is ignored by the check |
+| Name | `String` | 1–255 characters, trimmed. Required unless Business Contact Full Name is sent (always required before issue 607) | ❌ | The person or business name to check |
+| Customer Type | `CustomerType` | `Individual` or `Business`. Required whenever Name is sent and rejected without Name (always required before issue 607) | ❌ | Which kind of customer to check |
+| Customer ID | `UUID` | Canonical 36-character form; required when Business Contact Full Name is sent | ❌ | The customer being renamed, which the name check ignores; for the contact check, the business whose active contacts are compared |
+| Business Contact Full Name | `String` | 1–255 characters, trimmed; comparison counts capital letters | ❌ | A contact's full name to check at the business |
+| Customer Business Contact ID | `UUID` | Canonical 36-character form; rejected without Business Contact Full Name | ❌ | The contact being renamed, which the contact check ignores |
 
 **Response**
 
 | **Field Name** | **Type** | **Constraint** | **Required** | **Description** |
 | --- | --- | --- | --- | --- |
-| Is Name Unique | `Boolean` | — | ✅ | Whether an active customer of this kind already uses the name |
+| Is Name Unique | `Boolean` | Present only when a name was sent (always present before issue 607) | ❌ | Whether an active customer of this kind already uses the name |
+| Is Business Contact Full Name Unique | `Boolean` | Present only when a contact full name was sent | ❌ | Whether the contact name is free among the business's active contacts |
 
 **Outcome**
 
@@ -676,7 +703,7 @@ Nothing changes and the check reserves nothing.
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - The customer kind is not `Individual` or `Business` |
-| 400 | `VALIDATION_ERROR` | - The name or customer kind is missing, or the name is invalid |
+| 400 | `VALIDATION_ERROR` | - Neither a name nor a contact full name was sent, with both named; a name was sent without the customer kind; a customer kind was sent without a name; a contact full name was sent without the customer identifier; a contact identifier was sent without a contact full name; or the name or contact full name is invalid |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | - The person does not belong to the organization - Unexpected error |
@@ -752,6 +779,7 @@ This step helps a business move its existing customer list into the product quic
 | 48. The source does not state the language, and the name is in Latin letters, mixes Greek and Cyrillic, or is absent, such as `Andreas Georgiou` or a candidate without a name | - English (`en`) - The note `Language set to English by default` - Never listed as an inferred field and never marks the candidate - Nothing else is used as a clue: not the address, email, phone code or contacts' names (user decision) |
 | 49. The source states a language other than English, Greek or Russian, such as French, `de` or `uk` | - English (`en`), without looking at the name - The note `Language <language> not supported, English used`, where `<language>` is the language's English name, such as `Language German not supported, English used` for `de` or `Language Ukrainian not supported, English used` for `uk`; when the AI cannot tell which language the value means, it writes the value as printed - Not listed as an inferred field and never marks the candidate |
 | 50. A person's or business's entry shows a tax number, a VAT number, or both, such as `TIC: 12345678L` and `VAT No: CY12345678L` | - The label or column, matched to our field names, alone decides: a VAT label gives the VAT ID, a tax label gives the tax ID - The value's shape never decides, so `Tax ID: CY10203040X` is a tax ID - Each is copied exactly as printed (requirement 32) - A number labelled only as tax or only as VAT goes into that field only - A number whose label does not say which, or with no label, goes into both, so `Tax/VAT: 10012345A` gives tax ID `10012345A` and VAT ID `10012345A`, unless the processing message says otherwise |
+| 51. Two contacts of the same business candidate have exactly the same full name, as written when adding a customer (capital letters count) | - Each contact's name is listed as a duplicate field, with its position, and the business is marked as needing attention - They are not merged - Contacts without a name are never duplicates - Contacts of different business candidates are never compared - Never compared with contacts already in the book - *Before issue 607, contacts were never duplicates (user decision)* |
 
 #### Requirements
 
@@ -760,7 +788,7 @@ This step helps a business move its existing customer list into the product quic
 3. Whether a phone number is real for its country, and whether an email meets the full email standard, is only checked by the system when a candidate is actually added, although the AI already leaves out a phone number that plainly cannot be real (requirement 19; user decision); until then an email is returned as read, not lower-cased. A candidate's addresses are always an allowed combination (functional rule 6), because the system sets their number and types (requirement 16). The first email and the first phone number in each of a candidate's lists are marked as the default by the system, so the exactly-one-default rule never fails.
 4. When no name at all can be read, a name may be worked out from an email, listed as an inferred field, noted by the AI, and counted as an ordinary candidate that does not need attention: a person's or a contact's name from an email that plainly looks like a person's name, which means the part before the @ splits into plausible name parts (so `ap.dse` does not; user decision), never a role mailbox or a meaningless address; a business's own name from the company domain of one of its own emails, never a free email provider, a meaningless or generic domain, or a contact's email. Never when any part of the name was readable, unless the processing message asks for it (requirement 24); a name worked out at the message's request is listed as inferred but gets no note (requirement 21).
 5. An entry is one original customer row of a file, or one visible entry of an image, and counts once as processed when it gives at least one candidate, with or without a name. The info notes are, in order, `Processed <processed> of <total> entries`, then `Candidates created <count>` only when the candidates differ from the processed entries, then `Empty rows (<count>) at [<rows>]` and `Unidentified rows (<count>) at [<rows>]` only when they have rows, using the row numbers the person sees in their own file (the label row is row 1). The total is processed plus empty plus unidentified entries, so a file with 347 rows below the label row, one of them empty, reads `Processed 346 of 347 entries`. An image has no empty rows, and its row positions are the AI's top-to-bottom estimate, starting at 1. A PDF is treated as an image: it has no empty rows, and its positions are the AI's estimate counted straight through all its pages. An unidentified row has content but no readable name or usable customer detail, or, in an image, is an entry too unclear to return.
-6. Candidates of the same kind whose names are exactly the same, with capital letters counting as they do when a customer is added, are each marked as needing attention across the whole image or file, but never compared with customers already in the book. Only candidates with a name are compared.
+6. Candidates of the same kind whose names are exactly the same, with capital letters counting as they do when a customer is added, are each marked as needing attention across the whole image or file, but never compared with customers already in the book. Only candidates with a name are compared. Within one business candidate, contacts whose full names are exactly the same, with capital letters counting as they do when a business is added (functional rule 8), are each listed as duplicates and mark the business; only contacts with a name are compared, and never with contacts of another candidate or already in the book. *The contact part was added in issue 607.*
 7. Only PNG, JPEG or WEBP images, PDFs, and files genuinely readable as CSV or Excel (`.xls` or `.xlsx`) are accepted, up to 20 MB, with no limit on the number of rows. Typed and scanned PDFs are both read, always in the same way as an image. A PDF's pages are not counted or checked: one the AI service cannot read fails the request with a server error.
 8. The file's name is required, 1–255 trimmed characters, and must end in `.png`, `.jpg`, `.jpeg`, `.webp`, `.pdf`, `.csv`, `.xls` or `.xlsx` matching the actual file, ignoring capitalisation, or the request is rejected with `400 BAD_REQUEST_ERROR` and the file is never sent to the AI. When the content matches no recognisable type, a `.pdf` name is trusted and the AI service decides (scenario 41).
 9. Nothing is ever kept — no customer, no contact, and no copy of the image or file — and a candidate only becomes a customer once added through [step 1](#1-user-adds-a-customer).
@@ -771,8 +799,8 @@ This step helps a business move its existing customer list into the product quic
 14. Large spreadsheets are read in groups of up to 100 rows, up to 4 groups at a time, and if any group fails the whole read fails with no partial candidates.
 15. An address is returned when at least one of its five text fields has content, even if it is partial, with a note for missing or unclear fields; an address whose five fields are all blank is left out, and a candidate with none left keeps an empty address list.
 16. The AI marks each address as shipping or billing as best it can, and the system keeps the first two non-empty ones: one alone is `ShippingAndBilling`; two stay as marked when they are one `Shipping` and one `Billing`, in either order, and otherwise the first becomes `Shipping` and the second `Billing`. Each address left out gets one note, `Address left out: <value>`, using its first non-empty field of address line 1, address line 2, city, postal code and country, in that order; setting a type adds no note.
-17. Every candidate lists its inferred fields (worked out rather than read), its missing fields (absent), and its duplicate fields (its name matches another candidate of the same kind in the same upload), each as a path to that value in the candidate, listed under **FieldInfo** below. The client uses each path to mark the matching input red (missing or duplicate) or yellow (inferred).
-18. A candidate needs attention when it has any missing or duplicate field: its name is missing (requirement 26) or duplicated (requirement 6), a contact's name is missing, or a phone number, its own or a contact's, has no country code. Inferred fields never mark a candidate.
+17. Every candidate lists its inferred fields (worked out rather than read), its missing fields (absent), and its duplicate fields (its name matches another candidate of the same kind in the same upload, or a contact's name matches another contact of the same business candidate), each as a path to that value in the candidate, listed under **FieldInfo** below. The client uses each path to mark the matching input red (missing or duplicate) or yellow (inferred).
+18. A candidate needs attention when it has any missing or duplicate field: its name is missing (requirement 26) or duplicated (requirement 6), a contact's name is missing or duplicated (requirement 6), or a phone number, its own or a contact's, has no country code. Inferred fields never mark a candidate.
 19. A country code written with the number, such as `+357` or `00357`, or in its own dialling-code column, counts as read, and the phone is kept when code and number together can be real. A number with no code gets one worked out from context, listed as an inferred field; when none can be worked out, it is kept with no code and the note `Country code is missing`, and a code with no number is left out with `Phone number is missing` (scenario 25; user decision). When the clues agree, the note is `Country code taken from <source>`, always worded "Country code", never "Phone country code". A basis from the entry itself, such as its own address or the number's own format, is noted on the customer, in pictures and PDFs as in spreadsheets; only a basis shared by the whole source, `the country used across the <source>`, is written once in the general notes, and a candidate gets its own basis note only when its basis differs from that shared note (user decision). *In round 2, a number with no `+` or `00` always got a code, and in pictures and PDFs an address basis could be noted once at top level.* When the clues conflict, the AI still gives its most plausible code, trusting the number's length and format and the country used across the source or the processing message over the address, with the note `Country code <code> guessed, the address is in <country>`, such as `Country code +357 guessed, the address is in Greece`. A number that plainly cannot be real, because its first group is not a real country code or its digit count is impossible for its code, is left out entirely with the note `Phone number left out, not a real number` (scenario 25; user decision). A code worked out from the processing message is listed as inferred but gets no basis note (requirement 21). *Before this round, a number was kept without a code when no country was plausible, a non-country prefix had no rule, and the notes were worded freely, such as `Country code +357 guessed, but the city is in Greece`. In the first reading-consistency round, a non-country prefix kept all its digits with the note `Phone country code could not be determined`, and basis notes were repeated on each candidate (user decisions).*
 20. A detail that cannot be read is left out and noted, and never marks a candidate: an unreadable email, a phone number whose number cannot be read, or an address whose five text fields are all empty. An email, phone number, tax ID or VAT ID is returned only when every character can be read clearly; if any part is smudged, overwritten, hidden by glare, cut off or uncertain, it is left out with a note such as `Phone number could not be fully read`, never returned in part, because a partial value would fail validation later. Details the source does not show, such as empty cells or columns, are simply absent. Partial addresses and addresses left out because only two are kept never mark a candidate either. A detail left out at the processing message's request is meant to be absent rather than missing, but today a dropped country code or name is still reported missing ([gap 7](#7-a-detail-dropped-on-request-is-still-reported-missing)).
 21. Each candidate's extraction notes are the AI's short observations, such as `Email could not be fully read`, plus one system note per address left out, in this order: about the candidate, about its addresses, the left-out address notes, then about each contact; they are never de-duplicated. Every note the AI writes, here and in the general extraction notes, has at most ten words, one point (in a left-out line note, the quoted text does not count toward the ten words, while the words around it stay within them; user decision), plain everyday words and no semicolon, such as `Country code taken from the other numbers`. No note, on a candidate or in the general extraction notes, ever mentions the processing message, quotes it, answers it, or says what it changed, apart from the one fixed note in requirement 24.
@@ -904,7 +932,7 @@ The details follow the same field rules as **CustomerBookBusinessPostRequest** (
 | Customer Business Contacts | `CustomerBusinessContactCandidate[]` | Left out when empty; best-effort | ❌ | People inside the business, when the source identifies them. See **CustomerBusinessContactCandidate** below |
 | Inferred Fields | `FieldInfo[]` | Left out when empty | ❌ | Details of the business or its contacts worked out rather than read. See **FieldInfo** above |
 | Missing Fields | `FieldInfo[]` | Left out when empty | ❌ | Details of the business or its contacts that are absent and must be supplied before adding |
-| Duplicate Fields | `FieldInfo[]` | Left out when empty | ❌ | Details that match another business candidate in the same upload |
+| Duplicate Fields | `FieldInfo[]` | Left out when empty | ❌ | Details that match another business candidate in the same upload, or a contact's name that matches another contact of this business |
 | Needs Attention | `Boolean` | True exactly when Missing Fields or Duplicate Fields is non-empty | ✅ | Whether the user must fix something before adding |
 | Extraction Notes | `String[]` | Left out when empty; plain strings, one point each, no bullet prefix | ❌ | The AI's own observations about the business, then about each of its addresses, then a note for each address left out, then the AI's observations about each contact |
 
@@ -917,14 +945,14 @@ The details follow the same field rules as **CustomerBookBusinessPostRequest** (
 | Email | `String` | Shaped like `name@domain.tld`, with no spaces; max 255 characters; the full email standard is checked only when added (requirement 3) | ❌ | The contact's email, when readable; one that cannot be read is left out and noted |
 | Phone Number | `CustomerPhoneNumberCandidate` | — | ❌ | The contact's phone number, when its number is readable; its country code may be absent, which marks the business |
 
-Examples: `Processed 12 of 16 entries`, `Empty rows (2) at [3, 5]`, and `Unidentified rows (2) at [7, 11]` are separate info notes; one row reads `Empty rows (1) at [6]` or `Unidentified rows (1) at [7]`. When the processing message turns 346 entries into 440 candidates, the notes read `Processed 346 of 347 entries`, `Candidates created 440` and `Empty rows (1) at [6]`. An image with 3 candidates and two entries it could not read reads `Processed 3 of 5 entries` and `Unidentified rows (2) at [4, 9]`. `The image is cropped` belongs in the general extraction notes, and `An email address could not be read` in a candidate's extraction notes, as does `Address left out: 12 Main Street` for a third address with line 1 `12 Main Street` and city `Nicosia`, or `Address left out: Nicosia` for one with only a city. A business whose name matches another business candidate lists `/businessName` as a duplicate field; a person without a name lists `/fullName` as a missing field; a business whose second contact has no name lists `/customerBusinessContacts/1/fullName` as a missing field; a person whose first phone number's country code was worked out from their address lists `/phoneNumbers/0/phoneNumber/phoneCountryCode` as an inferred field, and so does a person whose 8-digit number `96334221` was given `+357` even though their city is `Θεσσαλονίκη`, with a note saying the code is a guess that does not match the city. Only missing and duplicate fields mark a candidate as needing attention; inferred fields and notes never do.
+Examples: `Processed 12 of 16 entries`, `Empty rows (2) at [3, 5]`, and `Unidentified rows (2) at [7, 11]` are separate info notes; one row reads `Empty rows (1) at [6]` or `Unidentified rows (1) at [7]`. When the processing message turns 346 entries into 440 candidates, the notes read `Processed 346 of 347 entries`, `Candidates created 440` and `Empty rows (1) at [6]`. An image with 3 candidates and two entries it could not read reads `Processed 3 of 5 entries` and `Unidentified rows (2) at [4, 9]`. `The image is cropped` belongs in the general extraction notes, and `An email address could not be read` in a candidate's extraction notes, as does `Address left out: 12 Main Street` for a third address with line 1 `12 Main Street` and city `Nicosia`, or `Address left out: Nicosia` for one with only a city. A business whose name matches another business candidate lists `/businessName` as a duplicate field; a business whose first and third contacts are both `Maria Georgiou` lists `/customerBusinessContacts/0/fullName` and `/customerBusinessContacts/2/fullName` as duplicate fields (not built yet), while `Maria Georgiou` and `maria georgiou` are not duplicates; a person without a name lists `/fullName` as a missing field; a business whose second contact has no name lists `/customerBusinessContacts/1/fullName` as a missing field; a person whose first phone number's country code was worked out from their address lists `/phoneNumbers/0/phoneNumber/phoneCountryCode` as an inferred field, and so does a person whose 8-digit number `96334221` was given `+357` even though their city is `Θεσσαλονίκη`, with a note saying the code is a guess that does not match the city. Only missing and duplicate fields mark a candidate as needing attention; inferred fields and notes never do.
 
 **Outcome**
 
 - Nothing is stored: no customer, no contact, no processing message, and no copy of the image or file. The response is not remembered either.
 - The image or file is read by an outside AI service and not kept afterwards.
 - A missing, malformed or mismatched file name, or a processing message over 2,000 characters, stops the request before the file is sent to the AI.
-- Each candidate shows which of its details were worked out, which are missing (a name, a contact's name, or a phone country code), and whether its name is duplicated, so the user can fix it first, and its notes explain anything that was left out. An entry with usable details but no readable name still comes back, without a name, for the user to complete.
+- Each candidate shows which of its details were worked out, which are missing (a name, a contact's name, or a phone country code), and whether its name, or a contact's name, is duplicated, so the user can fix it first, and its notes explain anything that was left out. An entry with usable details but no readable name still comes back, without a name, for the user to complete.
 - Using a candidate means adding it through [step 1](#1-user-adds-a-customer), like anything typed in by hand, where every check is made.
 - The first info note shows when entries were missed — say `Processed 3 of 4 entries` — and the row notes point straight to them; for an image or PDF the positions are the AI's best estimate. A `Candidates created` note appears only when the number of candidates differs from the entries processed.
 

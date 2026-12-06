@@ -457,7 +457,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
           arbitrarySample[CustomerBusinessContactInsert]
         val customerBusinessContactUpdate = CustomerBusinessContactUpdate(
           arbitrarySample[CustomerBusinessContactID],
-          Some(arbitrarySample[CustomerFullName]),
+          Some(arbitrarySample[CustomerBusinessContactFullName]),
           Some(Some(arbitrarySample[CustomerBusinessContactRole])),
           Some(None),
           None,
@@ -946,7 +946,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
     }
 
     "customerBookUniquenessGet" should {
-      "successfully pass the complete validated name check and return its result" in new TestContext {
+      "successfully pass the complete validated name check and return only its result" in new TestContext {
         val organizationID = arbitrarySample[OrganizationID]
         val customerName   = arbitrarySample[CustomerName]
         val customerType   = arbitrarySample[CustomerType]
@@ -967,10 +967,74 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
             Some(customerType.transformInto[smithy.CustomerType]),
             customerIDOpt.map(_.value),
           )
-          .zioValue shouldBe smithy.CustomerBookUniquenessGetResponse(isNameUnique = isNameUnique)
+          .zioValue shouldBe smithy.CustomerBookUniquenessGetResponse(isNameUnique = Some(isNameUnique))
       }
 
-      "fail with a ValidationError before repository access when name and customer type are absent" in new TestContext {
+      "successfully pass the validated business contact full name check and return only its result" in new TestContext {
+        val organizationID                  = arbitrarySample[OrganizationID]
+        val customerID                      = arbitrarySample[CustomerID]
+        val customerBusinessContactFullName = arbitrarySample[CustomerBusinessContactFullName]
+        val customerBusinessContactIDOpt    = Some(arbitrarySample[CustomerBusinessContactID])
+        val isBusinessContactFullNameUnique = arbitrarySample[Boolean]
+
+        customerBookRepositoryMock.isUniqueCustomerBusinessContactFullName
+          .expects(organizationID, customerID, customerBusinessContactFullName, customerBusinessContactIDOpt)
+          .returningZIO(isBusinessContactFullNameUnique)
+          .once()
+
+        val customerBookService = buildCustomerBookService
+
+        customerBookService
+          .customerBookUniquenessGet(
+            organizationID.value,
+            None,
+            None,
+            Some(customerID.value),
+            Some(customerBusinessContactFullName.value),
+            customerBusinessContactIDOpt.map(_.value),
+          )
+          .zioValue shouldBe smithy.CustomerBookUniquenessGetResponse(
+          isBusinessContactFullNameUnique = Some(isBusinessContactFullNameUnique)
+        )
+      }
+
+      "successfully run the name check, then the business contact full name check with the same customer ID" in new TestContext {
+        val organizationID                  = arbitrarySample[OrganizationID]
+        val customerName                    = arbitrarySample[CustomerName]
+        val customerType                    = arbitrarySample[CustomerType]
+        val customerID                      = arbitrarySample[CustomerID]
+        val customerBusinessContactFullName = arbitrarySample[CustomerBusinessContactFullName]
+        val isNameUnique                    = arbitrarySample[Boolean]
+        val isBusinessContactFullNameUnique = arbitrarySample[Boolean]
+
+        inSequence(
+          customerBookRepositoryMock.isUniqueCustomerName
+            .expects(organizationID, customerName, customerType, Some(customerID))
+            .returningZIO(isNameUnique)
+            .once(),
+          customerBookRepositoryMock.isUniqueCustomerBusinessContactFullName
+            .expects(organizationID, customerID, customerBusinessContactFullName, None)
+            .returningZIO(isBusinessContactFullNameUnique)
+            .once(),
+        )
+
+        val customerBookService = buildCustomerBookService
+
+        customerBookService
+          .customerBookUniquenessGet(
+            organizationID.value,
+            Some(customerName.value),
+            Some(customerType.transformInto[smithy.CustomerType]),
+            Some(customerID.value),
+            Some(customerBusinessContactFullName.value),
+          )
+          .zioValue shouldBe smithy.CustomerBookUniquenessGetResponse(
+          isNameUnique = Some(isNameUnique),
+          isBusinessContactFullNameUnique = Some(isBusinessContactFullNameUnique),
+        )
+      }
+
+      "fail with a ValidationError before repository access when neither a name nor a business contact full name is sent" in new TestContext {
         val organizationID      = arbitrarySample[OrganizationID]
         val customerBookService = buildCustomerBookService
 
@@ -978,20 +1042,25 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
           .customerBookUniquenessGet(organizationID.value, None, None, None)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", "Name must be provided", Seq.empty),
-            InvalidFieldError("customerType", "Customer type must be provided", Seq.empty),
+            InvalidFieldError("name", "At least one of name or businessContactFullName must be provided", Seq.empty),
+            InvalidFieldError(
+              "businessContactFullName",
+              "At least one of name or businessContactFullName must be provided",
+              Seq.empty,
+            ),
           )
         )
       }
 
-      "fail with a RepositoryError and propagate it unchanged" in new TestContext {
-        val organizationID = arbitrarySample[OrganizationID]
-        val customerName   = arbitrarySample[CustomerName]
-        val customerType   = arbitrarySample[CustomerType]
-        val customerIDOpt  = Option.empty[CustomerID]
+      "fail with a RepositoryError from the name check, propagate it unchanged and skip the business contact full name check" in new TestContext {
+        val organizationID                  = arbitrarySample[OrganizationID]
+        val customerName                    = arbitrarySample[CustomerName]
+        val customerType                    = arbitrarySample[CustomerType]
+        val customerID                      = arbitrarySample[CustomerID]
+        val customerBusinessContactFullName = arbitrarySample[CustomerBusinessContactFullName]
 
         customerBookRepositoryMock.isUniqueCustomerName
-          .expects(organizationID, customerName, customerType, customerIDOpt)
+          .expects(organizationID, customerName, customerType, Some(customerID))
           .failingZIO(repositoryError)
           .once()
 
@@ -1002,7 +1071,31 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
             organizationID.value,
             Some(customerName.value),
             Some(customerType.transformInto[smithy.CustomerType]),
-            customerIDOpt.map(_.value),
+            Some(customerID.value),
+            Some(customerBusinessContactFullName.value),
+          )
+          .zioError shouldBe repositoryError
+      }
+
+      "fail with a RepositoryError from the business contact full name check and propagate it unchanged" in new TestContext {
+        val organizationID                  = arbitrarySample[OrganizationID]
+        val customerID                      = arbitrarySample[CustomerID]
+        val customerBusinessContactFullName = arbitrarySample[CustomerBusinessContactFullName]
+
+        customerBookRepositoryMock.isUniqueCustomerBusinessContactFullName
+          .expects(organizationID, customerID, customerBusinessContactFullName, None)
+          .failingZIO(repositoryError)
+          .once()
+
+        val customerBookService = buildCustomerBookService
+
+        customerBookService
+          .customerBookUniquenessGet(
+            organizationID.value,
+            None,
+            None,
+            Some(customerID.value),
+            Some(customerBusinessContactFullName.value),
           )
           .zioError shouldBe repositoryError
       }

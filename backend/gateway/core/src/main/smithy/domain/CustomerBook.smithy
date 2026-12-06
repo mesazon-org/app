@@ -246,6 +246,6 @@ structure CustomerBookSummaryGetResponse {
 }
 
 structure CustomerBookUniquenessGetResponse {
-    @required
     isNameUnique: Boolean
+    isBusinessContactFullNameUnique: Boolean
 }

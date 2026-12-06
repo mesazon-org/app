@@ -104,12 +104,36 @@ trait CatalogueDomainArbitraries extends GatewayArbitraries {
     for {
       name                      <- Arbitrary.arbitrary[CatalogueItemName]
       sku                       <- Arbitrary.arbitrary[CatalogueItemVariantSku]
-      catalogueItemIDOpt        <- Gen.option(Arbitrary.arbitrary[CatalogueItemID])
+      label                     <- Arbitrary.arbitrary[CatalogueItemVariantLabel]
+      catalogueItemID           <- Arbitrary.arbitrary[CatalogueItemID]
+      catalogueItemIDOpt        <- Gen.option(Gen.const(catalogueItemID))
       catalogueItemVariantIDOpt <- Gen.option(Arbitrary.arbitrary[CatalogueItemVariantID])
       request                   <- Gen.oneOf(
-        CatalogueItemUniquenessGetRequest(Some(name), None, catalogueItemIDOpt, catalogueItemVariantIDOpt),
-        CatalogueItemUniquenessGetRequest(None, Some(sku), catalogueItemIDOpt, catalogueItemVariantIDOpt),
-        CatalogueItemUniquenessGetRequest(Some(name), Some(sku), catalogueItemIDOpt, catalogueItemVariantIDOpt),
+        CatalogueItemUniquenessGetRequest(Some(name), None, None, catalogueItemIDOpt, catalogueItemVariantIDOpt),
+        CatalogueItemUniquenessGetRequest(None, Some(sku), None, catalogueItemIDOpt, catalogueItemVariantIDOpt),
+        CatalogueItemUniquenessGetRequest(Some(name), Some(sku), None, catalogueItemIDOpt, catalogueItemVariantIDOpt),
+        CatalogueItemUniquenessGetRequest(None, None, Some(label), Some(catalogueItemID), catalogueItemVariantIDOpt),
+        CatalogueItemUniquenessGetRequest(
+          Some(name),
+          None,
+          Some(label),
+          Some(catalogueItemID),
+          catalogueItemVariantIDOpt,
+        ),
+        CatalogueItemUniquenessGetRequest(
+          None,
+          Some(sku),
+          Some(label),
+          Some(catalogueItemID),
+          catalogueItemVariantIDOpt,
+        ),
+        CatalogueItemUniquenessGetRequest(
+          Some(name),
+          Some(sku),
+          Some(label),
+          Some(catalogueItemID),
+          catalogueItemVariantIDOpt,
+        ),
       )
     } yield request
   )

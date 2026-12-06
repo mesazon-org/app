@@ -153,7 +153,11 @@ create table customer_business_contact
     is_archived                  boolean     not null,
     primary key (organization_id, customer_id, customer_business_contact_id),
     foreign key (organization_id, customer_id)
-        references customer (organization_id, customer_id)
+        references customer (organization_id, customer_id),
+    constraint uq_customer_business_contact_full_name
+        exclude using btree (organization_id with =, customer_id with =, full_name with =)
+        where (is_archived = false)
+        deferrable initially immediate
 );
 
 create type catalogue_item_status as enum ('Active', 'Inactive');
@@ -201,15 +205,19 @@ create table catalogue_item_variant
         check ((price_amount is null) = (price_currency is null)),
     foreign key (organization_id, catalogue_item_id)
         references catalogue_item (organization_id, catalogue_item_id)
-        on delete restrict
+        on delete restrict,
+    constraint uq_catalogue_item_variant_label
+        exclude using btree (organization_id with =, catalogue_item_id with =, label with =)
+        where (is_archived = false and label is not null)
+        deferrable initially immediate,
+    constraint uq_catalogue_item_variant_sku
+        exclude using btree (organization_id with =, (lower(sku)) with =)
+        where (is_archived = false and sku is not null)
+        deferrable initially immediate
 );
 
 create index idx_catalogue_item_variant_item
     on catalogue_item_variant (organization_id, catalogue_item_id);
-
-create unique index uq_catalogue_item_variant_sku
-    on catalogue_item_variant (organization_id, lower(sku))
-    where is_archived = false and sku is not null;
 
 create table waha_user
 (

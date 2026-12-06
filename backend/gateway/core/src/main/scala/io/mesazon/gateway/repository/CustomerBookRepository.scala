@@ -84,6 +84,13 @@ trait CustomerBookRepository {
       customerType: CustomerType,
       customerIDOpt: Option[CustomerID],
   ): IO[ServiceError, Boolean]
+
+  def isUniqueCustomerBusinessContactFullName(
+      organizationID: OrganizationID,
+      customerID: CustomerID,
+      businessContactFullName: CustomerBusinessContactFullName,
+      customerBusinessContactIDOpt: Option[CustomerBusinessContactID],
+  ): IO[ServiceError, Boolean]
 }
 
 object CustomerBookRepository {
@@ -95,8 +102,10 @@ object CustomerBookRepository {
       idGenerator: IDGenerator,
   ) extends CustomerBookRepository {
 
-    private val uniqueConstraintViolationMessage: PartialFunction[String, String] = { case "uq_customer_name" =>
-      "A customer with the given name already exists in this organization"
+    private val uniqueConstraintViolationMessage: PartialFunction[String, String] = {
+      case "uq_customer_name" => "A customer with the given name already exists in this organization"
+      case "uq_customer_business_contact_full_name" =>
+        "A business contact with the given full name already exists for this business"
     }
 
     private def mergeCustomerBusinessContactUpdateInputs(
@@ -368,6 +377,14 @@ object CustomerBookRepository {
                   customerBusinessContactRowsOpt.getOrElse(Nil),
                   updatedAt,
                 )
+                _ <- ZIO.foreach(NonEmptyList.fromList(customerBusinessContactArchiveIDs))(customerBusinessContactIDs =>
+                  customerBookQueries.archiveCustomerBusinessContactRows(
+                    organizationID,
+                    customerID,
+                    customerBusinessContactIDs,
+                    updatedAt,
+                  )
+                )
                 _ <- ZIO.foreach(customerBusinessContactRowsUpdatedNonEmptyOpt)(
                   customerBusinessContactRowsUpdatedNonEmpty =>
                     customerBookQueries.updateCustomerBusinessContactRows(
@@ -377,14 +394,6 @@ object CustomerBookRepository {
                     )
                 )
                 _ <- customerBookQueries.insertCustomerBusinessContactRows(customerBusinessContactRowsInsert)
-                _ <- ZIO.foreach(NonEmptyList.fromList(customerBusinessContactArchiveIDs))(customerBusinessContactIDs =>
-                  customerBookQueries.archiveCustomerBusinessContactRows(
-                    organizationID,
-                    customerID,
-                    customerBusinessContactIDs,
-                    updatedAt,
-                  )
-                )
               } yield ()
           }
         } yield customerBusinessDetailsRowUpdatedOpt
@@ -541,6 +550,28 @@ object CustomerBookRepository {
           )
         )
 
+    override def isUniqueCustomerBusinessContactFullName(
+        organizationID: OrganizationID,
+        customerID: CustomerID,
+        businessContactFullName: CustomerBusinessContactFullName,
+        customerBusinessContactIDOpt: Option[CustomerBusinessContactID],
+    ): IO[ServiceError, Boolean] =
+      database
+        .transactionOrWiden(
+          customerBookQueries.isUniqueCustomerBusinessContactFullName(
+            organizationID,
+            customerID,
+            businessContactFullName,
+            customerBusinessContactIDOpt,
+          )
+        )
+        .mapError(e =>
+          ServiceError.InternalServerError.RepositoryError(
+            s"Failed to check business contact full name uniqueness for organizationID: [$organizationID], customerID: [$customerID], businessContactFullName: [$businessContactFullName], customerBusinessContactIDOpt: [$customerBusinessContactIDOpt]",
+            e,
+          )
+        )
+
   }
 
   case class CustomerEmailEntryInput(
@@ -554,7 +585,7 @@ object CustomerBookRepository {
   )
 
   case class CustomerBusinessContactInput(
-      fullName: CustomerFullName,
+      fullName: CustomerBusinessContactFullName,
       role: Option[CustomerBusinessContactRole],
       email: Option[CustomerEmail],
       phoneNumber: Option[CustomerPhoneNumber],
@@ -562,7 +593,7 @@ object CustomerBookRepository {
 
   case class CustomerBusinessContactUpdateInput(
       customerBusinessContactID: CustomerBusinessContactID,
-      fullName: Option[CustomerFullName],
+      fullName: Option[CustomerBusinessContactFullName],
       role: Option[Option[CustomerBusinessContactRole]],
       email: Option[Option[CustomerEmail]],
       phoneNumber: Option[Option[CustomerPhoneNumber]],

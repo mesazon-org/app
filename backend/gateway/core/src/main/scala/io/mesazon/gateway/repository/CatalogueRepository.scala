@@ -72,6 +72,13 @@ trait CatalogueRepository {
       sku: CatalogueItemVariantSku,
       catalogueItemVariantIDOpt: Option[CatalogueItemVariantID],
   ): IO[ServiceError, Boolean]
+
+  def isUniqueCatalogueItemVariantLabel(
+      organizationID: OrganizationID,
+      catalogueItemID: CatalogueItemID,
+      label: CatalogueItemVariantLabel,
+      catalogueItemVariantIDOpt: Option[CatalogueItemVariantID],
+  ): IO[ServiceError, Boolean]
 }
 
 object CatalogueRepository {
@@ -442,10 +449,34 @@ object CatalogueRepository {
           )
         )
 
+    override def isUniqueCatalogueItemVariantLabel(
+        organizationID: OrganizationID,
+        catalogueItemID: CatalogueItemID,
+        label: CatalogueItemVariantLabel,
+        catalogueItemVariantIDOpt: Option[CatalogueItemVariantID],
+    ): IO[ServiceError, Boolean] =
+      database
+        .transactionOrWiden(
+          catalogueQueries.isUniqueCatalogueItemVariantLabel(
+            organizationID,
+            catalogueItemID,
+            label,
+            catalogueItemVariantIDOpt,
+          )
+        )
+        .mapError(e =>
+          ServiceError.InternalServerError.RepositoryError(
+            s"Failed to check label uniqueness for organizationID: [$organizationID], catalogueItemID: [$catalogueItemID], label: [$label], catalogueItemVariantIDOpt: [$catalogueItemVariantIDOpt]",
+            e,
+          )
+        )
+
     private val uniqueConstraintViolationMessage: PartialFunction[String, String] = {
       case "uq_catalogue_item_variant_sku" =>
         "A catalogue item variant with the given SKU already exists in this organization"
       case "uq_catalogue_item_name" => "A catalogue item with the given name already exists in this organization"
+      case "uq_catalogue_item_variant_label" =>
+        "A catalogue item variant with the given label already exists for this catalogue item"
     }
 
     private def mergeCatalogueItemVariantUpdateInputs(

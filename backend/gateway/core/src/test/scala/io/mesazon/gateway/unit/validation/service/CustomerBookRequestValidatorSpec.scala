@@ -556,7 +556,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
 
         val customerBusinessContactUpdate = CustomerBusinessContactUpdate(
           arbitrarySample[CustomerBusinessContactID],
-          Some(arbitrarySample[CustomerFullName]),
+          Some(arbitrarySample[CustomerBusinessContactFullName]),
           Some(Some(arbitrarySample[CustomerBusinessContactRole])),
           Some(Some(arbitrarySample[CustomerEmail])),
           Some(Some(arbitrarySample[CustomerPhoneNumber])),
@@ -742,54 +742,157 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
     }
 
     "validatedCustomerBookUniquenessGetRequest" should {
-      "successfully validate the complete query with a self-exclusion ID" in {
-        val organizationID                   = arbitrarySample[OrganizationID]
-        val customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest].copy(
-          customerType = CustomerType.Individual,
-          customerID = Some(arbitrarySample[CustomerID]),
+      "successfully validate a name check, a business contact full name check or both" in {
+        val customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
+        val customerNameUniquenessCheckOpt   = customerBookUniquenessGetRequest.customerNameUniquenessCheck
+        val customerBusinessContactFullNameUniquenessCheckOpt =
+          customerBookUniquenessGetRequest.customerBusinessContactFullNameUniquenessCheck
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          name = customerNameUniquenessCheckOpt.map(_.name.value),
+          customerType = customerNameUniquenessCheckOpt.map(_.customerType.transformInto[smithy.CustomerType]),
+          customerID = customerNameUniquenessCheckOpt
+            .flatMap(_.customerID)
+            .orElse(customerBusinessContactFullNameUniquenessCheckOpt.map(_.customerID))
+            .map(_.value),
+          businessContactFullName =
+            customerBusinessContactFullNameUniquenessCheckOpt.map(_.businessContactFullName.value),
+          customerBusinessContactID =
+            customerBusinessContactFullNameUniquenessCheckOpt.flatMap(_.customerBusinessContactID).map(_.value),
         )
-        val customerBookUniquenessGetInputSmithy = customerBookUniquenessGetRequest
-          .into[smithy.CustomerBookUniquenessGetInput]
-          .withFieldConst(_.organizationID, organizationID.value)
-          .transform
 
         customerBookRequestValidator
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
           .zioValue shouldBe customerBookUniquenessGetRequest
       }
 
-      "successfully validate the complete query without a self-exclusion ID" in {
-        val organizationID                   = arbitrarySample[OrganizationID]
-        val customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest].copy(
-          customerType = CustomerType.Business,
-          customerID = None,
+      "successfully validate a name check with a self-exclusion ID" in {
+        val customerName                         = arbitrarySample[CustomerName]
+        val customerID                           = arbitrarySample[CustomerID]
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          name = Some(customerName.value),
+          customerType = Some(smithy.CustomerType.Individual),
+          customerID = Some(customerID.value),
         )
-        val customerBookUniquenessGetInputSmithy = customerBookUniquenessGetRequest
-          .into[smithy.CustomerBookUniquenessGetInput]
-          .withFieldConst(_.organizationID, organizationID.value)
-          .transform
 
         customerBookRequestValidator
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
-          .zioValue shouldBe customerBookUniquenessGetRequest
-      }
-
-      "fail with a ValidationError when the name is absent" in {
-        val customerBookUniquenessGetInputSmithy =
-          arbitrarySample[smithy.CustomerBookUniquenessGetInput].copy(name = None)
-
-        customerBookRequestValidator
-          .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
-          .zioError shouldBe ServiceError.BadRequestError.ValidationError(
-          List(
-            InvalidFieldError("name", "Name must be provided", Seq.empty)
-          )
+          .zioValue shouldBe CustomerBookUniquenessGetRequest(
+          customerNameUniquenessCheck =
+            Some(CustomerNameUniquenessCheck(customerName, CustomerType.Individual, Some(customerID))),
+          customerBusinessContactFullNameUniquenessCheck = None,
         )
       }
 
-      "fail with a ValidationError when the customer type is absent" in {
-        val customerBookUniquenessGetInputSmithy =
-          arbitrarySample[smithy.CustomerBookUniquenessGetInput].copy(customerType = None)
+      "successfully validate a name check without a self-exclusion ID" in {
+        val customerName                         = arbitrarySample[CustomerName]
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          name = Some(customerName.value),
+          customerType = Some(smithy.CustomerType.Business),
+        )
+
+        customerBookRequestValidator
+          .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
+          .zioValue shouldBe CustomerBookUniquenessGetRequest(
+          customerNameUniquenessCheck = Some(CustomerNameUniquenessCheck(customerName, CustomerType.Business, None)),
+          customerBusinessContactFullNameUniquenessCheck = None,
+        )
+      }
+
+      "successfully validate a business contact full name check with its business and an excluded contact" in {
+        val customerID                           = arbitrarySample[CustomerID]
+        val customerBusinessContactFullName      = arbitrarySample[CustomerBusinessContactFullName]
+        val customerBusinessContactID            = arbitrarySample[CustomerBusinessContactID]
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          customerID = Some(customerID.value),
+          businessContactFullName = Some(customerBusinessContactFullName.value),
+          customerBusinessContactID = Some(customerBusinessContactID.value),
+        )
+
+        customerBookRequestValidator
+          .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
+          .zioValue shouldBe CustomerBookUniquenessGetRequest(
+          customerNameUniquenessCheck = None,
+          customerBusinessContactFullNameUniquenessCheck = Some(
+            CustomerBusinessContactFullNameUniquenessCheck(
+              customerID,
+              customerBusinessContactFullName,
+              Some(customerBusinessContactID),
+            )
+          ),
+        )
+      }
+
+      "successfully validate a name check and a business contact full name check sharing the customer ID" in {
+        val customerName                         = arbitrarySample[CustomerName]
+        val customerID                           = arbitrarySample[CustomerID]
+        val customerBusinessContactFullName      = arbitrarySample[CustomerBusinessContactFullName]
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          name = Some(customerName.value),
+          customerType = Some(smithy.CustomerType.Business),
+          customerID = Some(customerID.value),
+          businessContactFullName = Some(customerBusinessContactFullName.value),
+        )
+
+        customerBookRequestValidator
+          .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
+          .zioValue shouldBe CustomerBookUniquenessGetRequest(
+          customerNameUniquenessCheck =
+            Some(CustomerNameUniquenessCheck(customerName, CustomerType.Business, Some(customerID))),
+          customerBusinessContactFullNameUniquenessCheck =
+            Some(CustomerBusinessContactFullNameUniquenessCheck(customerID, customerBusinessContactFullName, None)),
+        )
+      }
+
+      "successfully validate a name at the minimum length" in {
+        val nameLengthBoundary                   = 1
+        val nameCharacter                        = "n"
+        val nameBoundary                         = nameCharacter * nameLengthBoundary
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          name = Some(nameBoundary),
+          customerType = Some(smithy.CustomerType.Individual),
+        )
+
+        customerBookRequestValidator
+          .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
+          .zioValue shouldBe CustomerBookUniquenessGetRequest(
+          customerNameUniquenessCheck = Some(
+            CustomerNameUniquenessCheck(CustomerName.either(nameBoundary).toOption.value, CustomerType.Individual, None)
+          ),
+          customerBusinessContactFullNameUniquenessCheck = None,
+        )
+      }
+
+      "successfully validate a name at the maximum length" in {
+        val nameLengthBoundary                   = 255
+        val nameCharacter                        = "n"
+        val nameBoundary                         = nameCharacter * nameLengthBoundary
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          name = Some(nameBoundary),
+          customerType = Some(smithy.CustomerType.Individual),
+        )
+
+        customerBookRequestValidator
+          .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
+          .zioValue shouldBe CustomerBookUniquenessGetRequest(
+          customerNameUniquenessCheck = Some(
+            CustomerNameUniquenessCheck(CustomerName.either(nameBoundary).toOption.value, CustomerType.Individual, None)
+          ),
+          customerBusinessContactFullNameUniquenessCheck = None,
+        )
+      }
+
+      "fail with a ValidationError when a name is sent without a customer type" in {
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          name = Some(arbitrarySample[CustomerName].value),
+        )
 
         customerBookRequestValidator
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
@@ -800,39 +903,68 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
         )
       }
 
-      "fail with a ValidationError accumulating both absent fields in query order" in {
-        val customerBookUniquenessGetInputSmithy =
-          arbitrarySample[smithy.CustomerBookUniquenessGetInput].copy(name = None, customerType = None)
+      "fail with a ValidationError when a customer type is sent without a name" in {
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          customerType = Some(smithy.CustomerType.Individual),
+        )
 
         customerBookRequestValidator
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", "Name must be provided", Seq.empty),
-            InvalidFieldError("customerType", "Customer type must be provided", Seq.empty),
+            InvalidFieldError("customerType", "Customer type must not be provided without a name", Seq.empty)
           )
         )
       }
 
-      "fail with a ValidationError accumulating an empty name and absent customer type" in {
-        val nameInvalid                          = ""
-        val customerBookUniquenessGetInputSmithy =
-          arbitrarySample[smithy.CustomerBookUniquenessGetInput].copy(name = Some(nameInvalid), customerType = None)
+      "fail with a ValidationError when a business contact full name is sent without a customer ID" in {
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          businessContactFullName = Some(arbitrarySample[CustomerBusinessContactFullName].value),
+        )
 
         customerBookRequestValidator
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", NonEmptyTrimmedError, List(nameInvalid)),
-            InvalidFieldError("customerType", "Customer type must be provided", Seq.empty),
+            InvalidFieldError(
+              "customerID",
+              "Customer ID must be provided when a business contact full name is provided",
+              Seq.empty,
+            )
+          )
+        )
+      }
+
+      "fail with a ValidationError when a customer business contact ID is sent without a business contact full name" in {
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          name = Some(arbitrarySample[CustomerName].value),
+          customerType = Some(smithy.CustomerType.Business),
+          customerBusinessContactID = Some(arbitrarySample[CustomerBusinessContactID].value),
+        )
+
+        customerBookRequestValidator
+          .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
+          .zioError shouldBe ServiceError.BadRequestError.ValidationError(
+          List(
+            InvalidFieldError(
+              "customerBusinessContactID",
+              "Customer business contact ID must not be provided without a business contact full name",
+              Seq.empty,
+            )
           )
         )
       }
 
       "fail with a ValidationError preserving an untrimmed name" in {
         val nameInvalid                          = " untrimmed name "
-        val customerBookUniquenessGetInputSmithy =
-          arbitrarySample[smithy.CustomerBookUniquenessGetInput].copy(name = Some(nameInvalid))
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          name = Some(nameInvalid),
+          customerType = Some(smithy.CustomerType.Individual),
+        )
 
         customerBookRequestValidator
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
@@ -847,8 +979,11 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
         val nameLengthInvalid                    = 256
         val nameCharacter                        = "n"
         val nameInvalid                          = nameCharacter * nameLengthInvalid
-        val customerBookUniquenessGetInputSmithy =
-          arbitrarySample[smithy.CustomerBookUniquenessGetInput].copy(name = Some(nameInvalid))
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          name = Some(nameInvalid),
+          customerType = Some(smithy.CustomerType.Business),
+        )
 
         customerBookRequestValidator
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
@@ -859,38 +994,105 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
         )
       }
 
-      "successfully validate a name at the minimum length" in {
-        val organizationID                   = arbitrarySample[OrganizationID]
-        val nameLengthBoundary               = 1
-        val nameCharacter                    = "n"
-        val nameBoundary                     = nameCharacter * nameLengthBoundary
-        val customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
-          .copy(name = CustomerName.either(nameBoundary).toOption.value)
-        val customerBookUniquenessGetInputSmithy = customerBookUniquenessGetRequest
-          .into[smithy.CustomerBookUniquenessGetInput]
-          .withFieldConst(_.organizationID, organizationID.value)
-          .transform
+      "fail with a ValidationError preserving an invalid business contact full name" in {
+        val businessContactFullNameInvalid       = " untrimmed contact "
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          customerID = Some(arbitrarySample[CustomerID].value),
+          businessContactFullName = Some(businessContactFullNameInvalid),
+        )
 
         customerBookRequestValidator
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
-          .zioValue shouldBe customerBookUniquenessGetRequest
+          .zioError shouldBe ServiceError.BadRequestError.ValidationError(
+          List(
+            InvalidFieldError("businessContactFullName", NonEmptyTrimmedError, List(businessContactFullNameInvalid))
+          )
+        )
       }
 
-      "successfully validate a name at the maximum length" in {
-        val organizationID                   = arbitrarySample[OrganizationID]
-        val nameLengthBoundary               = 255
-        val nameCharacter                    = "n"
-        val nameBoundary                     = nameCharacter * nameLengthBoundary
-        val customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
-          .copy(name = CustomerName.either(nameBoundary).toOption.value)
-        val customerBookUniquenessGetInputSmithy = customerBookUniquenessGetRequest
-          .into[smithy.CustomerBookUniquenessGetInput]
-          .withFieldConst(_.organizationID, organizationID.value)
-          .transform
+      "fail with a ValidationError accumulating every name and business contact field error in query order" in {
+        val nameInvalid                          = ""
+        val businessContactFullNameInvalid       = ""
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          name = Some(nameInvalid),
+          businessContactFullName = Some(businessContactFullNameInvalid),
+        )
 
         customerBookRequestValidator
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
-          .zioValue shouldBe customerBookUniquenessGetRequest
+          .zioError shouldBe ServiceError.BadRequestError.ValidationError(
+          List(
+            InvalidFieldError("name", NonEmptyTrimmedError, List(nameInvalid)),
+            InvalidFieldError("customerType", "Customer type must be provided", Seq.empty),
+            InvalidFieldError(
+              "customerID",
+              "Customer ID must be provided when a business contact full name is provided",
+              Seq.empty,
+            ),
+            InvalidFieldError("businessContactFullName", NonEmptyTrimmedError, List(businessContactFullNameInvalid)),
+          )
+        )
+      }
+
+      "fail with a ValidationError naming only the members sent on their own, without the at-least-one fields" in {
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          customerType = Some(smithy.CustomerType.Business),
+          customerBusinessContactID = Some(arbitrarySample[CustomerBusinessContactID].value),
+        )
+
+        customerBookRequestValidator
+          .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
+          .zioError shouldBe ServiceError.BadRequestError.ValidationError(
+          List(
+            InvalidFieldError("customerType", "Customer type must not be provided without a name", Seq.empty),
+            InvalidFieldError(
+              "customerBusinessContactID",
+              "Customer business contact ID must not be provided without a business contact full name",
+              Seq.empty,
+            ),
+          )
+        )
+      }
+
+      "fail with a ValidationError naming name and businessContactFullName when neither is sent" in {
+        val customerBookUniquenessGetInputSmithy =
+          smithy.CustomerBookUniquenessGetInput(organizationID = arbitrarySample[OrganizationID].value)
+
+        customerBookRequestValidator
+          .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
+          .zioError shouldBe ServiceError.BadRequestError.ValidationError(
+          List(
+            InvalidFieldError("name", "At least one of name or businessContactFullName must be provided", Seq.empty),
+            InvalidFieldError(
+              "businessContactFullName",
+              "At least one of name or businessContactFullName must be provided",
+              Seq.empty,
+            ),
+          )
+        )
+      }
+
+      "fail with a ValidationError naming name and businessContactFullName when only a customer ID is sent" in {
+        val customerBookUniquenessGetInputSmithy = smithy.CustomerBookUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          customerID = Some(arbitrarySample[CustomerID].value),
+        )
+
+        customerBookRequestValidator
+          .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
+          .zioError shouldBe ServiceError.BadRequestError.ValidationError(
+          List(
+            InvalidFieldError("name", "At least one of name or businessContactFullName must be provided", Seq.empty),
+            InvalidFieldError(
+              "businessContactFullName",
+              "At least one of name or businessContactFullName must be provided",
+              Seq.empty,
+            ),
+          )
+        )
       }
     }
 

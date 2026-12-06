@@ -718,13 +718,13 @@ class CustomerBookFileApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 language = Language.ru,
                 customerBusinessContacts = List(
                   CustomerBusinessContactCandidate(
-                    fullName = Some(CustomerFullName.assume("Leo Brandt")),
+                    fullName = Some(CustomerBusinessContactFullName.assume("Leo Brandt")),
                     role = Some(CustomerBusinessContactRole.assume("Fleet manager")),
                     email = None,
                     phoneNumber = None,
                   ),
                   CustomerBusinessContactCandidate(
-                    fullName = Some(CustomerFullName.assume("Mira Solberg")),
+                    fullName = Some(CustomerBusinessContactFullName.assume("Mira Solberg")),
                     role = Some(CustomerBusinessContactRole.assume("Accounts")),
                     email = Some(CustomerEmail.assume("mira.solberg@northwind-marine.example.com")),
                     phoneNumber = None,

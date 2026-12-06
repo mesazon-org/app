@@ -282,6 +282,171 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           Set(catalogueItemVariantRowArchived, catalogueItemVariantRowExpected)
       }
 
+      "insert a catalogue item whose variants' labels differ only in capital letters, because labels compare exactly" in new TestContext {
+        val organizationID                   = arbitrarySample[OrganizationID]
+        val catalogueItemID                  = arbitrarySample[CatalogueItemID]
+        val catalogueItemVariantID1          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantID2          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantInsertInput1 = arbitrarySample[CatalogueItemVariantInsertInput]
+          .copy(label = Some(CatalogueItemVariantLabel.assume("500 ml")))
+        val catalogueItemVariantInsertInput2 = arbitrarySample[CatalogueItemVariantInsertInput]
+          .copy(label = Some(CatalogueItemVariantLabel.assume("500 ML")))
+        val catalogueItemInsertInput = arbitrarySample[CatalogueItemInsertInput]
+          .copy(variants = NonEmptyChunk(catalogueItemVariantInsertInput1, catalogueItemVariantInsertInput2))
+        val catalogueItemVariantRowExpected1 = CatalogueItemVariantRow(
+          organizationID,
+          catalogueItemVariantID1,
+          catalogueItemID,
+          catalogueItemVariantInsertInput1.sku,
+          catalogueItemVariantInsertInput1.label,
+          catalogueItemVariantInsertInput1.description,
+          catalogueItemVariantInsertInput1.attributes,
+          catalogueItemVariantInsertInput1.price,
+          catalogueItemVariantInsertInput1.sellingUnit,
+          catalogueItemVariantInsertInput1.status,
+          isArchived = false,
+          createdAt = CreatedAt(instantNow),
+          updatedAt = UpdatedAt(instantNow),
+        )
+        val catalogueItemVariantRowExpected2 = catalogueItemVariantRowExpected1.copy(
+          catalogueItemVariantID = catalogueItemVariantID2,
+          sku = catalogueItemVariantInsertInput2.sku,
+          label = catalogueItemVariantInsertInput2.label,
+          description = catalogueItemVariantInsertInput2.description,
+          attributes = catalogueItemVariantInsertInput2.attributes,
+          price = catalogueItemVariantInsertInput2.price,
+          sellingUnit = catalogueItemVariantInsertInput2.sellingUnit,
+          status = catalogueItemVariantInsertInput2.status,
+        )
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemID.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID1.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID2.value).once(),
+        )
+
+        catalogueRepository.insertCatalogueItem(organizationID, catalogueItemInsertInput).zioValue shouldBe
+          catalogueItemID
+
+        postgresClient
+          .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          catalogueItemVariantRowExpected1,
+          catalogueItemVariantRowExpected2,
+        )
+      }
+
+      "insert a catalogue item with two unlabelled variants, because an absent label never clashes" in new TestContext {
+        val organizationID                   = arbitrarySample[OrganizationID]
+        val catalogueItemID                  = arbitrarySample[CatalogueItemID]
+        val catalogueItemVariantID1          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantID2          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantInsertInput1 = arbitrarySample[CatalogueItemVariantInsertInput].copy(label = None)
+        val catalogueItemVariantInsertInput2 = arbitrarySample[CatalogueItemVariantInsertInput].copy(label = None)
+        val catalogueItemInsertInput         = arbitrarySample[CatalogueItemInsertInput]
+          .copy(variants = NonEmptyChunk(catalogueItemVariantInsertInput1, catalogueItemVariantInsertInput2))
+        val catalogueItemVariantRowExpected1 = CatalogueItemVariantRow(
+          organizationID,
+          catalogueItemVariantID1,
+          catalogueItemID,
+          catalogueItemVariantInsertInput1.sku,
+          None,
+          catalogueItemVariantInsertInput1.description,
+          catalogueItemVariantInsertInput1.attributes,
+          catalogueItemVariantInsertInput1.price,
+          catalogueItemVariantInsertInput1.sellingUnit,
+          catalogueItemVariantInsertInput1.status,
+          isArchived = false,
+          createdAt = CreatedAt(instantNow),
+          updatedAt = UpdatedAt(instantNow),
+        )
+        val catalogueItemVariantRowExpected2 = catalogueItemVariantRowExpected1.copy(
+          catalogueItemVariantID = catalogueItemVariantID2,
+          sku = catalogueItemVariantInsertInput2.sku,
+          description = catalogueItemVariantInsertInput2.description,
+          attributes = catalogueItemVariantInsertInput2.attributes,
+          price = catalogueItemVariantInsertInput2.price,
+          sellingUnit = catalogueItemVariantInsertInput2.sellingUnit,
+          status = catalogueItemVariantInsertInput2.status,
+        )
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemID.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID1.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID2.value).once(),
+        )
+
+        catalogueRepository.insertCatalogueItem(organizationID, catalogueItemInsertInput).zioValue shouldBe
+          catalogueItemID
+
+        postgresClient
+          .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          catalogueItemVariantRowExpected1,
+          catalogueItemVariantRowExpected2,
+        )
+      }
+
+      "insert a catalogue item variant whose label is held by a variant of another catalogue item" in new TestContext {
+        val organizationID            = arbitrarySample[OrganizationID]
+        val catalogueItemVariantLabel = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemRowOther     = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = organizationID,
+          name = CatalogueItemName.assume("Other Item"),
+          isArchived = false,
+        )
+        val catalogueItemVariantRowOther = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRowOther.catalogueItemID,
+          sku = None,
+          label = Some(catalogueItemVariantLabel),
+          isArchived = false,
+        )
+        val catalogueItemID                 = arbitrarySample[CatalogueItemID]
+        val catalogueItemVariantID          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantInsertInput = arbitrarySample[CatalogueItemVariantInsertInput]
+          .copy(sku = None, label = Some(catalogueItemVariantLabel))
+        val catalogueItemInsertInput = arbitrarySample[CatalogueItemInsertInput].copy(
+          name = CatalogueItemName.assume("Item"),
+          variants = NonEmptyChunk.single(catalogueItemVariantInsertInput),
+        )
+        val catalogueItemVariantRowExpected = CatalogueItemVariantRow(
+          organizationID,
+          catalogueItemVariantID,
+          catalogueItemID,
+          None,
+          Some(catalogueItemVariantLabel),
+          catalogueItemVariantInsertInput.description,
+          catalogueItemVariantInsertInput.attributes,
+          catalogueItemVariantInsertInput.price,
+          catalogueItemVariantInsertInput.sellingUnit,
+          catalogueItemVariantInsertInput.status,
+          isArchived = false,
+          createdAt = CreatedAt(instantNow),
+          updatedAt = UpdatedAt(instantNow),
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRowOther)).zioValue
+        postgresClient
+          .executeQuery(catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRowOther)))
+          .zioValue
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemID.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID.value).once(),
+        )
+
+        catalogueRepository.insertCatalogueItem(organizationID, catalogueItemInsertInput).zioValue shouldBe
+          catalogueItemID
+
+        postgresClient
+          .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
+          .zioValue should contain theSameElementsAs List(catalogueItemVariantRowOther, catalogueItemVariantRowExpected)
+      }
+
       "fail with a UniqueConstraintViolation and roll back the item insert when a case-insensitive SKU is already in use" in new TestContext {
         val organizationID                  = arbitrarySample[OrganizationID]
         val catalogueItemID1                = arbitrarySample[CatalogueItemID]
@@ -398,6 +563,36 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
           .zioValue
           .map(_.catalogueItemVariantID) shouldBe List(catalogueItemVariantID1)
+      }
+      "fail with a UniqueConstraintViolation and roll back the item insert when two of its variants share a label" in new TestContext {
+        val organizationID                   = arbitrarySample[OrganizationID]
+        val catalogueItemID                  = arbitrarySample[CatalogueItemID]
+        val catalogueItemVariantID1          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantID2          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantLabel        = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemVariantInsertInput1 = arbitrarySample[CatalogueItemVariantInsertInput]
+          .copy(label = Some(catalogueItemVariantLabel))
+        val catalogueItemVariantInsertInput2 = arbitrarySample[CatalogueItemVariantInsertInput]
+          .copy(label = Some(catalogueItemVariantLabel))
+        val catalogueItemInsertInput = arbitrarySample[CatalogueItemInsertInput]
+          .copy(variants = NonEmptyChunk(catalogueItemVariantInsertInput1, catalogueItemVariantInsertInput2))
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemID.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID1.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID2.value).once(),
+        )
+
+        val serviceError = catalogueRepository.insertCatalogueItem(organizationID, catalogueItemInsertInput).zioError
+
+        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
+        serviceError.message shouldBe
+          "A catalogue item variant with the given label already exists for this catalogue item"
+        serviceError.underlying.value shouldBe a[DbException]
+
+        postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting).zioValue shouldBe empty
+        postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting).zioValue shouldBe empty
       }
     }
 
@@ -648,6 +843,113 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           List(catalogueItemRowExistingExpected)
         postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting).zioValue shouldBe
           List(catalogueItemVariantRowExistingExpected)
+      }
+      "insert two catalogue items in one batch whose variants share a label, because variants of different items never clash" in new TestContext {
+        val organizationID                   = arbitrarySample[OrganizationID]
+        val catalogueItemID1                 = arbitrarySample[CatalogueItemID]
+        val catalogueItemID2                 = arbitrarySample[CatalogueItemID]
+        val catalogueItemVariantID1          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantID2          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantLabel        = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemVariantInsertInput1 = arbitrarySample[CatalogueItemVariantInsertInput]
+          .copy(sku = None, label = Some(catalogueItemVariantLabel))
+        val catalogueItemVariantInsertInput2 = arbitrarySample[CatalogueItemVariantInsertInput]
+          .copy(sku = None, label = Some(catalogueItemVariantLabel))
+        val catalogueItemInsertInput1 = arbitrarySample[CatalogueItemInsertInput].copy(
+          name = CatalogueItemName.assume("Item One"),
+          variants = NonEmptyChunk.single(catalogueItemVariantInsertInput1),
+        )
+        val catalogueItemInsertInput2 = arbitrarySample[CatalogueItemInsertInput].copy(
+          name = CatalogueItemName.assume("Item Two"),
+          variants = NonEmptyChunk.single(catalogueItemVariantInsertInput2),
+        )
+        val catalogueItemVariantRowExpected1 = CatalogueItemVariantRow(
+          organizationID,
+          catalogueItemVariantID1,
+          catalogueItemID1,
+          None,
+          Some(catalogueItemVariantLabel),
+          catalogueItemVariantInsertInput1.description,
+          catalogueItemVariantInsertInput1.attributes,
+          catalogueItemVariantInsertInput1.price,
+          catalogueItemVariantInsertInput1.sellingUnit,
+          catalogueItemVariantInsertInput1.status,
+          isArchived = false,
+          createdAt = CreatedAt(instantNow),
+          updatedAt = UpdatedAt(instantNow),
+        )
+        val catalogueItemVariantRowExpected2 = catalogueItemVariantRowExpected1.copy(
+          catalogueItemVariantID = catalogueItemVariantID2,
+          catalogueItemID = catalogueItemID2,
+          description = catalogueItemVariantInsertInput2.description,
+          attributes = catalogueItemVariantInsertInput2.attributes,
+          price = catalogueItemVariantInsertInput2.price,
+          sellingUnit = catalogueItemVariantInsertInput2.sellingUnit,
+          status = catalogueItemVariantInsertInput2.status,
+        )
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemID1.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemID2.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID1.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID2.value).once(),
+        )
+
+        catalogueRepository
+          .insertCatalogueItems(organizationID, NonEmptyChunk(catalogueItemInsertInput1, catalogueItemInsertInput2))
+          .zioValue shouldBe NonEmptyChunk(catalogueItemID1, catalogueItemID2)
+
+        postgresClient
+          .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          catalogueItemVariantRowExpected1,
+          catalogueItemVariantRowExpected2,
+        )
+      }
+
+      "fail with a UniqueConstraintViolation and roll back the whole batch when two variants of one item share a label" in new TestContext {
+        val organizationID                   = arbitrarySample[OrganizationID]
+        val catalogueItemID1                 = arbitrarySample[CatalogueItemID]
+        val catalogueItemID2                 = arbitrarySample[CatalogueItemID]
+        val catalogueItemVariantID1          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantID2          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantID3          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantLabel        = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemVariantInsertInput1 = arbitrarySample[CatalogueItemVariantInsertInput]
+        val catalogueItemVariantInsertInput2 = arbitrarySample[CatalogueItemVariantInsertInput]
+          .copy(label = Some(catalogueItemVariantLabel))
+        val catalogueItemVariantInsertInput3 = arbitrarySample[CatalogueItemVariantInsertInput]
+          .copy(label = Some(catalogueItemVariantLabel))
+        val catalogueItemInsertInput1 = arbitrarySample[CatalogueItemInsertInput].copy(
+          name = CatalogueItemName.assume("Item One"),
+          variants = NonEmptyChunk.single(catalogueItemVariantInsertInput1),
+        )
+        val catalogueItemInsertInput2 = arbitrarySample[CatalogueItemInsertInput].copy(
+          name = CatalogueItemName.assume("Item Two"),
+          variants = NonEmptyChunk(catalogueItemVariantInsertInput2, catalogueItemVariantInsertInput3),
+        )
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemID1.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemID2.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID1.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID2.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID3.value).once(),
+        )
+
+        val serviceError = catalogueRepository
+          .insertCatalogueItems(organizationID, NonEmptyChunk(catalogueItemInsertInput1, catalogueItemInsertInput2))
+          .zioError
+
+        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
+        serviceError.message shouldBe
+          "A catalogue item variant with the given label already exists for this catalogue item"
+        serviceError.underlying.value shouldBe a[DbException]
+
+        postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting).zioValue shouldBe empty
+        postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting).zioValue shouldBe empty
       }
     }
 
@@ -1257,6 +1559,401 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           List(catalogueItemRowForeign)
       }
 
+      "swap the labels of two variants of the item in one update, because only the end result counts" in new TestContext {
+        val organizationID                 = arbitrarySample[OrganizationID]
+        val catalogueItemVariantLabel500ml = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemVariantLabel1L    = CatalogueItemVariantLabel.assume("1 L")
+        val catalogueItemRow               = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = organizationID,
+          isArchived = false,
+        )
+        val catalogueItemVariantRow500ml = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(catalogueItemVariantLabel500ml),
+          isArchived = false,
+        )
+        val catalogueItemVariantRow1L = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(catalogueItemVariantLabel1L),
+          isArchived = false,
+        )
+        val catalogueItemVariantUpdateInput500ml = CatalogueItemVariantUpdateInput(
+          catalogueItemVariantID = catalogueItemVariantRow500ml.catalogueItemVariantID,
+          sku = None,
+          label = Some(Some(catalogueItemVariantLabel1L)),
+          description = None,
+          attributes = None,
+          price = None,
+          sellingUnit = None,
+          status = None,
+        )
+        val catalogueItemVariantUpdateInput1L = catalogueItemVariantUpdateInput500ml.copy(
+          catalogueItemVariantID = catalogueItemVariantRow1L.catalogueItemVariantID,
+          label = Some(Some(catalogueItemVariantLabel500ml)),
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(
+              List(catalogueItemVariantRow500ml, catalogueItemVariantRow1L)
+            )
+          )
+          .zioValue
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        catalogueRepository
+          .updateCatalogueItem(
+            organizationID,
+            catalogueItemRow.catalogueItemID,
+            catalogueItemVariantUpdateInputs =
+              List(catalogueItemVariantUpdateInput500ml, catalogueItemVariantUpdateInput1L),
+            catalogueItemVariantInsertInputs = Nil,
+          )
+          .zioValue shouldBe (())
+
+        postgresClient
+          .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          catalogueItemVariantRow500ml
+            .copy(label = Some(catalogueItemVariantLabel1L), updatedAt = UpdatedAt(instantNow)),
+          catalogueItemVariantRow1L.copy(
+            label = Some(catalogueItemVariantLabel500ml),
+            updatedAt = UpdatedAt(instantNow),
+          ),
+        )
+      }
+
+      "pass a label from an existing variant to a new variant in one update, because only the end result counts" in new TestContext {
+        val organizationID               = arbitrarySample[OrganizationID]
+        val catalogueItemVariantLabel    = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemVariantLabelNew = CatalogueItemVariantLabel.assume("1 L")
+        val catalogueItemRow             = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = organizationID,
+          isArchived = false,
+        )
+        val catalogueItemVariantRow = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(catalogueItemVariantLabel),
+          isArchived = false,
+        )
+        val catalogueItemVariantUpdateInput = CatalogueItemVariantUpdateInput(
+          catalogueItemVariantID = catalogueItemVariantRow.catalogueItemVariantID,
+          sku = None,
+          label = Some(Some(catalogueItemVariantLabelNew)),
+          description = None,
+          attributes = None,
+          price = None,
+          sellingUnit = None,
+          status = None,
+        )
+        val catalogueItemVariantID          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantInsertInput = arbitrarySample[CatalogueItemVariantInsertInput]
+          .copy(sku = None, label = Some(catalogueItemVariantLabel))
+        val catalogueItemVariantRowExpectedInserted = CatalogueItemVariantRow(
+          organizationID,
+          catalogueItemVariantID,
+          catalogueItemRow.catalogueItemID,
+          None,
+          Some(catalogueItemVariantLabel),
+          catalogueItemVariantInsertInput.description,
+          catalogueItemVariantInsertInput.attributes,
+          catalogueItemVariantInsertInput.price,
+          catalogueItemVariantInsertInput.sellingUnit,
+          catalogueItemVariantInsertInput.status,
+          isArchived = false,
+          createdAt = CreatedAt(instantNow),
+          updatedAt = UpdatedAt(instantNow),
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow)))
+          .zioValue
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID.value).once(),
+        )
+
+        catalogueRepository
+          .updateCatalogueItem(
+            organizationID,
+            catalogueItemRow.catalogueItemID,
+            catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInput),
+            catalogueItemVariantInsertInputs = List(catalogueItemVariantInsertInput),
+          )
+          .zioValue shouldBe (())
+
+        postgresClient
+          .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          catalogueItemVariantRow.copy(label = Some(catalogueItemVariantLabelNew), updatedAt = UpdatedAt(instantNow)),
+          catalogueItemVariantRowExpectedInserted,
+        )
+      }
+
+      "swap the SKUs of two variants of the item in one update, because only the end result counts" in new TestContext {
+        val organizationID             = arbitrarySample[OrganizationID]
+        val catalogueItemVariantSkuAB1 = CatalogueItemVariantSku.assume("AB-1")
+        val catalogueItemVariantSkuAB2 = CatalogueItemVariantSku.assume("AB-2")
+        val catalogueItemRow           = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = organizationID,
+          isArchived = false,
+        )
+        val catalogueItemVariantRowAB1 = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          sku = Some(catalogueItemVariantSkuAB1),
+          isArchived = false,
+        )
+        val catalogueItemVariantRowAB2 = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          sku = Some(catalogueItemVariantSkuAB2),
+          isArchived = false,
+        )
+        val catalogueItemVariantUpdateInputAB1 = CatalogueItemVariantUpdateInput(
+          catalogueItemVariantID = catalogueItemVariantRowAB1.catalogueItemVariantID,
+          sku = Some(Some(catalogueItemVariantSkuAB2)),
+          label = None,
+          description = None,
+          attributes = None,
+          price = None,
+          sellingUnit = None,
+          status = None,
+        )
+        val catalogueItemVariantUpdateInputAB2 = catalogueItemVariantUpdateInputAB1.copy(
+          catalogueItemVariantID = catalogueItemVariantRowAB2.catalogueItemVariantID,
+          sku = Some(Some(catalogueItemVariantSkuAB1)),
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(
+              List(catalogueItemVariantRowAB1, catalogueItemVariantRowAB2)
+            )
+          )
+          .zioValue
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        catalogueRepository
+          .updateCatalogueItem(
+            organizationID,
+            catalogueItemRow.catalogueItemID,
+            catalogueItemVariantUpdateInputs =
+              List(catalogueItemVariantUpdateInputAB1, catalogueItemVariantUpdateInputAB2),
+            catalogueItemVariantInsertInputs = Nil,
+          )
+          .zioValue shouldBe (())
+
+        postgresClient
+          .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          catalogueItemVariantRowAB1.copy(sku = Some(catalogueItemVariantSkuAB2), updatedAt = UpdatedAt(instantNow)),
+          catalogueItemVariantRowAB2.copy(sku = Some(catalogueItemVariantSkuAB1), updatedAt = UpdatedAt(instantNow)),
+        )
+      }
+
+      "pass a SKU from an existing variant to another existing variant in one update, because only the end result counts" in new TestContext {
+        val organizationID             = arbitrarySample[OrganizationID]
+        val catalogueItemVariantSkuAB1 = CatalogueItemVariantSku.assume("AB-1")
+        val catalogueItemVariantSkuAB2 = CatalogueItemVariantSku.assume("AB-2")
+        val catalogueItemVariantSkuAB3 = CatalogueItemVariantSku.assume("AB-3")
+        val catalogueItemRow           = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = organizationID,
+          isArchived = false,
+        )
+        val catalogueItemVariantRowGiver = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          sku = Some(catalogueItemVariantSkuAB1),
+          isArchived = false,
+        )
+        val catalogueItemVariantRowTaker = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          sku = Some(catalogueItemVariantSkuAB2),
+          isArchived = false,
+        )
+        val catalogueItemVariantUpdateInputGiver = CatalogueItemVariantUpdateInput(
+          catalogueItemVariantID = catalogueItemVariantRowGiver.catalogueItemVariantID,
+          sku = Some(Some(catalogueItemVariantSkuAB3)),
+          label = None,
+          description = None,
+          attributes = None,
+          price = None,
+          sellingUnit = None,
+          status = None,
+        )
+        val catalogueItemVariantUpdateInputTaker = catalogueItemVariantUpdateInputGiver.copy(
+          catalogueItemVariantID = catalogueItemVariantRowTaker.catalogueItemVariantID,
+          sku = Some(Some(catalogueItemVariantSkuAB1)),
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(
+              List(catalogueItemVariantRowGiver, catalogueItemVariantRowTaker)
+            )
+          )
+          .zioValue
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        catalogueRepository
+          .updateCatalogueItem(
+            organizationID,
+            catalogueItemRow.catalogueItemID,
+            catalogueItemVariantUpdateInputs =
+              List(catalogueItemVariantUpdateInputTaker, catalogueItemVariantUpdateInputGiver),
+            catalogueItemVariantInsertInputs = Nil,
+          )
+          .zioValue shouldBe (())
+
+        postgresClient
+          .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          catalogueItemVariantRowGiver.copy(sku = Some(catalogueItemVariantSkuAB3), updatedAt = UpdatedAt(instantNow)),
+          catalogueItemVariantRowTaker.copy(sku = Some(catalogueItemVariantSkuAB1), updatedAt = UpdatedAt(instantNow)),
+        )
+      }
+
+      "pass a SKU from an existing variant to a new variant in one update, because only the end result counts" in new TestContext {
+        val organizationID             = arbitrarySample[OrganizationID]
+        val catalogueItemVariantSku    = CatalogueItemVariantSku.assume("AB-1")
+        val catalogueItemVariantSkuNew = CatalogueItemVariantSku.assume("AB-2")
+        val catalogueItemRow           = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = organizationID,
+          isArchived = false,
+        )
+        val catalogueItemVariantRow = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          sku = Some(catalogueItemVariantSku),
+          isArchived = false,
+        )
+        val catalogueItemVariantUpdateInput = CatalogueItemVariantUpdateInput(
+          catalogueItemVariantID = catalogueItemVariantRow.catalogueItemVariantID,
+          sku = Some(Some(catalogueItemVariantSkuNew)),
+          label = None,
+          description = None,
+          attributes = None,
+          price = None,
+          sellingUnit = None,
+          status = None,
+        )
+        val catalogueItemVariantID          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantInsertInput = arbitrarySample[CatalogueItemVariantInsertInput]
+          .copy(sku = Some(catalogueItemVariantSku), label = None)
+        val catalogueItemVariantRowExpectedInserted = CatalogueItemVariantRow(
+          organizationID,
+          catalogueItemVariantID,
+          catalogueItemRow.catalogueItemID,
+          Some(catalogueItemVariantSku),
+          None,
+          catalogueItemVariantInsertInput.description,
+          catalogueItemVariantInsertInput.attributes,
+          catalogueItemVariantInsertInput.price,
+          catalogueItemVariantInsertInput.sellingUnit,
+          catalogueItemVariantInsertInput.status,
+          isArchived = false,
+          createdAt = CreatedAt(instantNow),
+          updatedAt = UpdatedAt(instantNow),
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow)))
+          .zioValue
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID.value).once(),
+        )
+
+        catalogueRepository
+          .updateCatalogueItem(
+            organizationID,
+            catalogueItemRow.catalogueItemID,
+            catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInput),
+            catalogueItemVariantInsertInputs = List(catalogueItemVariantInsertInput),
+          )
+          .zioValue shouldBe (())
+
+        postgresClient
+          .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          catalogueItemVariantRow.copy(sku = Some(catalogueItemVariantSkuNew), updatedAt = UpdatedAt(instantNow)),
+          catalogueItemVariantRowExpectedInserted,
+        )
+      }
+
+      "relabel a variant to the label of an archived sibling, because an archived variant frees its label" in new TestContext {
+        val organizationID            = arbitrarySample[OrganizationID]
+        val catalogueItemVariantLabel = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemRow          = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = organizationID,
+          isArchived = false,
+        )
+        val catalogueItemVariantRowArchived = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(catalogueItemVariantLabel),
+          isArchived = true,
+        )
+        val catalogueItemVariantRow = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(CatalogueItemVariantLabel.assume("1 L")),
+          isArchived = false,
+        )
+        val catalogueItemVariantUpdateInput = CatalogueItemVariantUpdateInput(
+          catalogueItemVariantID = catalogueItemVariantRow.catalogueItemVariantID,
+          sku = None,
+          label = Some(Some(catalogueItemVariantLabel)),
+          description = None,
+          attributes = None,
+          price = None,
+          sellingUnit = None,
+          status = None,
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(
+              List(catalogueItemVariantRowArchived, catalogueItemVariantRow)
+            )
+          )
+          .zioValue
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        catalogueRepository
+          .updateCatalogueItem(
+            organizationID,
+            catalogueItemRow.catalogueItemID,
+            catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInput),
+            catalogueItemVariantInsertInputs = Nil,
+          )
+          .zioValue shouldBe (())
+
+        postgresClient
+          .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          catalogueItemVariantRowArchived,
+          catalogueItemVariantRow.copy(label = Some(catalogueItemVariantLabel), updatedAt = UpdatedAt(instantNow)),
+        )
+      }
+
       "fail with an UnexpectedError and roll back the whole transaction when a variant ID does not exist" in new TestContext {
         val organizationID   = arbitrarySample[OrganizationID]
         val catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
@@ -1508,6 +2205,139 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           List(catalogueItemVariantRow)
       }
 
+      "fail with a UniqueConstraintViolation and roll back the item update when an existing variant takes the SKU of another item's variant" in new TestContext {
+        val organizationID   = arbitrarySample[OrganizationID]
+        val catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = organizationID,
+          name = CatalogueItemName.assume("Item"),
+          isArchived = false,
+        )
+        val catalogueItemRowOther = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = organizationID,
+          name = CatalogueItemName.assume("Other Item"),
+          isArchived = false,
+        )
+        val catalogueItemVariantRow = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          sku = Some(CatalogueItemVariantSku.assume("AB-1")),
+          isArchived = false,
+        )
+        val catalogueItemVariantRowOther = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRowOther.catalogueItemID,
+          sku = Some(CatalogueItemVariantSku.assume("AB-2")),
+          isArchived = false,
+        )
+        val catalogueItemVariantUpdateInput = CatalogueItemVariantUpdateInput(
+          catalogueItemVariantID = catalogueItemVariantRow.catalogueItemVariantID,
+          sku = Some(Some(CatalogueItemVariantSku.assume("AB-2"))),
+          label = None,
+          description = None,
+          attributes = None,
+          price = None,
+          sellingUnit = None,
+          status = None,
+        )
+
+        postgresClient
+          .executeQuery(catalogueQueries.insertCatalogueItemRows(List(catalogueItemRow, catalogueItemRowOther)))
+          .zioValue
+        postgresClient
+          .executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow, catalogueItemVariantRowOther))
+          )
+          .zioValue
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        val serviceError = catalogueRepository
+          .updateCatalogueItem(
+            organizationID,
+            catalogueItemRow.catalogueItemID,
+            nameOptUpdate = Some(CatalogueItemName.assume("Item Renamed")),
+            catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInput),
+            catalogueItemVariantInsertInputs = Nil,
+          )
+          .zioError
+
+        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
+        serviceError.message shouldBe
+          "A catalogue item variant with the given SKU already exists in this organization"
+        serviceError.underlying.value shouldBe a[DbException]
+
+        postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting).zioValue.toSet shouldBe
+          Set(catalogueItemRow, catalogueItemRowOther)
+        postgresClient
+          .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
+          .zioValue should contain theSameElementsAs List(catalogueItemVariantRow, catalogueItemVariantRowOther)
+      }
+
+      "fail with a UniqueConstraintViolation and roll back the item update when two variants of the update end with one SKU, ignoring letter case" in new TestContext {
+        val organizationID   = arbitrarySample[OrganizationID]
+        val catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = organizationID,
+          name = CatalogueItemName.assume("Item"),
+          isArchived = false,
+        )
+        val catalogueItemVariantRow1 = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          sku = Some(CatalogueItemVariantSku.assume("AB-1")),
+          isArchived = false,
+        )
+        val catalogueItemVariantRow2 = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          sku = Some(CatalogueItemVariantSku.assume("AB-2")),
+          isArchived = false,
+        )
+        val catalogueItemVariantUpdateInput1 = CatalogueItemVariantUpdateInput(
+          catalogueItemVariantID = catalogueItemVariantRow1.catalogueItemVariantID,
+          sku = Some(Some(CatalogueItemVariantSku.assume("AB-3"))),
+          label = None,
+          description = None,
+          attributes = None,
+          price = None,
+          sellingUnit = None,
+          status = None,
+        )
+        val catalogueItemVariantUpdateInput2 = catalogueItemVariantUpdateInput1.copy(
+          catalogueItemVariantID = catalogueItemVariantRow2.catalogueItemVariantID,
+          sku = Some(Some(CatalogueItemVariantSku.assume("ab-3"))),
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow1, catalogueItemVariantRow2))
+          )
+          .zioValue
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        val serviceError = catalogueRepository
+          .updateCatalogueItem(
+            organizationID,
+            catalogueItemRow.catalogueItemID,
+            nameOptUpdate = Some(CatalogueItemName.assume("Item Renamed")),
+            catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInput1, catalogueItemVariantUpdateInput2),
+            catalogueItemVariantInsertInputs = Nil,
+          )
+          .zioError
+
+        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
+        serviceError.message shouldBe
+          "A catalogue item variant with the given SKU already exists in this organization"
+        serviceError.underlying.value shouldBe a[DbException]
+
+        postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting).zioValue shouldBe
+          List(catalogueItemRow)
+        postgresClient
+          .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
+          .zioValue should contain theSameElementsAs List(catalogueItemVariantRow1, catalogueItemVariantRow2)
+      }
+
       "fail with a UniqueConstraintViolation and roll back the whole transaction when the new name matches another non-archived catalogue item's name" in new TestContext {
         val organizationID    = arbitrarySample[OrganizationID]
         val catalogueItemRowA = arbitrarySample[CatalogueItemRow].copy(
@@ -1561,6 +2391,186 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           Set(catalogueItemRowA, catalogueItemRowB)
         postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting).zioValue.toSet shouldBe
           Set(catalogueItemVariantRowA, catalogueItemVariantRowB)
+      }
+      "fail with a UniqueConstraintViolation and roll back the item update when an existing variant is relabelled to a sibling's label" in new TestContext {
+        val organizationID            = arbitrarySample[OrganizationID]
+        val catalogueItemVariantLabel = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemRow          = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = organizationID,
+          name = CatalogueItemName.assume("Item"),
+          isArchived = false,
+        )
+        val catalogueItemVariantRowRelabel = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(CatalogueItemVariantLabel.assume("1 L")),
+          isArchived = false,
+        )
+        val catalogueItemVariantRowSibling = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(catalogueItemVariantLabel),
+          isArchived = false,
+        )
+        val catalogueItemVariantUpdateInput = CatalogueItemVariantUpdateInput(
+          catalogueItemVariantID = catalogueItemVariantRowRelabel.catalogueItemVariantID,
+          sku = None,
+          label = Some(Some(catalogueItemVariantLabel)),
+          description = None,
+          attributes = None,
+          price = None,
+          sellingUnit = None,
+          status = None,
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(
+              List(catalogueItemVariantRowRelabel, catalogueItemVariantRowSibling)
+            )
+          )
+          .zioValue
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        val serviceError = catalogueRepository
+          .updateCatalogueItem(
+            organizationID,
+            catalogueItemRow.catalogueItemID,
+            nameOptUpdate = Some(CatalogueItemName.assume("Item Renamed")),
+            catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInput),
+            catalogueItemVariantInsertInputs = Nil,
+          )
+          .zioError
+
+        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
+        serviceError.message shouldBe
+          "A catalogue item variant with the given label already exists for this catalogue item"
+        serviceError.underlying.value shouldBe a[DbException]
+
+        postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting).zioValue shouldBe
+          List(catalogueItemRow)
+        postgresClient
+          .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          catalogueItemVariantRowRelabel,
+          catalogueItemVariantRowSibling,
+        )
+      }
+
+      "fail with a UniqueConstraintViolation and roll back the item update when a new variant takes a sibling's label" in new TestContext {
+        val organizationID            = arbitrarySample[OrganizationID]
+        val catalogueItemVariantLabel = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemRow          = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = organizationID,
+          name = CatalogueItemName.assume("Item"),
+          isArchived = false,
+        )
+        val catalogueItemVariantRowSibling = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(catalogueItemVariantLabel),
+          isArchived = false,
+        )
+        val catalogueItemVariantID          = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemVariantInsertInput = arbitrarySample[CatalogueItemVariantInsertInput]
+          .copy(sku = None, label = Some(catalogueItemVariantLabel))
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRowSibling)))
+          .zioValue
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(catalogueItemVariantID.value).once(),
+        )
+
+        val serviceError = catalogueRepository
+          .updateCatalogueItem(
+            organizationID,
+            catalogueItemRow.catalogueItemID,
+            nameOptUpdate = Some(CatalogueItemName.assume("Item Renamed")),
+            catalogueItemVariantUpdateInputs = Nil,
+            catalogueItemVariantInsertInputs = List(catalogueItemVariantInsertInput),
+          )
+          .zioError
+
+        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
+        serviceError.message shouldBe
+          "A catalogue item variant with the given label already exists for this catalogue item"
+        serviceError.underlying.value shouldBe a[DbException]
+
+        postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting).zioValue shouldBe
+          List(catalogueItemRow)
+        postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting).zioValue shouldBe
+          List(catalogueItemVariantRowSibling)
+      }
+
+      "fail with a UniqueConstraintViolation and roll back the item update when two variants of the update are given one label" in new TestContext {
+        val organizationID            = arbitrarySample[OrganizationID]
+        val catalogueItemVariantLabel = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemRow          = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = organizationID,
+          name = CatalogueItemName.assume("Item"),
+          isArchived = false,
+        )
+        val catalogueItemVariantRow1 = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(CatalogueItemVariantLabel.assume("1 L")),
+          isArchived = false,
+        )
+        val catalogueItemVariantRow2 = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(CatalogueItemVariantLabel.assume("2 L")),
+          isArchived = false,
+        )
+        val catalogueItemVariantUpdateInput1 = CatalogueItemVariantUpdateInput(
+          catalogueItemVariantID = catalogueItemVariantRow1.catalogueItemVariantID,
+          sku = None,
+          label = Some(Some(catalogueItemVariantLabel)),
+          description = None,
+          attributes = None,
+          price = None,
+          sellingUnit = None,
+          status = None,
+        )
+        val catalogueItemVariantUpdateInput2 = catalogueItemVariantUpdateInput1.copy(
+          catalogueItemVariantID = catalogueItemVariantRow2.catalogueItemVariantID
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow1, catalogueItemVariantRow2))
+          )
+          .zioValue
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        val serviceError = catalogueRepository
+          .updateCatalogueItem(
+            organizationID,
+            catalogueItemRow.catalogueItemID,
+            nameOptUpdate = Some(CatalogueItemName.assume("Item Renamed")),
+            catalogueItemVariantUpdateInputs = List(catalogueItemVariantUpdateInput1, catalogueItemVariantUpdateInput2),
+            catalogueItemVariantInsertInputs = Nil,
+          )
+          .zioError
+
+        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
+        serviceError.message shouldBe
+          "A catalogue item variant with the given label already exists for this catalogue item"
+        serviceError.underlying.value shouldBe a[DbException]
+
+        postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting).zioValue shouldBe
+          List(catalogueItemRow)
+        postgresClient
+          .executeQuery(catalogueQueries.getAllCatalogueItemVariantRowsTesting)
+          .zioValue should contain theSameElementsAs List(catalogueItemVariantRow1, catalogueItemVariantRow2)
       }
     }
 
@@ -3652,6 +4662,263 @@ class CatalogueRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, Dock
           catalogueItemVariantRowArchived,
           catalogueItemVariantRowForeign,
         )
+      }
+    }
+
+    "isUniqueCatalogueItemVariantLabel" should {
+      "return true when no non-archived variant of the item has the label, including one that differs only in capital letters" in new TestContext {
+        val catalogueItemRow        = arbitrarySample[CatalogueItemRow].copy(isArchived = false)
+        val catalogueItemVariantRow = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = catalogueItemRow.organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(CatalogueItemVariantLabel.assume("500 ml")),
+          isArchived = false,
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow)))
+          .zioValue
+
+        catalogueRepository
+          .isUniqueCatalogueItemVariantLabel(
+            catalogueItemRow.organizationID,
+            catalogueItemRow.catalogueItemID,
+            CatalogueItemVariantLabel.assume("500 ML"),
+            None,
+          )
+          .zioValue shouldBe true
+      }
+
+      "return false when a non-archived variant of the item has the label" in new TestContext {
+        val catalogueItemVariantLabel = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemRow          = arbitrarySample[CatalogueItemRow].copy(isArchived = false)
+        val catalogueItemVariantRow   = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = catalogueItemRow.organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(catalogueItemVariantLabel),
+          isArchived = false,
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow)))
+          .zioValue
+
+        catalogueRepository
+          .isUniqueCatalogueItemVariantLabel(
+            catalogueItemRow.organizationID,
+            catalogueItemRow.catalogueItemID,
+            catalogueItemVariantLabel,
+            None,
+          )
+          .zioValue shouldBe false
+      }
+
+      "return true when the only non-archived variant with the label is the excluded variant" in new TestContext {
+        val catalogueItemVariantLabel = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemRow          = arbitrarySample[CatalogueItemRow].copy(isArchived = false)
+        val catalogueItemVariantRow   = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = catalogueItemRow.organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(catalogueItemVariantLabel),
+          isArchived = false,
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow)))
+          .zioValue
+
+        catalogueRepository
+          .isUniqueCatalogueItemVariantLabel(
+            catalogueItemRow.organizationID,
+            catalogueItemRow.catalogueItemID,
+            catalogueItemVariantLabel,
+            Some(catalogueItemVariantRow.catalogueItemVariantID),
+          )
+          .zioValue shouldBe true
+      }
+
+      "return false when a sibling variant has the label and another variant is excluded" in new TestContext {
+        val catalogueItemVariantLabel      = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemRow               = arbitrarySample[CatalogueItemRow].copy(isArchived = false)
+        val catalogueItemVariantRowSibling = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = catalogueItemRow.organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(catalogueItemVariantLabel),
+          isArchived = false,
+        )
+        val catalogueItemVariantRowExcluded = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = catalogueItemRow.organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(CatalogueItemVariantLabel.assume("1 L")),
+          isArchived = false,
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(
+              List(catalogueItemVariantRowSibling, catalogueItemVariantRowExcluded)
+            )
+          )
+          .zioValue
+
+        catalogueRepository
+          .isUniqueCatalogueItemVariantLabel(
+            catalogueItemRow.organizationID,
+            catalogueItemRow.catalogueItemID,
+            catalogueItemVariantLabel,
+            Some(catalogueItemVariantRowExcluded.catalogueItemVariantID),
+          )
+          .zioValue shouldBe false
+      }
+
+      "return true when the only variant of the item with the label is archived" in new TestContext {
+        val catalogueItemVariantLabel       = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemRow                = arbitrarySample[CatalogueItemRow].copy(isArchived = false)
+        val catalogueItemVariantRowArchived = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = catalogueItemRow.organizationID,
+          catalogueItemID = catalogueItemRow.catalogueItemID,
+          label = Some(catalogueItemVariantLabel),
+          isArchived = true,
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow)).zioValue
+        postgresClient
+          .executeQuery(catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRowArchived)))
+          .zioValue
+
+        catalogueRepository
+          .isUniqueCatalogueItemVariantLabel(
+            catalogueItemRow.organizationID,
+            catalogueItemRow.catalogueItemID,
+            catalogueItemVariantLabel,
+            None,
+          )
+          .zioValue shouldBe true
+      }
+
+      "return true when the only variant with the label is not archived but its item is" in new TestContext {
+        val catalogueItemVariantLabel = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemRowArchived  = arbitrarySample[CatalogueItemRow].copy(isArchived = true)
+        val catalogueItemVariantRow   = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = catalogueItemRowArchived.organizationID,
+          catalogueItemID = catalogueItemRowArchived.catalogueItemID,
+          label = Some(catalogueItemVariantLabel),
+          isArchived = false,
+        )
+
+        postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRowArchived)).zioValue
+        postgresClient
+          .executeQuery(catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow)))
+          .zioValue
+
+        catalogueRepository
+          .isUniqueCatalogueItemVariantLabel(
+            catalogueItemRowArchived.organizationID,
+            catalogueItemRowArchived.catalogueItemID,
+            catalogueItemVariantLabel,
+            None,
+          )
+          .zioValue shouldBe true
+      }
+
+      "return true when only a variant of another item has the label" in new TestContext {
+        val catalogueItemVariantLabel = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemRow          = arbitrarySample[CatalogueItemRow].copy(
+          name = CatalogueItemName.assume("Item"),
+          isArchived = false,
+        )
+        val catalogueItemRowOther = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = catalogueItemRow.organizationID,
+          name = CatalogueItemName.assume("Other Item"),
+          isArchived = false,
+        )
+        val catalogueItemVariantRowOther = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = catalogueItemRowOther.organizationID,
+          catalogueItemID = catalogueItemRowOther.catalogueItemID,
+          label = Some(catalogueItemVariantLabel),
+          isArchived = false,
+        )
+
+        postgresClient
+          .executeQuery(catalogueQueries.insertCatalogueItemRows(List(catalogueItemRow, catalogueItemRowOther)))
+          .zioValue
+        postgresClient
+          .executeQuery(catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRowOther)))
+          .zioValue
+
+        catalogueRepository
+          .isUniqueCatalogueItemVariantLabel(
+            catalogueItemRow.organizationID,
+            catalogueItemRow.catalogueItemID,
+            catalogueItemVariantLabel,
+            None,
+          )
+          .zioValue shouldBe true
+      }
+
+      "return true when the item is unknown, archived or belongs to another organization" in new TestContext {
+        val catalogueItemVariantLabel       = CatalogueItemVariantLabel.assume("500 ml")
+        val organizationIDForeign           = arbitrarySample[OrganizationID]
+        val catalogueItemIDMissing          = arbitrarySample[CatalogueItemID]
+        val catalogueItemRowArchived        = arbitrarySample[CatalogueItemRow].copy(isArchived = true)
+        val catalogueItemVariantRowArchived = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = catalogueItemRowArchived.organizationID,
+          catalogueItemID = catalogueItemRowArchived.catalogueItemID,
+          label = Some(catalogueItemVariantLabel),
+          isArchived = true,
+        )
+        val catalogueItemRowForeign = arbitrarySample[CatalogueItemRow].copy(
+          organizationID = organizationIDForeign,
+          isArchived = false,
+        )
+        val catalogueItemVariantRowForeign = arbitrarySample[CatalogueItemVariantRow].copy(
+          organizationID = organizationIDForeign,
+          catalogueItemID = catalogueItemRowForeign.catalogueItemID,
+          label = Some(catalogueItemVariantLabel),
+          isArchived = false,
+        )
+
+        postgresClient
+          .executeQuery(
+            catalogueQueries.insertCatalogueItemRows(List(catalogueItemRowArchived, catalogueItemRowForeign))
+          )
+          .zioValue
+        postgresClient
+          .executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(
+              List(catalogueItemVariantRowArchived, catalogueItemVariantRowForeign)
+            )
+          )
+          .zioValue
+
+        catalogueRepository
+          .isUniqueCatalogueItemVariantLabel(
+            catalogueItemRowArchived.organizationID,
+            catalogueItemIDMissing,
+            catalogueItemVariantLabel,
+            None,
+          )
+          .zioValue shouldBe true
+        catalogueRepository
+          .isUniqueCatalogueItemVariantLabel(
+            catalogueItemRowArchived.organizationID,
+            catalogueItemRowArchived.catalogueItemID,
+            catalogueItemVariantLabel,
+            None,
+          )
+          .zioValue shouldBe true
+        catalogueRepository
+          .isUniqueCatalogueItemVariantLabel(
+            catalogueItemRowArchived.organizationID,
+            catalogueItemRowForeign.catalogueItemID,
+            catalogueItemVariantLabel,
+            None,
+          )
+          .zioValue shouldBe true
       }
     }
   }

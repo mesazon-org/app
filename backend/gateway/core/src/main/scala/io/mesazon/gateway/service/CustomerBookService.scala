@@ -164,18 +164,43 @@ object CustomerBookService {
         organizationID: UUID,
         name: Option[String],
         customerType: Option[smithy.CustomerType],
-        customerIDOpt: Option[UUID],
+        customerID: Option[UUID],
+        businessContactFullName: Option[String],
+        customerBusinessContactID: Option[UUID],
     ): ServiceTask[smithy.CustomerBookUniquenessGetResponse] = for {
       customerBookUniquenessGetRequest <- customerBookRequestValidator.validatedCustomerBookUniquenessGetRequest(
-        smithy.CustomerBookUniquenessGetInput(organizationID, name, customerType, customerIDOpt)
+        smithy.CustomerBookUniquenessGetInput(
+          organizationID = organizationID,
+          name = name,
+          customerType = customerType,
+          customerID = customerID,
+          businessContactFullName = businessContactFullName,
+          customerBusinessContactID = customerBusinessContactID,
+        )
       )
-      isNameUnique <- customerBookRepository.isUniqueCustomerName(
-        OrganizationID(organizationID),
-        customerBookUniquenessGetRequest.name,
-        customerBookUniquenessGetRequest.customerType,
-        customerBookUniquenessGetRequest.customerID,
+      isNameUniqueOpt <- ZIO.foreach(customerBookUniquenessGetRequest.customerNameUniquenessCheck)(
+        customerNameUniquenessCheck =>
+          customerBookRepository.isUniqueCustomerName(
+            OrganizationID(organizationID),
+            customerNameUniquenessCheck.name,
+            customerNameUniquenessCheck.customerType,
+            customerNameUniquenessCheck.customerID,
+          )
       )
-    } yield smithy.CustomerBookUniquenessGetResponse(isNameUnique = isNameUnique)
+      isBusinessContactFullNameUniqueOpt <- ZIO.foreach(
+        customerBookUniquenessGetRequest.customerBusinessContactFullNameUniquenessCheck
+      )(customerBusinessContactFullNameUniquenessCheck =>
+        customerBookRepository.isUniqueCustomerBusinessContactFullName(
+          OrganizationID(organizationID),
+          customerBusinessContactFullNameUniquenessCheck.customerID,
+          customerBusinessContactFullNameUniquenessCheck.businessContactFullName,
+          customerBusinessContactFullNameUniquenessCheck.customerBusinessContactID,
+        )
+      )
+    } yield smithy.CustomerBookUniquenessGetResponse(
+      isNameUnique = isNameUniqueOpt,
+      isBusinessContactFullNameUnique = isBusinessContactFullNameUniqueOpt,
+    )
 
   }
 
@@ -254,10 +279,19 @@ object CustomerBookService {
           organizationID: UUID,
           name: Option[String],
           customerType: Option[smithy.CustomerType],
-          customerIDOpt: Option[UUID],
+          customerID: Option[UUID],
+          businessContactFullName: Option[String],
+          customerBusinessContactID: Option[UUID],
       ): Task[smithy.CustomerBookUniquenessGetResponse] =
         HttpErrorHandler.errorResponseHandler(
-          service.customerBookUniquenessGet(organizationID, name, customerType, customerIDOpt)
+          service.customerBookUniquenessGet(
+            organizationID,
+            name,
+            customerType,
+            customerID,
+            businessContactFullName,
+            customerBusinessContactID,
+          )
         )
 
     }

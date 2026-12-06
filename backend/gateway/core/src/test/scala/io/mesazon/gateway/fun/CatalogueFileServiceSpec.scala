@@ -1074,6 +1074,190 @@ class CatalogueFileServiceSpec extends ZWordSpecBase, CatalogueDomainArbitraries
         )
       }
 
+      "report /variants/{i}/label as duplicate for exactly equal labels of the same candidate, right after that variant's SKU duplicate" in new TestContext {
+        val catalogueItemName             = CatalogueItemName("Olive Oil")
+        val catalogueItemVariantLabel     = CatalogueItemVariantLabel.assume("500 ml")
+        val catalogueItemVariantSaleUnit  = arbitrarySample[CatalogueItemVariantSaleUnit]
+        val catalogueItemVariantAIExtract = CatalogueItemVariantAIExtract(
+          sku = None,
+          label = Some(catalogueItemVariantLabel),
+          description = None,
+          attributes = Nil,
+          price = None,
+          sellingUnit = Some(catalogueItemVariantSaleUnit),
+          sellingUnitInferred = false,
+          extractionNotes = Nil,
+        )
+        val catalogueItemVariantCandidate = CatalogueItemVariantCandidate(
+          sku = None,
+          label = Some(catalogueItemVariantLabel),
+          description = None,
+          attributes = Map.empty,
+          price = None,
+          sellingUnit = Some(catalogueItemVariantSaleUnit),
+        )
+        val catalogueFileAIExtract = CatalogueFileAIExtract(
+          entriesIdentified = 1L,
+          entriesProcessed = 1L,
+          candidates = List(
+            CatalogueItemAIExtract(
+              name = Some(catalogueItemName),
+              description = None,
+              variants = List(
+                catalogueItemVariantAIExtract.copy(sku = Some(CatalogueItemVariantSku("AB-1"))),
+                catalogueItemVariantAIExtract.copy(label = Some(CatalogueItemVariantLabel.assume("1 L"))),
+                catalogueItemVariantAIExtract.copy(sku = Some(CatalogueItemVariantSku("ab-1"))),
+              ),
+              extractionNotes = Nil,
+            )
+          ),
+          emptyEntryRows = Nil,
+          unidentifiedEntryRows = Nil,
+          extractionNotes = Nil,
+        )
+
+        aiExtractFromImage(catalogueFileAIExtract) shouldBe CatalogueFileAiExtractPostResponse(
+          candidates = List(
+            CatalogueItemCandidate(
+              name = Some(catalogueItemName),
+              description = None,
+              variants = List(
+                catalogueItemVariantCandidate.copy(sku = Some(CatalogueItemVariantSku("AB-1"))),
+                catalogueItemVariantCandidate.copy(label = Some(CatalogueItemVariantLabel.assume("1 L"))),
+                catalogueItemVariantCandidate.copy(sku = Some(CatalogueItemVariantSku("ab-1"))),
+              ),
+              inferredFields = Nil,
+              missingFields = Nil,
+              duplicateFields = List(
+                FieldInfo("/variants/0/sku"),
+                FieldInfo("/variants/0/label"),
+                FieldInfo("/variants/2/sku"),
+                FieldInfo("/variants/2/label"),
+              ),
+              needsAttention = true,
+              extractionNotes = Nil,
+            )
+          ),
+          infoNotes = List("Processed 1 of 1 entries", "Item variants created 3"),
+          extractionNotes = Nil,
+        )
+      }
+
+      "not report labels that differ only in capital letters as duplicates" in new TestContext {
+        val catalogueItemName             = CatalogueItemName("Olive Oil")
+        val catalogueItemVariantSaleUnit  = arbitrarySample[CatalogueItemVariantSaleUnit]
+        val catalogueItemVariantAIExtract = CatalogueItemVariantAIExtract(
+          sku = None,
+          label = Some(CatalogueItemVariantLabel.assume("500 ml")),
+          description = None,
+          attributes = Nil,
+          price = None,
+          sellingUnit = Some(catalogueItemVariantSaleUnit),
+          sellingUnitInferred = false,
+          extractionNotes = Nil,
+        )
+        val catalogueItemVariantCandidate = CatalogueItemVariantCandidate(
+          sku = None,
+          label = Some(CatalogueItemVariantLabel.assume("500 ml")),
+          description = None,
+          attributes = Map.empty,
+          price = None,
+          sellingUnit = Some(catalogueItemVariantSaleUnit),
+        )
+        val catalogueFileAIExtract = CatalogueFileAIExtract(
+          entriesIdentified = 1L,
+          entriesProcessed = 1L,
+          candidates = List(
+            CatalogueItemAIExtract(
+              name = Some(catalogueItemName),
+              description = None,
+              variants = List(
+                catalogueItemVariantAIExtract,
+                catalogueItemVariantAIExtract.copy(label = Some(CatalogueItemVariantLabel.assume("500 ML"))),
+              ),
+              extractionNotes = Nil,
+            )
+          ),
+          emptyEntryRows = Nil,
+          unidentifiedEntryRows = Nil,
+          extractionNotes = Nil,
+        )
+
+        aiExtractFromImage(catalogueFileAIExtract) shouldBe CatalogueFileAiExtractPostResponse(
+          candidates = List(
+            CatalogueItemCandidate(
+              name = Some(catalogueItemName),
+              description = None,
+              variants = List(
+                catalogueItemVariantCandidate,
+                catalogueItemVariantCandidate.copy(label = Some(CatalogueItemVariantLabel.assume("500 ML"))),
+              ),
+              inferredFields = Nil,
+              missingFields = Nil,
+              duplicateFields = Nil,
+              needsAttention = false,
+              extractionNotes = Nil,
+            )
+          ),
+          infoNotes = List("Processed 1 of 1 entries", "Item variants created 2"),
+          extractionNotes = Nil,
+        )
+      }
+
+      "not report a label shared by variants of two different candidates as duplicate" in new TestContext {
+        val catalogueItemName             = CatalogueItemName("Olive Oil")
+        val catalogueItemNameOther        = CatalogueItemName("Vinegar")
+        val catalogueItemVariantSaleUnit  = arbitrarySample[CatalogueItemVariantSaleUnit]
+        val catalogueItemVariantAIExtract = CatalogueItemVariantAIExtract(
+          sku = None,
+          label = Some(CatalogueItemVariantLabel.assume("500 ml")),
+          description = None,
+          attributes = Nil,
+          price = None,
+          sellingUnit = Some(catalogueItemVariantSaleUnit),
+          sellingUnitInferred = false,
+          extractionNotes = Nil,
+        )
+        val catalogueItemVariantCandidate = CatalogueItemVariantCandidate(
+          sku = None,
+          label = Some(CatalogueItemVariantLabel.assume("500 ml")),
+          description = None,
+          attributes = Map.empty,
+          price = None,
+          sellingUnit = Some(catalogueItemVariantSaleUnit),
+        )
+        val catalogueItemAIExtract = CatalogueItemAIExtract(
+          name = Some(catalogueItemName),
+          description = None,
+          variants = List(catalogueItemVariantAIExtract),
+          extractionNotes = Nil,
+        )
+        val catalogueFileAIExtract = CatalogueFileAIExtract(
+          entriesIdentified = 2L,
+          entriesProcessed = 2L,
+          candidates = List(catalogueItemAIExtract, catalogueItemAIExtract.copy(name = Some(catalogueItemNameOther))),
+          emptyEntryRows = Nil,
+          unidentifiedEntryRows = Nil,
+          extractionNotes = Nil,
+        )
+        val catalogueItemCandidate = CatalogueItemCandidate(
+          name = Some(catalogueItemName),
+          description = None,
+          variants = List(catalogueItemVariantCandidate),
+          inferredFields = Nil,
+          missingFields = Nil,
+          duplicateFields = Nil,
+          needsAttention = false,
+          extractionNotes = Nil,
+        )
+
+        aiExtractFromImage(catalogueFileAIExtract) shouldBe CatalogueFileAiExtractPostResponse(
+          candidates = List(catalogueItemCandidate, catalogueItemCandidate.copy(name = Some(catalogueItemNameOther))),
+          infoNotes = List("Processed 2 of 2 entries"),
+          extractionNotes = Nil,
+        )
+      }
+
       "keep a price without a currency and report /variants/{i}/price/currency as missing, with no price path for an absent price" in new TestContext {
         val catalogueItemName             = arbitrarySample[CatalogueItemName]
         val priceAmount                   = arbitrarySample[Price].amount
@@ -2568,11 +2752,12 @@ class CatalogueFileServiceSpec extends ZWordSpecBase, CatalogueDomainArbitraries
       }
 
       "report only field paths that resolve against the candidate JSON, to an existing value or, for a missing value, to its existing parent object" in new TestContext {
-        val catalogueItemNameDuplicate    = CatalogueItemName("Bolt")
-        val priceAmount                   = arbitrarySample[Price].amount
-        val currency                      = arbitrarySample[Currency]
-        val catalogueItemVariantSaleUnit  = arbitrarySample[CatalogueItemVariantSaleUnit]
-        val catalogueItemVariantAIExtract = CatalogueItemVariantAIExtract(
+        val catalogueItemNameDuplicate         = CatalogueItemName("Bolt")
+        val catalogueItemVariantLabelDuplicate = CatalogueItemVariantLabel.assume("500 ml")
+        val priceAmount                        = arbitrarySample[Price].amount
+        val currency                           = arbitrarySample[Currency]
+        val catalogueItemVariantSaleUnit       = arbitrarySample[CatalogueItemVariantSaleUnit]
+        val catalogueItemVariantAIExtract      = CatalogueItemVariantAIExtract(
           sku = None,
           label = None,
           description = None,
@@ -2592,6 +2777,7 @@ class CatalogueFileServiceSpec extends ZWordSpecBase, CatalogueDomainArbitraries
               variants = List(
                 catalogueItemVariantAIExtract.copy(
                   sku = Some(CatalogueItemVariantSku("AB-1")),
+                  label = Some(catalogueItemVariantLabelDuplicate),
                   price = Some(
                     CatalogueItemVariantPriceAIExtract(
                       amount = priceAmount,
@@ -2603,6 +2789,7 @@ class CatalogueFileServiceSpec extends ZWordSpecBase, CatalogueDomainArbitraries
                 ),
                 catalogueItemVariantAIExtract.copy(
                   sku = Some(CatalogueItemVariantSku("ab-1")),
+                  label = Some(catalogueItemVariantLabelDuplicate),
                   price = Some(
                     CatalogueItemVariantPriceAIExtract(amount = priceAmount, currency = None, currencyInferred = false)
                   ),
@@ -2687,7 +2874,9 @@ class CatalogueFileServiceSpec extends ZWordSpecBase, CatalogueDomainArbitraries
           (fieldInfosProperty = "missingFields", path = "/variants/1/price/currency"),
           (fieldInfosProperty = "duplicateFields", path = "/name"),
           (fieldInfosProperty = "duplicateFields", path = "/variants/0/sku"),
+          (fieldInfosProperty = "duplicateFields", path = "/variants/0/label"),
           (fieldInfosProperty = "duplicateFields", path = "/variants/1/sku"),
+          (fieldInfosProperty = "duplicateFields", path = "/variants/1/label"),
           (fieldInfosProperty = "missingFields", path = "/variants"),
           (fieldInfosProperty = "duplicateFields", path = "/name"),
           (fieldInfosProperty = "missingFields", path = "/name"),

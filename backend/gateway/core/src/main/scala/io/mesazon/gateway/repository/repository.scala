@@ -5,8 +5,10 @@ import org.postgresql.util.{PSQLException, PSQLState}
 
 def findUniqueConstraintViolated(throwable: Throwable): Option[String] =
   throwable match {
-    case null                                                                                             => None
-    case psqlException: PSQLException if psqlException.getSQLState == PSQLState.UNIQUE_VIOLATION.getState =>
+    case null => None
+    case psqlException: PSQLException
+        if psqlException.getSQLState == PSQLState.UNIQUE_VIOLATION.getState ||
+          psqlException.getSQLState == PSQLState.EXCLUSION_VIOLATION.getState =>
       Option(psqlException.getServerErrorMessage).flatMap(serverErrorMessage =>
         Option(serverErrorMessage.getConstraint)
       )

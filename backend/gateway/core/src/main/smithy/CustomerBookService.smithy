@@ -163,6 +163,10 @@ operation CustomerBookUniquenessGet {
         customerType: CustomerType
         @httpQuery("customerID")
         customerID: UUID
+        @httpQuery("businessContactFullName")
+        businessContactFullName: String
+        @httpQuery("customerBusinessContactID")
+        customerBusinessContactID: UUID
     }
     output: CustomerBookUniquenessGetResponse
     errors: [BadRequest, ValidationError, Unauthorized, Forbidden, InternalServerError]
