@@ -175,6 +175,55 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           .zioValue shouldBe List(customerBusinessContactRowExpected)
       }
 
+      "insert a business whose contacts' full names differ only in capital letters, because contact names compare exactly" in new TestContext {
+        val organizationID                = arbitrarySample[OrganizationID]
+        val customerID                    = arbitrarySample[CustomerID]
+        val customerBusinessContactID1    = arbitrarySample[CustomerBusinessContactID]
+        val customerBusinessContactID2    = arbitrarySample[CustomerBusinessContactID]
+        val customerBusinessContactInput1 = arbitrarySample[CustomerBusinessContactInput]
+          .copy(fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"))
+        val customerBusinessContactInput2 = arbitrarySample[CustomerBusinessContactInput]
+          .copy(fullName = CustomerBusinessContactFullName.assume("maria georgiou"))
+        val customerBusinessInsertInput = arbitrarySample[CustomerBusinessInsertInput]
+          .copy(customerBusinessContacts = List(customerBusinessContactInput1, customerBusinessContactInput2))
+        val customerBusinessContactRowExpected1 = CustomerBusinessContactRow(
+          organizationID,
+          customerID,
+          customerBusinessContactID1,
+          customerBusinessContactInput1.fullName,
+          customerBusinessContactInput1.role,
+          customerBusinessContactInput1.email,
+          customerBusinessContactInput1.phoneNumber,
+          CreatedAt(instantNow),
+          UpdatedAt(instantNow),
+          isArchived = false,
+        )
+        val customerBusinessContactRowExpected2 = customerBusinessContactRowExpected1.copy(
+          customerBusinessContactID = customerBusinessContactID2,
+          fullName = customerBusinessContactInput2.fullName,
+          role = customerBusinessContactInput2.role,
+          email = customerBusinessContactInput2.email,
+          phoneNumber = customerBusinessContactInput2.phoneNumber,
+        )
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerID.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerBusinessContactID1.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerBusinessContactID2.value).once(),
+        )
+
+        customerBookRepository.insertCustomerBusiness(organizationID, customerBusinessInsertInput).zioValue shouldBe
+          customerID
+
+        postgresClient
+          .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          customerBusinessContactRowExpected1,
+          customerBusinessContactRowExpected2,
+        )
+      }
+
       "fail with a UniqueConstraintViolation when the business name already exists, rolling back the customer row" in new TestContext {
         val organizationID              = arbitrarySample[OrganizationID]
         val customerID1                 = arbitrarySample[CustomerID]
@@ -201,6 +250,38 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
 
         postgresClient.executeQuery(customerBookQueries.getAllCustomerIDsTesting).zioValue shouldBe
           List(customerID1)
+      }
+
+      "fail with a UniqueConstraintViolation when two of its contacts share a full name, rolling back the business and its contacts" in new TestContext {
+        val organizationID                  = arbitrarySample[OrganizationID]
+        val customerID                      = arbitrarySample[CustomerID]
+        val customerBusinessContactID1      = arbitrarySample[CustomerBusinessContactID]
+        val customerBusinessContactID2      = arbitrarySample[CustomerBusinessContactID]
+        val customerBusinessContactFullName = CustomerBusinessContactFullName.assume("Maria Georgiou")
+        val customerBusinessContactInput1   =
+          arbitrarySample[CustomerBusinessContactInput].copy(fullName = customerBusinessContactFullName)
+        val customerBusinessContactInput2 =
+          arbitrarySample[CustomerBusinessContactInput].copy(fullName = customerBusinessContactFullName)
+        val customerBusinessInsertInput = arbitrarySample[CustomerBusinessInsertInput]
+          .copy(customerBusinessContacts = List(customerBusinessContactInput1, customerBusinessContactInput2))
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerID.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerBusinessContactID1.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerBusinessContactID2.value).once(),
+        )
+
+        val serviceError =
+          customerBookRepository.insertCustomerBusiness(organizationID, customerBusinessInsertInput).zioError
+        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
+        serviceError.message shouldBe "A business contact with the given full name already exists for this business"
+        serviceError.underlying.value shouldBe a[DbException]
+
+        postgresClient.executeQuery(customerBookQueries.getAllCustomerIDsTesting).zioValue shouldBe empty
+        postgresClient
+          .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+          .zioValue shouldBe empty
       }
     }
 
@@ -264,6 +345,101 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
 
         postgresClient.executeQuery(customerBookQueries.getAllCustomerIDsTesting).zioValue should have size 2
 
+        postgresClient
+          .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+          .zioValue shouldBe empty
+      }
+
+      "insert two businesses in one batch whose contacts share a full name, because contacts of different businesses never clash" in new TestContext {
+        val organizationID                  = arbitrarySample[OrganizationID]
+        val customerID1                     = arbitrarySample[CustomerID]
+        val customerID2                     = arbitrarySample[CustomerID]
+        val customerBusinessContactID1      = arbitrarySample[CustomerBusinessContactID]
+        val customerBusinessContactID2      = arbitrarySample[CustomerBusinessContactID]
+        val customerBusinessContactFullName = CustomerBusinessContactFullName.assume("Maria Georgiou")
+        val customerBusinessContactInput1   =
+          arbitrarySample[CustomerBusinessContactInput].copy(fullName = customerBusinessContactFullName)
+        val customerBusinessContactInput2 =
+          arbitrarySample[CustomerBusinessContactInput].copy(fullName = customerBusinessContactFullName)
+        val customerBusinessInsertInput1 = arbitrarySample[CustomerBusinessInsertInput].copy(
+          businessName = CustomerBusinessName.assume("Business One"),
+          customerBusinessContacts = List(customerBusinessContactInput1),
+        )
+        val customerBusinessInsertInput2 = arbitrarySample[CustomerBusinessInsertInput].copy(
+          businessName = CustomerBusinessName.assume("Business Two"),
+          customerBusinessContacts = List(customerBusinessContactInput2),
+        )
+        val customerBusinessContactRowExpected1 = CustomerBusinessContactRow(
+          organizationID,
+          customerID1,
+          customerBusinessContactID1,
+          customerBusinessContactInput1.fullName,
+          customerBusinessContactInput1.role,
+          customerBusinessContactInput1.email,
+          customerBusinessContactInput1.phoneNumber,
+          CreatedAt(instantNow),
+          UpdatedAt(instantNow),
+          isArchived = false,
+        )
+        val customerBusinessContactRowExpected2 = customerBusinessContactRowExpected1.copy(
+          customerID = customerID2,
+          customerBusinessContactID = customerBusinessContactID2,
+          role = customerBusinessContactInput2.role,
+          email = customerBusinessContactInput2.email,
+          phoneNumber = customerBusinessContactInput2.phoneNumber,
+        )
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerID1.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerID2.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerBusinessContactID1.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerBusinessContactID2.value).once(),
+        )
+
+        customerBookRepository
+          .insertCustomers(organizationID, Nil, List(customerBusinessInsertInput1, customerBusinessInsertInput2))
+          .zioValue shouldBe List(customerID1, customerID2)
+
+        postgresClient
+          .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          customerBusinessContactRowExpected1,
+          customerBusinessContactRowExpected2,
+        )
+      }
+
+      "fail with a UniqueConstraintViolation when two contacts of one business share a full name, rolling back the whole batch" in new TestContext {
+        val organizationID                  = arbitrarySample[OrganizationID]
+        val customerIDIndividual            = arbitrarySample[CustomerID]
+        val customerIDBusiness              = arbitrarySample[CustomerID]
+        val customerBusinessContactID1      = arbitrarySample[CustomerBusinessContactID]
+        val customerBusinessContactID2      = arbitrarySample[CustomerBusinessContactID]
+        val customerBusinessContactFullName = CustomerBusinessContactFullName.assume("Maria Georgiou")
+        val customerIndividualInsertInput   = arbitrarySample[CustomerIndividualInsertInput]
+        val customerBusinessContactInput1   =
+          arbitrarySample[CustomerBusinessContactInput].copy(fullName = customerBusinessContactFullName)
+        val customerBusinessContactInput2 =
+          arbitrarySample[CustomerBusinessContactInput].copy(fullName = customerBusinessContactFullName)
+        val customerBusinessInsertInput = arbitrarySample[CustomerBusinessInsertInput]
+          .copy(customerBusinessContacts = List(customerBusinessContactInput1, customerBusinessContactInput2))
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerIDIndividual.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerIDBusiness.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerBusinessContactID1.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerBusinessContactID2.value).once(),
+        )
+
+        val serviceError = customerBookRepository
+          .insertCustomers(organizationID, List(customerIndividualInsertInput), List(customerBusinessInsertInput))
+          .zioError
+        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
+        serviceError.message shouldBe "A business contact with the given full name already exists for this business"
+        serviceError.underlying.value shouldBe a[DbException]
+
+        postgresClient.executeQuery(customerBookQueries.getAllCustomerIDsTesting).zioValue shouldBe empty
         postgresClient
           .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
           .zioValue shouldBe empty
@@ -508,7 +684,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         )
         val customerBusinessContactUpdateInputSecond = CustomerBusinessContactUpdateInput(
           customerBusinessContactRowUpdateSecond.customerBusinessContactID,
-          Some(arbitrarySample[CustomerFullName]),
+          Some(arbitrarySample[CustomerBusinessContactFullName]),
           Some(None),
           Some(None),
           Some(None),
@@ -519,7 +695,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerPhoneNumber                = arbitrarySample[CustomerPhoneNumber]
         val customerBusinessContactUpdateInput = arbitrarySample[CustomerBusinessContactUpdateInput].copy(
           customerBusinessContactID = customerBusinessContactRowUpdate.customerBusinessContactID,
-          fullName = Some(arbitrarySample[CustomerFullName]),
+          fullName = Some(arbitrarySample[CustomerBusinessContactFullName]),
           role = Some(Some(arbitrarySample[CustomerBusinessContactRole])),
           email = Some(Some(customerEmail)),
           phoneNumber = Some(Some(customerPhoneNumber)),
@@ -718,10 +894,10 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           phoneNumber = Some(arbitrarySample[CustomerPhoneNumber]),
           isArchived = false,
         )
-        val customerFullName                   = arbitrarySample[CustomerFullName]
+        val customerBusinessContactFullName    = arbitrarySample[CustomerBusinessContactFullName]
         val customerBusinessContactUpdateInput = CustomerBusinessContactUpdateInput(
           customerBusinessContactRow.customerBusinessContactID,
-          Some(customerFullName),
+          Some(customerBusinessContactFullName),
           None,
           None,
           None,
@@ -733,7 +909,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
           updatedAt = UpdatedAt(instantNow),
         )
         val customerBusinessContactRowExpected =
-          customerBusinessContactRow.copy(fullName = customerFullName, updatedAt = UpdatedAt(instantNow))
+          customerBusinessContactRow.copy(fullName = customerBusinessContactFullName, updatedAt = UpdatedAt(instantNow))
 
         customerBusinessDetailsRowExpected shouldNot equal(customerBusinessDetailsRow)
         customerBusinessContactRowExpected shouldNot equal(customerBusinessContactRow)
@@ -783,14 +959,14 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessContactUpdateInputs = List(
           CustomerBusinessContactUpdateInput(
             customerBusinessContactRow.customerBusinessContactID,
-            Some(arbitrarySample[CustomerFullName]),
+            Some(arbitrarySample[CustomerBusinessContactFullName]),
             None,
             None,
             None,
           ),
           CustomerBusinessContactUpdateInput(
             customerBusinessContactIDInvalid,
-            Some(arbitrarySample[CustomerFullName]),
+            Some(arbitrarySample[CustomerBusinessContactFullName]),
             None,
             None,
             None,
@@ -854,14 +1030,14 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessContactUpdateInputs = List(
           CustomerBusinessContactUpdateInput(
             customerBusinessContactRow.customerBusinessContactID,
-            Some(arbitrarySample[CustomerFullName]),
+            Some(arbitrarySample[CustomerBusinessContactFullName]),
             None,
             None,
             None,
           ),
           CustomerBusinessContactUpdateInput(
             customerBusinessContactIDInvalid,
-            Some(arbitrarySample[CustomerFullName]),
+            Some(arbitrarySample[CustomerBusinessContactFullName]),
             None,
             None,
             None,
@@ -930,14 +1106,14 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessContactUpdateInputs = List(
           CustomerBusinessContactUpdateInput(
             customerBusinessContactRow.customerBusinessContactID,
-            Some(arbitrarySample[CustomerFullName]),
+            Some(arbitrarySample[CustomerBusinessContactFullName]),
             None,
             None,
             None,
           ),
           CustomerBusinessContactUpdateInput(
             customerBusinessContactIDInvalid,
-            Some(arbitrarySample[CustomerFullName]),
+            Some(arbitrarySample[CustomerBusinessContactFullName]),
             None,
             None,
             None,
@@ -1007,14 +1183,14 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessContactUpdateInputs = List(
           CustomerBusinessContactUpdateInput(
             customerBusinessContactRow.customerBusinessContactID,
-            Some(arbitrarySample[CustomerFullName]),
+            Some(arbitrarySample[CustomerBusinessContactFullName]),
             None,
             None,
             None,
           ),
           CustomerBusinessContactUpdateInput(
             customerBusinessContactIDInvalid,
-            Some(arbitrarySample[CustomerFullName]),
+            Some(arbitrarySample[CustomerBusinessContactFullName]),
             None,
             None,
             None,
@@ -1329,6 +1505,261 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         )
       }
 
+      "archive a contact and add a new contact with its full name in one update, because only the end result counts" in new TestContext {
+        val customerBusinessContactFullName   = CustomerBusinessContactFullName.assume("Maria Georgiou")
+        val customerBusinessDetailsRow        = arbitrarySample[CustomerBusinessDetailsRow].copy(isArchived = false)
+        val customerBusinessContactRowArchive = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = customerBusinessContactFullName,
+          isArchived = false,
+        )
+        val customerBusinessContactID    = arbitrarySample[CustomerBusinessContactID]
+        val customerBusinessContactInput =
+          arbitrarySample[CustomerBusinessContactInput].copy(fullName = customerBusinessContactFullName)
+        val customerBusinessContactRowExpectedInserted = CustomerBusinessContactRow(
+          customerBusinessDetailsRow.organizationID,
+          customerBusinessDetailsRow.customerID,
+          customerBusinessContactID,
+          customerBusinessContactInput.fullName,
+          customerBusinessContactInput.role,
+          customerBusinessContactInput.email,
+          customerBusinessContactInput.phoneNumber,
+          CreatedAt(instantNow),
+          UpdatedAt(instantNow),
+          isArchived = false,
+        )
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRow(customerBusinessDetailsRow))
+          .zioValue
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRowArchive)))
+          .zioValue
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerBusinessContactID.value).once(),
+        )
+
+        customerBookRepository
+          .updateCustomerBusiness(
+            customerBusinessDetailsRow.organizationID,
+            customerBusinessDetailsRow.customerID,
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
+            customerBusinessContactArchiveIDs = List(customerBusinessContactRowArchive.customerBusinessContactID),
+          )
+          .zioValue shouldBe Some(customerBusinessDetailsRow.copy(updatedAt = UpdatedAt(instantNow)))
+
+        postgresClient
+          .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          customerBusinessContactRowArchive.copy(isArchived = true, updatedAt = UpdatedAt(instantNow)),
+          customerBusinessContactRowExpectedInserted,
+        )
+      }
+
+      "swap the full names of two contacts in one update, because only the end result counts" in new TestContext {
+        val customerBusinessContactFullNameJohn = CustomerBusinessContactFullName.assume("John")
+        val customerBusinessContactFullNameJon  = CustomerBusinessContactFullName.assume("Jon")
+        val customerBusinessDetailsRow          = arbitrarySample[CustomerBusinessDetailsRow].copy(isArchived = false)
+        val customerBusinessContactRowJohn      = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = customerBusinessContactFullNameJohn,
+          isArchived = false,
+        )
+        val customerBusinessContactRowJon = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = customerBusinessContactFullNameJon,
+          isArchived = false,
+        )
+        val customerBusinessContactUpdateInputJohn = CustomerBusinessContactUpdateInput(
+          customerBusinessContactRowJohn.customerBusinessContactID,
+          fullName = Some(customerBusinessContactFullNameJon),
+          role = None,
+          email = None,
+          phoneNumber = None,
+        )
+        val customerBusinessContactUpdateInputJon = CustomerBusinessContactUpdateInput(
+          customerBusinessContactRowJon.customerBusinessContactID,
+          fullName = Some(customerBusinessContactFullNameJohn),
+          role = None,
+          email = None,
+          phoneNumber = None,
+        )
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRow(customerBusinessDetailsRow))
+          .zioValue
+        postgresClient
+          .executeQuery(
+            customerBookQueries.insertCustomerBusinessContactRows(
+              List(customerBusinessContactRowJohn, customerBusinessContactRowJon)
+            )
+          )
+          .zioValue
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        customerBookRepository
+          .updateCustomerBusiness(
+            customerBusinessDetailsRow.organizationID,
+            customerBusinessDetailsRow.customerID,
+            customerBusinessContactUpdateInputs =
+              List(customerBusinessContactUpdateInputJohn, customerBusinessContactUpdateInputJon),
+          )
+          .zioValue shouldBe Some(customerBusinessDetailsRow.copy(updatedAt = UpdatedAt(instantNow)))
+
+        postgresClient
+          .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          customerBusinessContactRowJohn
+            .copy(fullName = customerBusinessContactFullNameJon, updatedAt = UpdatedAt(instantNow)),
+          customerBusinessContactRowJon.copy(
+            fullName = customerBusinessContactFullNameJohn,
+            updatedAt = UpdatedAt(instantNow),
+          ),
+        )
+      }
+
+      "rename a contact and give its old full name to a new contact in one update, because only the end result counts" in new TestContext {
+        val customerBusinessContactFullName        = CustomerBusinessContactFullName.assume("Maria Georgiou")
+        val customerBusinessContactFullNameRenamed = CustomerBusinessContactFullName.assume("Maria Papadopoulou")
+        val customerBusinessDetailsRow       = arbitrarySample[CustomerBusinessDetailsRow].copy(isArchived = false)
+        val customerBusinessContactRowRename = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = customerBusinessContactFullName,
+          isArchived = false,
+        )
+        val customerBusinessContactUpdateInput = CustomerBusinessContactUpdateInput(
+          customerBusinessContactRowRename.customerBusinessContactID,
+          fullName = Some(customerBusinessContactFullNameRenamed),
+          role = None,
+          email = None,
+          phoneNumber = None,
+        )
+        val customerBusinessContactID    = arbitrarySample[CustomerBusinessContactID]
+        val customerBusinessContactInput =
+          arbitrarySample[CustomerBusinessContactInput].copy(fullName = customerBusinessContactFullName)
+        val customerBusinessContactRowExpectedInserted = CustomerBusinessContactRow(
+          customerBusinessDetailsRow.organizationID,
+          customerBusinessDetailsRow.customerID,
+          customerBusinessContactID,
+          customerBusinessContactInput.fullName,
+          customerBusinessContactInput.role,
+          customerBusinessContactInput.email,
+          customerBusinessContactInput.phoneNumber,
+          CreatedAt(instantNow),
+          UpdatedAt(instantNow),
+          isArchived = false,
+        )
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRow(customerBusinessDetailsRow))
+          .zioValue
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRowRename)))
+          .zioValue
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerBusinessContactID.value).once(),
+        )
+
+        customerBookRepository
+          .updateCustomerBusiness(
+            customerBusinessDetailsRow.organizationID,
+            customerBusinessDetailsRow.customerID,
+            customerBusinessContactUpdateInputs = List(customerBusinessContactUpdateInput),
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
+          )
+          .zioValue shouldBe Some(customerBusinessDetailsRow.copy(updatedAt = UpdatedAt(instantNow)))
+
+        postgresClient
+          .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          customerBusinessContactRowRename
+            .copy(fullName = customerBusinessContactFullNameRenamed, updatedAt = UpdatedAt(instantNow)),
+          customerBusinessContactRowExpectedInserted,
+        )
+      }
+
+      "add a contact whose full name is held only by an archived contact of the business or a contact of another business" in new TestContext {
+        val customerBusinessContactFullName = CustomerBusinessContactFullName.assume("Maria Georgiou")
+        val customerBusinessDetailsRow      = arbitrarySample[CustomerBusinessDetailsRow].copy(isArchived = false)
+        val customerBusinessDetailsRowOther = arbitrarySample[CustomerBusinessDetailsRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          businessName = CustomerBusinessName.assume("Other Business"),
+          isArchived = false,
+        )
+        val customerBusinessContactRowArchived = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = customerBusinessContactFullName,
+          isArchived = true,
+        )
+        val customerBusinessContactRowOther = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRowOther.organizationID,
+          customerID = customerBusinessDetailsRowOther.customerID,
+          fullName = customerBusinessContactFullName,
+          isArchived = false,
+        )
+        val customerBusinessContactID    = arbitrarySample[CustomerBusinessContactID]
+        val customerBusinessContactInput =
+          arbitrarySample[CustomerBusinessContactInput].copy(fullName = customerBusinessContactFullName)
+        val customerBusinessContactRowExpectedInserted = CustomerBusinessContactRow(
+          customerBusinessDetailsRow.organizationID,
+          customerBusinessDetailsRow.customerID,
+          customerBusinessContactID,
+          customerBusinessContactInput.fullName,
+          customerBusinessContactInput.role,
+          customerBusinessContactInput.email,
+          customerBusinessContactInput.phoneNumber,
+          CreatedAt(instantNow),
+          UpdatedAt(instantNow),
+          isArchived = false,
+        )
+
+        postgresClient
+          .executeQuery(
+            customerBookQueries.insertCustomerBusinessDetailsRows(
+              List(customerBusinessDetailsRow, customerBusinessDetailsRowOther)
+            )
+          )
+          .zioValue
+        postgresClient
+          .executeQuery(
+            customerBookQueries.insertCustomerBusinessContactRows(
+              List(customerBusinessContactRowArchived, customerBusinessContactRowOther)
+            )
+          )
+          .zioValue
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerBusinessContactID.value).once(),
+        )
+
+        customerBookRepository
+          .updateCustomerBusiness(
+            customerBusinessDetailsRow.organizationID,
+            customerBusinessDetailsRow.customerID,
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
+          )
+          .zioValue shouldBe Some(customerBusinessDetailsRow.copy(updatedAt = UpdatedAt(instantNow)))
+
+        postgresClient
+          .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+          .zioValue should contain theSameElementsAs List(
+          customerBusinessContactRowArchived,
+          customerBusinessContactRowOther,
+          customerBusinessContactRowExpectedInserted,
+        )
+      }
+
       "fail with a UniqueConstraintViolation and roll back earlier business and contact changes when an inserted contact ID collides" in new TestContext {
         val customerBusinessDetailsRow =
           arbitrarySample[CustomerBusinessDetailsRow].copy(isArchived = false)
@@ -1345,7 +1776,7 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         val customerBusinessContactInput       = arbitrarySample[CustomerBusinessContactInput]
         val customerBusinessContactUpdateInput = CustomerBusinessContactUpdateInput(
           customerBusinessContactRow.customerBusinessContactID,
-          Some(arbitrarySample[CustomerFullName]),
+          Some(arbitrarySample[CustomerBusinessContactFullName]),
           Some(None),
           Some(None),
           Some(None),
@@ -1446,6 +1877,157 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         postgresClient
           .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
           .zioValue shouldBe List(customerBusinessContactRow)
+      }
+
+      "fail with a UniqueConstraintViolation when a new contact takes an active contact's full name, rolling back the business update" in new TestContext {
+        val customerBusinessContactFullName = CustomerBusinessContactFullName.assume("Maria Georgiou")
+        val customerBusinessDetailsRow      = arbitrarySample[CustomerBusinessDetailsRow].copy(
+          businessName = CustomerBusinessName.assume("Business"),
+          isArchived = false,
+        )
+        val customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = customerBusinessContactFullName,
+          isArchived = false,
+        )
+        val customerBusinessContactID    = arbitrarySample[CustomerBusinessContactID]
+        val customerBusinessContactInput =
+          arbitrarySample[CustomerBusinessContactInput].copy(fullName = customerBusinessContactFullName)
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRow(customerBusinessDetailsRow))
+          .zioValue
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow)))
+          .zioValue
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerBusinessContactID.value).once(),
+        )
+
+        val serviceError = customerBookRepository
+          .updateCustomerBusiness(
+            customerBusinessDetailsRow.organizationID,
+            customerBusinessDetailsRow.customerID,
+            businessNameOptUpdate = Some(CustomerBusinessName.assume("Business Renamed")),
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput),
+          )
+          .zioError
+
+        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
+        serviceError.message shouldBe "A business contact with the given full name already exists for this business"
+        serviceError.underlying.value shouldBe a[DbException]
+
+        postgresClient
+          .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
+          .zioValue shouldBe List(customerBusinessDetailsRow)
+        postgresClient
+          .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+          .zioValue shouldBe List(customerBusinessContactRow)
+      }
+
+      "fail with a UniqueConstraintViolation when a contact is renamed to an untouched contact's full name, rolling back the business update" in new TestContext {
+        val customerBusinessContactFullNameJohn = CustomerBusinessContactFullName.assume("John")
+        val customerBusinessContactFullNameJon  = CustomerBusinessContactFullName.assume("Jon")
+        val customerBusinessDetailsRow          = arbitrarySample[CustomerBusinessDetailsRow].copy(
+          businessName = CustomerBusinessName.assume("Business"),
+          isArchived = false,
+        )
+        val customerBusinessContactRowRename = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = customerBusinessContactFullNameJohn,
+          isArchived = false,
+        )
+        val customerBusinessContactRowUntouched = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = customerBusinessContactFullNameJon,
+          isArchived = false,
+        )
+        val customerBusinessContactUpdateInput = CustomerBusinessContactUpdateInput(
+          customerBusinessContactRowRename.customerBusinessContactID,
+          fullName = Some(customerBusinessContactFullNameJon),
+          role = None,
+          email = None,
+          phoneNumber = None,
+        )
+        val customerBusinessContactRows = List(customerBusinessContactRowRename, customerBusinessContactRowUntouched)
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRow(customerBusinessDetailsRow))
+          .zioValue
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(customerBusinessContactRows))
+          .zioValue
+
+        (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once()
+
+        val serviceError = customerBookRepository
+          .updateCustomerBusiness(
+            customerBusinessDetailsRow.organizationID,
+            customerBusinessDetailsRow.customerID,
+            businessNameOptUpdate = Some(CustomerBusinessName.assume("Business Renamed")),
+            customerBusinessContactUpdateInputs = List(customerBusinessContactUpdateInput),
+          )
+          .zioError
+
+        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
+        serviceError.message shouldBe "A business contact with the given full name already exists for this business"
+        serviceError.underlying.value shouldBe a[DbException]
+
+        postgresClient
+          .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
+          .zioValue shouldBe List(customerBusinessDetailsRow)
+        postgresClient
+          .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+          .zioValue should contain theSameElementsAs customerBusinessContactRows
+      }
+
+      "fail with a UniqueConstraintViolation when two new contacts share a full name, rolling back the business update" in new TestContext {
+        val customerBusinessContactFullName = CustomerBusinessContactFullName.assume("Maria Georgiou")
+        val customerBusinessDetailsRow      = arbitrarySample[CustomerBusinessDetailsRow].copy(
+          businessName = CustomerBusinessName.assume("Business"),
+          isArchived = false,
+        )
+        val customerBusinessContactID1    = arbitrarySample[CustomerBusinessContactID]
+        val customerBusinessContactID2    = arbitrarySample[CustomerBusinessContactID]
+        val customerBusinessContactInput1 =
+          arbitrarySample[CustomerBusinessContactInput].copy(fullName = customerBusinessContactFullName)
+        val customerBusinessContactInput2 =
+          arbitrarySample[CustomerBusinessContactInput].copy(fullName = customerBusinessContactFullName)
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRow(customerBusinessDetailsRow))
+          .zioValue
+
+        inSequence(
+          (() => timeProviderMock.instantNow).expects().returningZIO(instantNow).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerBusinessContactID1.value).once(),
+          (() => idGeneratorMock.generateID).expects().returningZIO(customerBusinessContactID2.value).once(),
+        )
+
+        val serviceError = customerBookRepository
+          .updateCustomerBusiness(
+            customerBusinessDetailsRow.organizationID,
+            customerBusinessDetailsRow.customerID,
+            businessNameOptUpdate = Some(CustomerBusinessName.assume("Business Renamed")),
+            customerBusinessContactInsertInputs = List(customerBusinessContactInput1, customerBusinessContactInput2),
+          )
+          .zioError
+
+        serviceError shouldBe a[ServiceError.ConflictError.UniqueConstraintViolation]
+        serviceError.message shouldBe "A business contact with the given full name already exists for this business"
+        serviceError.underlying.value shouldBe a[DbException]
+
+        postgresClient
+          .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
+          .zioValue shouldBe List(customerBusinessDetailsRow)
+        postgresClient
+          .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+          .zioValue shouldBe empty
       }
 
     }
@@ -2277,6 +2859,265 @@ class CustomerBookRepositorySpec extends ZWordSpecBase, RepositoryArbitraries, D
         postgresClient
           .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
           .zioValue should contain theSameElementsAs Nil
+      }
+    }
+
+    "isUniqueCustomerBusinessContactFullName" should {
+      "return true when no active contact of the business has the full name, including one that differs only in capital letters" in new TestContext {
+        val customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(isArchived = false)
+        val customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+          isArchived = false,
+        )
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRows(List(customerBusinessDetailsRow)))
+          .zioValue
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow)))
+          .zioValue
+
+        customerBookRepository
+          .isUniqueCustomerBusinessContactFullName(
+            customerBusinessDetailsRow.organizationID,
+            customerBusinessDetailsRow.customerID,
+            CustomerBusinessContactFullName.assume("maria georgiou"),
+            None,
+          )
+          .zioValue shouldBe true
+      }
+
+      "return false when an active contact of the business has the full name" in new TestContext {
+        val customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(isArchived = false)
+        val customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+          isArchived = false,
+        )
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRows(List(customerBusinessDetailsRow)))
+          .zioValue
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow)))
+          .zioValue
+
+        customerBookRepository
+          .isUniqueCustomerBusinessContactFullName(
+            customerBusinessDetailsRow.organizationID,
+            customerBusinessDetailsRow.customerID,
+            CustomerBusinessContactFullName.assume("Maria Georgiou"),
+            None,
+          )
+          .zioValue shouldBe false
+      }
+
+      "return true when the only active contact with the full name is the excluded contact" in new TestContext {
+        val customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(isArchived = false)
+        val customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+          isArchived = false,
+        )
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRows(List(customerBusinessDetailsRow)))
+          .zioValue
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow)))
+          .zioValue
+
+        customerBookRepository
+          .isUniqueCustomerBusinessContactFullName(
+            customerBusinessDetailsRow.organizationID,
+            customerBusinessDetailsRow.customerID,
+            CustomerBusinessContactFullName.assume("Maria Georgiou"),
+            Some(customerBusinessContactRow.customerBusinessContactID),
+          )
+          .zioValue shouldBe true
+      }
+
+      "return false when another active contact has the full name and a different contact is excluded" in new TestContext {
+        val customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(isArchived = false)
+        val customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+          isArchived = false,
+        )
+        val customerBusinessContactRowExcluded = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = CustomerBusinessContactFullName.assume("John Smith"),
+          isArchived = false,
+        )
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRows(List(customerBusinessDetailsRow)))
+          .zioValue
+        postgresClient
+          .executeQuery(
+            customerBookQueries.insertCustomerBusinessContactRows(
+              List(customerBusinessContactRow, customerBusinessContactRowExcluded)
+            )
+          )
+          .zioValue
+
+        customerBookRepository
+          .isUniqueCustomerBusinessContactFullName(
+            customerBusinessDetailsRow.organizationID,
+            customerBusinessDetailsRow.customerID,
+            CustomerBusinessContactFullName.assume("Maria Georgiou"),
+            Some(customerBusinessContactRowExcluded.customerBusinessContactID),
+          )
+          .zioValue shouldBe false
+      }
+
+      "return true when the only contact of the business with the full name is archived" in new TestContext {
+        val customerBusinessDetailsRow         = arbitrarySample[CustomerBusinessDetailsRow].copy(isArchived = false)
+        val customerBusinessContactRowArchived = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+          isArchived = true,
+        )
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRows(List(customerBusinessDetailsRow)))
+          .zioValue
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRowArchived)))
+          .zioValue
+
+        customerBookRepository
+          .isUniqueCustomerBusinessContactFullName(
+            customerBusinessDetailsRow.organizationID,
+            customerBusinessDetailsRow.customerID,
+            CustomerBusinessContactFullName.assume("Maria Georgiou"),
+            None,
+          )
+          .zioValue shouldBe true
+      }
+
+      "return true when only a contact of another business has the full name" in new TestContext {
+        val customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
+          isArchived = false,
+          businessName = CustomerBusinessName.assume("Business"),
+        )
+        val customerBusinessDetailsRowOther = arbitrarySample[CustomerBusinessDetailsRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          businessName = CustomerBusinessName.assume("Other Business"),
+          isArchived = false,
+        )
+        val customerBusinessContactRowOther = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRowOther.organizationID,
+          customerID = customerBusinessDetailsRowOther.customerID,
+          fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+          isArchived = false,
+        )
+
+        postgresClient
+          .executeQuery(
+            customerBookQueries.insertCustomerBusinessDetailsRows(
+              List(customerBusinessDetailsRow, customerBusinessDetailsRowOther)
+            )
+          )
+          .zioValue
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRowOther)))
+          .zioValue
+
+        customerBookRepository
+          .isUniqueCustomerBusinessContactFullName(
+            customerBusinessDetailsRow.organizationID,
+            customerBusinessDetailsRow.customerID,
+            CustomerBusinessContactFullName.assume("Maria Georgiou"),
+            None,
+          )
+          .zioValue shouldBe true
+      }
+
+      "return true when the business is archived, even though its contact with the full name is active" in new TestContext {
+        val customerBusinessDetailsRowArchived = arbitrarySample[CustomerBusinessDetailsRow].copy(isArchived = true)
+        val customerBusinessContactRow         = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRowArchived.organizationID,
+          customerID = customerBusinessDetailsRowArchived.customerID,
+          fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+          isArchived = false,
+        )
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRows(List(customerBusinessDetailsRowArchived)))
+          .zioValue
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow)))
+          .zioValue
+
+        customerBookRepository
+          .isUniqueCustomerBusinessContactFullName(
+            customerBusinessDetailsRowArchived.organizationID,
+            customerBusinessDetailsRowArchived.customerID,
+            CustomerBusinessContactFullName.assume("Maria Georgiou"),
+            None,
+          )
+          .zioValue shouldBe true
+      }
+
+      "return true when the customer is an individual with an active contact row of the full name" in new TestContext {
+        val customerIndividualDetailsRow = arbitrarySample[CustomerIndividualDetailsRow].copy(isArchived = false)
+        val customerBusinessContactRow   = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerIndividualDetailsRow.organizationID,
+          customerID = customerIndividualDetailsRow.customerID,
+          fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+          isArchived = false,
+        )
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerIndividualDetailsRow(customerIndividualDetailsRow))
+          .zioValue
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow)))
+          .zioValue
+
+        customerBookRepository
+          .isUniqueCustomerBusinessContactFullName(
+            customerIndividualDetailsRow.organizationID,
+            customerIndividualDetailsRow.customerID,
+            CustomerBusinessContactFullName.assume("Maria Georgiou"),
+            None,
+          )
+          .zioValue shouldBe true
+      }
+
+      "return true when the business belongs to another organization" in new TestContext {
+        val customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(isArchived = false)
+        val customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+          organizationID = customerBusinessDetailsRow.organizationID,
+          customerID = customerBusinessDetailsRow.customerID,
+          fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+          isArchived = false,
+        )
+        val organizationIDForeign = arbitrarySample[OrganizationID]
+
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRows(List(customerBusinessDetailsRow)))
+          .zioValue
+        postgresClient
+          .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow)))
+          .zioValue
+
+        customerBookRepository
+          .isUniqueCustomerBusinessContactFullName(
+            organizationIDForeign,
+            customerBusinessDetailsRow.customerID,
+            CustomerBusinessContactFullName.assume("Maria Georgiou"),
+            None,
+          )
+          .zioValue shouldBe true
       }
     }
 

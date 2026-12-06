@@ -23,7 +23,7 @@ The catalogue records what an organization sells. Each item has one or more vari
 
 1. An item has a name, an optional description, and at least one variant. A variant has a required selling unit and may have a price, SKU, label, description, and attributes.
 2. A price belongs to a variant and covers exactly the quantity described by that variant's selling unit. Variants without a price remain listed and can be opened.
-3. An item name is unique among the organization's non-archived items. A SKU, when present, is unique among the organization's non-archived variants across all items. SKU comparison ignores letter case, while the submitted spelling is preserved.
+3. An item name is unique among the organization's non-archived items. A SKU, when present, is unique among the organization's non-archived variants across all items. SKU comparison ignores letter case, while the submitted spelling is preserved. A variant's label, when present, is unique among the non-archived variants of the same item, compared exactly as written with capital letters counting, so `500 ml` and `500 ML` are different labels; variants of different items may share a label, and variants without a label never clash. *Before issue 607, labels were never compared (user decision).*
 4. Items and variants are archived rather than deleted. Archiving an item archives all of its variants. A variant cannot be archived when it is the item's last non-archived variant.
 5. Business status and archive state are separate. An item is `Active` or `Inactive`; a variant is `Active`, `Inactive`, or `OutOfStock`. Every non-archived status remains visible, editable, and eligible for uniqueness checks and image upload.
 6. Public reads return non-archived records only. They do not include an archive flag.
@@ -96,6 +96,7 @@ These are separate operations on a catalogue rather than one required journey.
 | 6. Several validation problems occur in one request | - Every problem is returned together in a deterministic order |
 | 7. A batch contains no items or one item fails | - The request is rejected and no item is stored |
 | 8. A user without an owner or admin role tries to add an item | - The request is rejected |
+| 9. Two variants of the same item have the same label | - The request is rejected as a conflict and nothing is stored (functional rule 3) - Labels that differ only in capital letters are different - Variants of different items, including in one batch, may share a label - *Before issue 607, both variants were stored* |
 
 #### Requirements
 
@@ -103,6 +104,7 @@ These are separate operations on a catalogue rather than one required journey.
 2. Every variant needs a selling unit. Its price and other variant fields are optional.
 3. Names, prices, selling units, SKUs, and attributes follow the rules in this epic.
 4. A batch must contain at least one item and succeeds only when every item is valid.
+5. The variants given with an item must have different labels, where a label is given (functional rule 3); a clash is a conflict, like a taken SKU. *(Issue 607.)*
 
 #### Request / Response / Outcome
 
@@ -119,7 +121,7 @@ These are separate operations on a catalogue rather than one required journey.
 | **Field Name** | **Type** | **Constraint** | **Required** | **Description** |
 | --- | --- | --- | --- | --- |
 | SKU | `String` | 1–255 characters, trimmed; case-insensitive uniqueness among non-archived variants | ❌ | The business's stock code; its submitted spelling is preserved |
-| Label | `String` | 1–255 characters, trimmed | ❌ | A short label for the variant |
+| Label | `String` | 1–255 characters, trimmed; unique among the item's non-archived variants, capital letters counting | ❌ | A short label for the variant |
 | Description | `String` | 1–255 characters, trimmed | ❌ | A longer description of the variant |
 | Attributes | `Map<String, String>` | Empty by default; up to 1,024 entries can be decoded; unique names; each name and value is 1–255 characters and trimmed | ❌ | What sets this variant apart |
 | Price | `CatalogueItemVariantPrice` | See **Price** | ❌ | The full price of the selling unit |
@@ -174,7 +176,7 @@ Only item identifiers are returned. Variant identifiers are available when the i
 | 400 | `BAD_REQUEST_ERROR` | The organization is missing, a required selling unit is missing, or the currency is not an exact supported code |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
 | 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete or the person's role cannot add items. The organization is archived |
-| 409 | `CONFLICT_ERROR` | A non-archived item already has the name, or a non-archived variant already has the SKU |
+| 409 | `CONFLICT_ERROR` | A non-archived item already has the name, a non-archived variant already has the SKU, or two variants of one item have the same label |
 | 500 | `INTERNAL_SERVER_ERROR` | The person does not belong to the organization, or an unexpected error occurs |
 
 ### 2. User Uploads an Item's Image
@@ -385,6 +387,8 @@ Nothing changes.
 | 6. A named variant is missing, archived, or belongs to another item | - The update is rejected and no changes are stored |
 | 7. A new name or SKU is already reserved | - The update is rejected as a conflict and no changes are stored |
 | 8. A user without an owner or admin role tries to update | - The request is rejected |
+| 9. A changed or new variant's label is already used by another non-archived variant of the item, including another variant in the same request | - The update is rejected as a conflict and no changes are stored (functional rule 3) - Labels used only by archived variants are free - *Before issue 607, the update was stored* |
+| 10. In one update, one of the item's variants gives up a label or SKU and another variant of the same item takes it, such as swapping `500 ml` and `1 L`, or `AB-1` and `AB-2`, between two variants | - Accepted, because only the result of the whole update counts - A SKU still held by a variant of another item remains a conflict - *Before issue 607, labels were never compared and a SKU swap was refused as a conflict (user decision)* |
 
 #### Requirements
 
@@ -394,6 +398,7 @@ Nothing changes.
 4. New variants use the same fields and rules as inserted variants and start `Active` and non-archived.
 5. General updates cannot archive records. Only the archive operations set archive state.
 6. Names and SKUs remain unique among non-archived records.
+7. Labels must be unique among the item's non-archived variants (functional rule 3), and SKUs among the organization's non-archived variants, once the whole update is applied. Within one item update, a label or SKU given up by one of the item's variants may be taken by another variant of that item, existing or new, in the same update; a clash that remains afterwards is rejected as a conflict, including a SKU held by a variant of another item. Only one item is updated at a time; adding several items at once frees nothing, so a clash there is always a conflict. *Before issue 607, labels were never compared, and an update that swapped two variants' SKUs was refused as a conflict even though the final SKUs would be unique (user decision).*
 
 #### Request / Response / Outcome
 
@@ -414,7 +419,7 @@ Nothing changes.
 | --- | --- | --- | --- | --- |
 | Catalogue Item Variant ID | `UUID` | Canonical 36-character form | ✅ | The existing variant to update |
 | SKU | `String` | Same rules as **CatalogueItemVariantInsert**; explicit null clears it | ❌ | A replacement stock code |
-| Label | `String` | 1–255 characters, trimmed; explicit null clears it | ❌ | A replacement label |
+| Label | `String` | 1–255 characters, trimmed; unique among the item's non-archived variants, capital letters counting; explicit null clears it | ❌ | A replacement label |
 | Description | `String` | 1–255 characters, trimmed; explicit null clears it | ❌ | A replacement description |
 | Attributes | `Map<String, String>` | Same rules as **CatalogueItemVariantInsert** | ❌ | Replacement attributes |
 | Price | `CatalogueItemVariantPrice` | Same rules as **CatalogueItemVariantInsert**; explicit null clears it | ❌ | A replacement price |
@@ -441,7 +446,7 @@ Response is empty.
 | 400 | `BAD_REQUEST_ERROR` | The organization is missing, a required selling unit is missing, or a currency or status value is invalid |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
 | 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete or the person's role cannot update items. The organization is archived |
-| 409 | `CONFLICT_ERROR` | A non-archived item already has the name, or a non-archived variant already has the SKU |
+| 409 | `CONFLICT_ERROR` | A non-archived item already has the name, a non-archived variant already has the SKU, or another non-archived variant of the item already has the label |
 | 500 | `INTERNAL_SERVER_ERROR` | A referenced variant is missing, archived, belongs to another item, or an unexpected error occurs |
 
 ### 6. User Archives an Item
@@ -499,7 +504,7 @@ The item and its variants are no longer returned by catalogue reads, while their
 
 | **Scenarios** | **Requirements** |
 | --- | --- |
-| 1. User archives one of several non-archived variants | - That variant leaves catalogue reads and its SKU becomes free - The item, other variants, and statuses are unchanged |
+| 1. User archives one of several non-archived variants | - That variant leaves catalogue reads and its SKU becomes free - Its label becomes free for the item's other variants - The item, other variants, and statuses are unchanged |
 | 2. User archives the item's last non-archived variant | - The request is rejected and nothing changes - The user must archive the item instead |
 | 3. The variant is already archived, missing, or belongs to another item | - Nothing changes and the request succeeds |
 | 4. User wants an archived variant back | - Archiving cannot be undone |
@@ -592,6 +597,7 @@ Nothing changes.
 
 - Before adding or updating an item, the user may check whether its name or a variant SKU is available.
 - While updating, the user may name the item and the variant being edited, so that their own current name and SKU are not counted against them.
+- While updating an item, the user may also check whether a variant label is free among that item's variants. *(Issue 607, user decision.)*
 - The check reserves nothing; a later add or update can still lose a race and return a conflict.
 
 #### Business Scenarios
@@ -599,7 +605,7 @@ Nothing changes.
 | **Scenarios** | **Requirements** |
 | --- | --- |
 | 1. User checks a name, a SKU, or both | - The response contains the corresponding availability result |
-| 2. Neither a name nor a SKU is supplied, or a supplied value is blank or invalid | - The request is rejected with the relevant validation fields - Supplying only identifiers does not count as supplying a value |
+| 2. None of name, SKU and label is supplied, or a supplied value is blank or invalid | - The request is rejected with the relevant validation fields - Supplying only identifiers does not count as supplying a value - *Before issue 607, a label could not be checked and only name and SKU counted* |
 | 3. A non-archived item has the name | - The name is reported as taken |
 | 4. A non-archived variant has the SKU | - The SKU is reported as taken, ignoring letter case |
 | 5. Only archived records use the name or SKU | - The value is reported as free |
@@ -607,14 +613,21 @@ Nothing changes.
 | 7. User checks a variant's current SKU while updating that variant, giving the variant's identifier | - That variant is ignored, so the SKU is reported as free unless another non-archived variant uses it, ignoring letter case - A SKU used by another variant of the same item is still reported as taken |
 | 8. A supplied item or variant identifier is missing, archived, or belongs to another organization | - Nothing is ignored; the check answers as though no identifier was given - The request is not rejected |
 | 9. A supplied item or variant identifier is malformed | - The request is rejected with status 400 before the check runs - The response does not carry the `BAD_REQUEST_ERROR` code ([gap 15](#15-unreadable-request-values-lack-the-bad-request-code)) |
+| 10. User checks a label, giving the item's identifier, and another non-archived variant of that item has exactly that label | - The label is reported as taken - Capital letters count, so `500 ML` is free when only `500 ml` is taken |
+| 11. Only archived variants of that item, or variants of other items, have the label | - The label is reported as free |
+| 12. User checks a variant's current label while updating that variant, giving the variant's identifier | - That variant is ignored, so the label is reported as free unless another non-archived variant of the item has it |
+| 13. The item identifier matches no non-archived item of the organization: missing, archived, or another organization's | - The label is reported as free - The request is not rejected |
+| 14. A label is supplied without an item identifier | - The request is rejected with a validation error naming the item identifier - A new item that is not saved yet has no stored variants, so there is nothing to check |
 
 #### Requirements
 
 1. Any organization user may check availability.
-2. At least one of name and SKU must be supplied. When neither is supplied, both fields are named in the validation response.
+2. At least one of name, SKU and label must be supplied. When none is supplied, all three fields are named in the validation response. *Before issue 607, only name and SKU counted, and both were named.*
 3. Name and SKU checks use the same non-archived scope and case-insensitive SKU rule as add and update.
 4. An optional item identifier leaves that item out of the name check, and an optional variant identifier leaves that variant out of the SKU check, for use while updating. Each identifier affects only its own check. When an identifier is left out, as when checking a new item or variant, every non-archived record counts. *Before this round, the check took no identifiers and counted the record being edited, so an unchanged name or SKU was reported as taken (user decision).*
 5. An identifier that matches no non-archived record of the organization leaves nothing out.
+6. A label is checked against the non-archived variants of the item named by its identifier, using the label rule of adding and updating (functional rule 3): exact match, capital letters counting. The item identifier is required for a label check. The variant identifier also leaves that variant out of the label check. An item identifier that matches no non-archived item gives a free label. *(Issue 607, user decision.)*
+7. The check looks only at what is saved. A label or SKU being given up and taken within the same unsaved update can show as taken, while saving that update is accepted ([step 5](#5-user-updates-an-item) requirement 7); clashes inside an unsaved form are the app's to spot.
 
 #### Request / Response / Outcome
 
@@ -624,8 +637,9 @@ Nothing changes.
 | --- | --- | --- | --- | --- |
 | Name | `String` | 1–255 characters, trimmed | ❌ | The item name to check |
 | SKU | `String` | 1–255 characters, trimmed; comparison ignores letter case | ❌ | The variant SKU to check |
-| Catalogue Item ID | `UUID` | Canonical 36-character form | ❌ | The item being updated, which the name check ignores |
-| Catalogue Item Variant ID | `UUID` | Canonical 36-character form | ❌ | The variant being updated, which the SKU check ignores |
+| Label | `String` | 1–255 characters, trimmed; comparison counts capital letters; needs Catalogue Item ID | ❌ | The variant label to check among the item's variants |
+| Catalogue Item ID | `UUID` | Canonical 36-character form | ❌ | The item being updated, which the name check ignores, and whose variants a label is checked against |
+| Catalogue Item Variant ID | `UUID` | Canonical 36-character form | ❌ | The variant being updated, which the SKU check and the label check ignore |
 
 **Response**
 
@@ -633,16 +647,17 @@ Nothing changes.
 | --- | --- | --- | --- | --- |
 | Is Name Unique | `Boolean` | Present only when a name was supplied | ❌ | Whether the name is free |
 | Is SKU Unique | `Boolean` | Present only when a SKU was supplied | ❌ | Whether the SKU is free |
+| Is Label Unique | `Boolean` | Present only when a label was supplied | ❌ | Whether the label is free among the item's variants |
 
 **Outcome**
 
-Nothing changes and no name or SKU is reserved.
+Nothing changes and no name, SKU or label is reserved.
 
 #### Http Error Responses
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | Neither a name nor a SKU was supplied, or a supplied name or SKU is invalid; both fields are named when neither is supplied |
+| 400 | `VALIDATION_ERROR` | None of name, SKU and label was supplied, with all three named; a supplied name, SKU or label is invalid; or a label was supplied without an item identifier |
 | 400 | `BAD_REQUEST_ERROR` | The organization is missing. A malformed item or variant identifier is refused with 400 but without this code ([gap 15](#15-unreadable-request-values-lack-the-bad-request-code)) |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
 | 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete. The organization is archived |
@@ -703,6 +718,7 @@ It reports inferred, missing and duplicate fields the same way as [extracting cu
 | 34. Part of a name, description, SKU, label or attribute cannot be made out | - Only the characters that can be seen are returned, never a different or more likely word or code - A short note names the unclear detail, such as `Name partly unclear, please check` - No other reading is suggested - The candidate is not marked as needing attention |
 | 35. Text uses curly or straight quotes, capital letters, accents, abbreviations such as `Φρεσκ.`, punctuation or a particular alphabet | - All of it is kept exactly as printed - Only spaces at the start and end are removed, commas, semicolons and full stops that only separate or end the text are dropped, text printed over several lines is joined with one space, and repeated spaces inside the text become one - A full stop that is part of a word, such as in `Φρεσκ.`, stays, and punctuation that is not printed is never added |
 | 36. The source has a line that is not an item: a heading, title, column labels, a total, a date, a page number or a footer | - It is not an entry and is not counted - The general extraction notes get one note for it, worded `Left out row <n>, <kind> "<text>", <beside>` for a spreadsheet and `Left out <kind> "<text>", <beside>` for an image or PDF, such as `Left out row 7, heading "FRUITS", nothing beside it` - `<kind>` is one of the kinds above, and `<beside>` is `nothing beside it` or what was seen beside it, such as `prices beside it` - Column labels quote only the first label, such as `Left out row 17, column labels "Product", nothing beside it`; every other kind quotes the whole line exactly as printed (user decision) - A line with several cells, other than column labels, quotes all of them, joined by ", " (user decision) - A row whose other cells name columns, such as `KG`, `€` or `Price`, is column labels, not a heading, so `ΚΑΣΤΑΝΑ ΕΛΛΑΔΑΣ, KG, €` gives `Left out column labels "ΚΑΣΤΑΝΑ ΕΛΛΑΔΑΣ", nothing beside it` - "Beside" means other printed content on the same row outside the quote; quoted cells are never beside it. *Before this round, such a row could be read as a heading, `Left out heading "ΚΑΣΤΑΝΑ ΕΛΛΑΔΑΣ, KG, €", nothing beside it`, and "beside" was not defined (user decision).* - That join is only for the cells of a table row: when a title and a date, or other pieces that are not table cells, share one printed row, each gets its own note with its own kind, naming the other as beside it, such as `Left out title "Customers", date beside it` and then `Left out date "12/03/25", title beside it` (user decision) - When no listed kind fits, the note has no kind word, `Left out row <n>, "<line>", <beside>` for a spreadsheet and `Left out "<line>", <beside>` for an image or PDF, and the AI never invents a kind; a slogan or tagline is such a line, with one note per printed line, quoted whole (user decision) - These notes come in source order (requirement 12). *Before the notes change, the AI chose the wording, and its examples differed, such as `Left out the heading "FRUITS", nothing beside it` for an image (user decision).* |
+| 37. Two variants of the same candidate have exactly the same label, with capital letters counting as they do when an item is added | - Each lists its label as a duplicate field and the candidate is marked as needing attention - They are not merged - Variants without a label are never duplicates - Variants of different candidates are never compared - Never compared with variants already in the catalogue - *Before issue 607, labels were never duplicates (user decision)* |
 
 #### Requirements
 
@@ -725,9 +741,9 @@ It reports inferred, missing and duplicate fields the same way as [extracting cu
 4. A candidate carries the details of an item added in [step 1](#1-user-adds-an-item): an optional name, an optional description and its variants. It also carries its inferred, missing and duplicate fields, whether it needs attention, and its own extraction notes. A name may be absent but is never empty when returned. A candidate is returned when its name, or at least one other detail, can be read. An entry with no readable detail is an unidentified row.
 5. A variant has an optional SKU, label, description, price, selling unit and attribute map. A variant is kept even when its selling unit cannot be read, and a price keeps its readable amount even when its currency cannot be settled. A price amount, and each number of a selling unit, is returned only when every digit can be read clearly; if any digit is smudged, overwritten, hidden by glare, cut off or uncertain, the price or selling unit is left out with a short note such as `Price could not be fully read`, never returned in part or guessed. Nothing a candidate holds is checked against the add-item rules until it is added; the price amount and selling unit rules apply then. Unmapped source columns that describe the item, such as colour, size, origin or supplier notes, become attributes; a column that does not describe the item, such as a stock balance, order counts or row IDs, is left out with `The <label> column was not used` (scenario 7; user decision). Repeated attribute names keep the last value.
 6. Interpret unit abbreviations, translations, product wording, and nearby context using the closest supported meaning. Accept any language or script, including mixed-language wording, regional shorthand, symbols, and transliterations; map their meaning to the closest supported English value without requiring exact keys or a predefined alias. Parse combined number/unit expressions; a bare unit implies one. Understand the source layout and match labels and values to catalogue fields by meaning, across formats and languages. Keep records and shared sections separate. Check each field independently, then recheck missing-field issues against the source. A blank, unclear, or intentionally omitted field must not invalidate another readable field. Read unit and price columns independently. A blank unit requires review unless the product wording, an explicit shared header or group, or the processing message supplies it; do not copy neighbouring units or assume a typical unit for that product. A request to transform known units does not supply a missing source unit. Keep a readable unit when its price is blank. A blank optional price is omitted without a warning; routine unit translation and an implied quantity of one also need no warning. Translate non-English meaning internally, compare supported English values, and check confidence in the match. If no supported meaning fits confidently, the value is left empty: an unresolved selling unit or currency is then a missing field. Routine aliases need no warning. Readable prices may use a supported currency worked out from document-wide or supplier context, with a shared assumption noted once. Preserve explicit currency and interpret localized digits and number separators from context. Do not invent price amounts or arbitrary identifiers; a price whose amount cannot be read is left out with a note. This interpretation turns source wording into a supported selling unit or currency; it never changes free-text details, which are copied as printed (requirement 19).
-7. Every candidate lists its inferred fields (worked out rather than read), its missing fields (absent, and needed to add the item) and its duplicate fields (matching another candidate in the same upload). Each entry is a path to that value in the candidate, listed under **FieldInfo** below. A name is listed as missing when absent and as a duplicate per requirement 9. The variants are listed as missing when there are none. A SKU is listed as a duplicate per requirement 9. A selling unit or a price currency is listed as missing when absent and as inferred per requirement 10. The client uses each path to mark the matching input red (missing or duplicate) or yellow (inferred).
-8. A candidate needs attention exactly when it has a missing or duplicate field. That means its name is missing or duplicated, it has no variant, a variant has no selling unit, a price has no currency, or a SKU is duplicated. Inferred fields and notes never mark a candidate.
-9. Duplicates are worked out by the system over the whole upload, for every source, using the same comparison as the catalogue's own uniqueness rules (functional rule 3). Item names must match exactly, with capital letters counting, and only candidates with a name are compared. SKUs match ignoring capital letters, across every variant of every candidate, and only present SKUs are compared. Duplicates are never compared with stored items or variants, and they are never merged.
+7. Every candidate lists its inferred fields (worked out rather than read), its missing fields (absent, and needed to add the item) and its duplicate fields (matching another candidate in the same upload). Each entry is a path to that value in the candidate, listed under **FieldInfo** below. A name is listed as missing when absent and as a duplicate per requirement 9. The variants are listed as missing when there are none. A SKU is listed as a duplicate per requirement 9, and so is a label. A selling unit or a price currency is listed as missing when absent and as inferred per requirement 10. The client uses each path to mark the matching input red (missing or duplicate) or yellow (inferred).
+8. A candidate needs attention exactly when it has a missing or duplicate field. That means its name is missing or duplicated, it has no variant, a variant has no selling unit, a price has no currency, a SKU is duplicated, or a label is duplicated. Inferred fields and notes never mark a candidate.
+9. Duplicates are worked out by the system over the whole upload, for every source, using the same comparison as the catalogue's own uniqueness rules (functional rule 3). Item names must match exactly, with capital letters counting, and only candidates with a name are compared. SKUs match ignoring capital letters, across every variant of every candidate, and only present SKUs are compared. Labels match exactly, with capital letters counting, only between variants of the same candidate, and only present labels are compared. Duplicates are never compared with stored items or variants, and they are never merged.
 10. Only a selling unit and a price currency can be inferred. The selling unit is inferred when worked out from product wording, a shared header or a group, or the processing message, rather than the variant's own unit value. The currency is inferred when worked out from the document, the supplier or the processing message, rather than written with the amount. The AI adds the note `<Field> taken from <source>` each time, except for a value worked out from the processing message, which gets no note (requirement 3). A bare unit that implies a quantity of one, a routine unit translation and a common alias count as read. A unit printed only in a column header, with the number in the row, is inferred from a shared header. A unit written in a notes column is never used as the selling unit unless the processing message asks for it. *Before this round, the note was worded freely and a notes-column unit could be used (user decision).*
 11. An entry is one original row of a file, or one visible entry of an image. It counts once as processed when it gives, or joins, at least one candidate, with or without a name. The info notes are, in order:
     - `Processed <processed> of <total> entries`.
@@ -793,7 +809,7 @@ The details follow the same field rules as **Request — adding one item** ([ste
 | `variants` | `CatalogueItemVariantCandidate[]` | Left out when empty | ❌ | The variants as read; none marks the candidate. See **CatalogueItemVariantCandidate** below |
 | `inferredFields` | `FieldInfo[]` | Left out when empty | ❌ | Details worked out rather than read. See **FieldInfo** below |
 | `missingFields` | `FieldInfo[]` | Left out when empty | ❌ | Details that are absent and must be supplied before adding |
-| `duplicateFields` | `FieldInfo[]` | Left out when empty | ❌ | Details that match another candidate in the same upload |
+| `duplicateFields` | `FieldInfo[]` | Left out when empty | ❌ | Details that match another candidate in the same upload, or, for a label, another variant of this candidate |
 | `needsAttention` | `Boolean` | True exactly when `missingFields` or `duplicateFields` is non-empty | ✅ | Whether the user must fix something before adding |
 | `extractionNotes` | `String[]` | Left out when empty; plain strings, one point each, no bullet prefix | ❌ | The AI's own observations about the item, then about each of its variants |
 
@@ -801,7 +817,7 @@ The details follow the same field rules as **Request — adding one item** ([ste
 
 | **Field Name** | **Type** | **Constraint** | **Required** | **Description** |
 | --- | --- | --- | --- | --- |
-| `path` | `String` | A JSON Pointer ([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)) from the candidate object, with 0-based list positions; one of `/name`, `/variants`, `/variants/{i}/sku`, `/variants/{i}/sellingUnit`, `/variants/{i}/price/currency` | ✅ | The exact value in the candidate this is about, such as `/variants/1/sellingUnit` for the second variant's selling unit |
+| `path` | `String` | A JSON Pointer ([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)) from the candidate object, with 0-based list positions; one of `/name`, `/variants`, `/variants/{i}/sku`, `/variants/{i}/label`, `/variants/{i}/sellingUnit`, `/variants/{i}/price/currency` | ✅ | The exact value in the candidate this is about, such as `/variants/1/sellingUnit` for the second variant's selling unit |
 
 **CatalogueItemVariantCandidate**
 
@@ -831,12 +847,13 @@ Examples:
 - A candidate whose second variant has no readable selling unit lists `/variants/1/sellingUnit` as a missing field.
 - A price list with a € sign only in its header lists `/variants/0/price/currency` as an inferred field, with the note `Currency taken from the price list header` (before this round, worded freely, such as `Euro assumed from the price list header`).
 - `Olive Oil` and `olive oil` are different names, so neither is a duplicate. SKUs `AB-1` and `ab-1` are duplicates, and each lists its `/variants/{i}/sku`.
+- A candidate whose first and second variants are both labelled `500 ml` lists `/variants/0/label` and `/variants/1/label` as duplicate fields. `500 ml` and `500 ML` are different labels, and two different candidates may both have a `500 ml` variant.
 - Only missing and duplicate fields mark a candidate as needing attention; inferred fields and notes never do.
 
 **Outcome**
 
 - The user receives a preview of catalogue item candidates, with processing and review notes.
-- Each candidate shows which of its details were worked out, which are missing (a name, its variants, a selling unit or a currency) and which are duplicated (a name or a SKU), so the user can fix them first. Its notes explain anything else the AI observed.
+- Each candidate shows which of its details were worked out, which are missing (a name, its variants, a selling unit or a currency) and which are duplicated (a name, a SKU, or a label), so the user can fix them first. Its notes explain anything else the AI observed.
 - An entry with readable details but no readable name still comes back, without a name, for the user to complete.
 - Nothing is stored, and an uploaded image is not attached to an item.
 - The user adds resolved candidates through [step 1](#1-user-adds-an-item), where the existing validation and duplicate checks still apply.
@@ -906,12 +923,6 @@ A failed upload can still replace an existing image or leave a new image stored 
 
 **To decide:** how to keep each image pair and its item association consistent when an upload fails or overlaps another change.
 
-#### 10. Swapping existing SKUs can be rejected as a conflict
-
-An update that swaps two variants' existing SKUs can return a conflict even though the intended final SKUs would be unique. No part of that update is saved.
-
-**To decide:** whether one update should support swapping or transferring a reserved SKU between variants.
-
 #### 11. Very precise input numbers can be rounded
 
 Numbers with more than 34 significant digits can be rounded while a request or stored selling unit is read. For example, a selling-unit quantity of `0.12345678901234567890123456789012346` can be stored as `0.1234567890123456789012345678901235`. An unrelated variant update can save a value rounded during its read. Some larger numeric representations cannot be read. This falls short of the intended exact-decimal behavior.
@@ -939,5 +950,11 @@ A request value that cannot be read at all is refused with status 400 before any
 This applies to every step in this epic except the image upload ([step 2](#2-user-uploads-an-items-image)) and the extraction ([step 10](#10-user-extracts-catalogue-items-from-an-image-or-file)), which return `BAD_REQUEST_ERROR` as described. The error tables above still name `BAD_REQUEST_ERROR` for these values; only [step 9](#9-user-checks-a-name-or-sku-is-free) has been corrected so far. The same holds in [Customer Book gap 8]({{ site.baseurl }}{% link epics/05-customer-book.md %}#8-unreadable-request-values-lack-the-bad-request-code). This was worked out from the request-reading library's code and has not been observed over HTTP.
 
 **Deferred:** a later product-wide fix will make these responses carry `BAD_REQUEST_ERROR` and correct the error tables row by row.
+
+#### 16. The name or SKU check ignores an identifier sent without its value
+
+When [checking a name or SKU](#9-user-checks-a-name-or-sku-is-free), an item identifier sent with only a SKU, or a variant identifier sent with only a name, is silently ignored. The product rule elsewhere is that a request the app should never send is refused with a 400 error, never quietly ignored, and the [Customer Book name check]({{ site.baseurl }}{% link epics/05-customer-book.md %}#7-user-checks-whether-a-customer-name-is-free) refuses values sent without their partner (issue 607). The label check here also refuses a label sent without an item identifier.
+
+**Deferred (user decision, issue 607):** this check stays as it is for now; whether it should refuse these identifiers with a validation error is for a later round.
 
 {% include abbreviations.md %}

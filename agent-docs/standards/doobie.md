@@ -54,7 +54,8 @@ Every enum or sealed-trait ADT stored as a value of its own (the whole `jsonb` c
 - Every terminal query stays inside the transactional effect wrapper.
 - One atomic unit = one effect sequence passed to one transaction boundary.
 - Map failures at the repository boundary; query layer returns native effects.
-- Map unique conflicts by structured SQL state + constraint name, never parsed message text.
+- Map unique conflicts by structured SQL state + constraint name, never parsed message text. Both `23505` (unique violation) and `23P01` (exclusion violation, raised by the deferrable uniqueness rules in [PostgreSQL](postgres.md#keys-constraints-indexes)) are uniqueness conflicts (user decision 1a, issue 607).
+- A write judged on its end result orders its statements so that every step that frees a value runs before or in the same statement as every step that takes one: archive, then update, then insert (`CustomerBookRepository.updateCustomerBusiness`, reordered to this in issue 607; Catalogue's item update is already update, then insert). With a constraint checked when each statement ends, no intermediate state can clash unless the end result does (user decision 1a, issue 607).
 
 ## Connection/pool wiring
 

@@ -6,7 +6,7 @@ case class CustomerBusinessContactRow(
     organizationID: OrganizationID,
     customerID: CustomerID,
     customerBusinessContactID: CustomerBusinessContactID,
-    fullName: CustomerFullName,
+    fullName: CustomerBusinessContactFullName,
     role: Option[CustomerBusinessContactRole],
     email: Option[CustomerEmail],
     phoneNumber: Option[CustomerPhoneNumber],

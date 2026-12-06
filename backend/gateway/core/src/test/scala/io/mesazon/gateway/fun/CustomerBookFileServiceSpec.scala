@@ -49,7 +49,7 @@ class CustomerBookFileServiceSpec extends ZWordSpecBase, CustomerBookDomainArbit
         val customerTaxIDIndividual         = arbitrarySample[CustomerTaxID]
         val customerVatIDIndividual         = arbitrarySample[CustomerVatID]
         val customerVatIDBusiness           = arbitrarySample[CustomerVatID]
-        val customerBusinessContactFullName = arbitrarySample[CustomerFullName]
+        val customerBusinessContactFullName = arbitrarySample[CustomerBusinessContactFullName]
         val customerBusinessContactRole     = arbitrarySample[CustomerBusinessContactRole]
         val customerBusinessContactEmail    = arbitrarySample[CustomerEmail]
         val customerIndividualAIExtract     = CustomerIndividualAIExtract(
@@ -2228,7 +2228,7 @@ class CustomerBookFileServiceSpec extends ZWordSpecBase, CustomerBookDomainArbit
 
       "report a missing business name for nameless businesses, keeping them as the AI returned them" in new TestContext {
         val customerTaxID                   = arbitrarySample[CustomerTaxID]
-        val customerBusinessContactFullName = arbitrarySample[CustomerFullName]
+        val customerBusinessContactFullName = arbitrarySample[CustomerBusinessContactFullName]
         val customerBusinessAIExtractTaxID  = CustomerBusinessAIExtract(
           businessName = None,
           emails = Nil,
@@ -2305,6 +2305,227 @@ class CustomerBookFileServiceSpec extends ZWordSpecBase, CustomerBookDomainArbit
               extractionNotes = Nil,
             ),
           ),
+          infoNotes = List("Processed 2 of 2 entries"),
+          extractionNotes = Nil,
+        )
+      }
+
+      "report each contact's full name as duplicate when contacts of one business candidate have exactly the same name, after the business name, and mark the business" in new TestContext {
+        val customerBusinessNameDuplicate        = CustomerBusinessName.assume("Acme")
+        val customerBusinessContactFullName      = CustomerBusinessContactFullName.assume("Maria Georgiou")
+        val customerBusinessContactFullNameOther = CustomerBusinessContactFullName.assume("John Smith")
+        val customerBusinessContactAIExtract     = CustomerBusinessContactAIExtract(
+          fullName = Some(customerBusinessContactFullName),
+          role = None,
+          email = None,
+          phoneNumber = None,
+          fullNameInferred = false,
+          extractionNotes = Nil,
+        )
+        val customerBusinessContactCandidate = CustomerBusinessContactCandidate(
+          fullName = Some(customerBusinessContactFullName),
+          role = None,
+          email = None,
+          phoneNumber = None,
+        )
+        val customerBusinessAIExtract = CustomerBusinessAIExtract(
+          businessName = Some(customerBusinessNameDuplicate),
+          emails = Nil,
+          taxID = None,
+          vatID = None,
+          phoneNumbers = Nil,
+          addresses = Nil,
+          language = Some(Language.en),
+          customerBusinessContacts = List(
+            customerBusinessContactAIExtract,
+            customerBusinessContactAIExtract.copy(fullName = Some(customerBusinessContactFullNameOther)),
+            customerBusinessContactAIExtract,
+          ),
+          businessNameInferred = false,
+          extractionNotes = Nil,
+        )
+        val customerBookFileAIExtract = CustomerBookFileAIExtract(
+          entriesIdentified = 2L,
+          entriesProcessed = 2L,
+          individualCandidates = Nil,
+          businessCandidates =
+            List(customerBusinessAIExtract, customerBusinessAIExtract.copy(customerBusinessContacts = Nil)),
+          emptyEntryRowIndexes = Nil,
+          unidentifiedEntryRowIndexes = Nil,
+          extractionNotes = Nil,
+        )
+        val customerBusinessCandidate = CustomerBusinessCandidate(
+          businessName = Some(customerBusinessNameDuplicate),
+          emails = Nil,
+          taxID = None,
+          vatID = None,
+          phoneNumbers = Nil,
+          addresses = Nil,
+          language = Language.en,
+          customerBusinessContacts = List(
+            customerBusinessContactCandidate,
+            customerBusinessContactCandidate.copy(fullName = Some(customerBusinessContactFullNameOther)),
+            customerBusinessContactCandidate,
+          ),
+          inferredFields = Nil,
+          missingFields = Nil,
+          duplicateFields = List(
+            FieldInfo(path = "/businessName"),
+            FieldInfo(path = "/customerBusinessContacts/0/fullName"),
+            FieldInfo(path = "/customerBusinessContacts/2/fullName"),
+          ),
+          needsAttention = true,
+          extractionNotes = Nil,
+        )
+
+        aiExtractFromImage(customerBookFileAIExtract) shouldBe CustomerBookFileAiExtractPostResponse(
+          individualCandidates = Nil,
+          businessCandidates = List(
+            customerBusinessCandidate,
+            customerBusinessCandidate.copy(
+              customerBusinessContacts = Nil,
+              duplicateFields = List(FieldInfo(path = "/businessName")),
+            ),
+          ),
+          infoNotes = List("Processed 2 of 2 entries"),
+          extractionNotes = Nil,
+        )
+      }
+
+      "not report contact full names that differ only in capital letters as duplicates" in new TestContext {
+        val customerBusinessName             = arbitrarySample[CustomerBusinessName]
+        val customerBusinessContactAIExtract = CustomerBusinessContactAIExtract(
+          fullName = Some(CustomerBusinessContactFullName.assume("Maria Georgiou")),
+          role = None,
+          email = None,
+          phoneNumber = None,
+          fullNameInferred = false,
+          extractionNotes = Nil,
+        )
+        val customerBusinessContactCandidate = CustomerBusinessContactCandidate(
+          fullName = Some(CustomerBusinessContactFullName.assume("Maria Georgiou")),
+          role = None,
+          email = None,
+          phoneNumber = None,
+        )
+        val customerBusinessAIExtract = CustomerBusinessAIExtract(
+          businessName = Some(customerBusinessName),
+          emails = Nil,
+          taxID = None,
+          vatID = None,
+          phoneNumbers = Nil,
+          addresses = Nil,
+          language = Some(Language.en),
+          customerBusinessContacts = List(
+            customerBusinessContactAIExtract,
+            customerBusinessContactAIExtract.copy(fullName =
+              Some(CustomerBusinessContactFullName.assume("maria georgiou"))
+            ),
+          ),
+          businessNameInferred = false,
+          extractionNotes = Nil,
+        )
+        val customerBookFileAIExtract = CustomerBookFileAIExtract(
+          entriesIdentified = 1L,
+          entriesProcessed = 1L,
+          individualCandidates = Nil,
+          businessCandidates = List(customerBusinessAIExtract),
+          emptyEntryRowIndexes = Nil,
+          unidentifiedEntryRowIndexes = Nil,
+          extractionNotes = Nil,
+        )
+
+        aiExtractFromImage(customerBookFileAIExtract) shouldBe CustomerBookFileAiExtractPostResponse(
+          individualCandidates = Nil,
+          businessCandidates = List(
+            CustomerBusinessCandidate(
+              businessName = Some(customerBusinessName),
+              emails = Nil,
+              taxID = None,
+              vatID = None,
+              phoneNumbers = Nil,
+              addresses = Nil,
+              language = Language.en,
+              customerBusinessContacts = List(
+                customerBusinessContactCandidate,
+                customerBusinessContactCandidate.copy(fullName =
+                  Some(CustomerBusinessContactFullName.assume("maria georgiou"))
+                ),
+              ),
+              inferredFields = Nil,
+              missingFields = Nil,
+              duplicateFields = Nil,
+              needsAttention = false,
+              extractionNotes = Nil,
+            )
+          ),
+          infoNotes = List("Processed 1 of 1 entries"),
+          extractionNotes = Nil,
+        )
+      }
+
+      "not report a contact full name shared by contacts of two different business candidates as duplicate" in new TestContext {
+        val customerBusinessName1           = CustomerBusinessName.assume("Acme")
+        val customerBusinessName2           = CustomerBusinessName.assume("Globex")
+        val customerBusinessContactFullName = CustomerBusinessContactFullName.assume("Maria Georgiou")
+        val customerBusinessAIExtract       = CustomerBusinessAIExtract(
+          businessName = Some(customerBusinessName1),
+          emails = Nil,
+          taxID = None,
+          vatID = None,
+          phoneNumbers = Nil,
+          addresses = Nil,
+          language = Some(Language.en),
+          customerBusinessContacts = List(
+            CustomerBusinessContactAIExtract(
+              fullName = Some(customerBusinessContactFullName),
+              role = None,
+              email = None,
+              phoneNumber = None,
+              fullNameInferred = false,
+              extractionNotes = Nil,
+            )
+          ),
+          businessNameInferred = false,
+          extractionNotes = Nil,
+        )
+        val customerBookFileAIExtract = CustomerBookFileAIExtract(
+          entriesIdentified = 2L,
+          entriesProcessed = 2L,
+          individualCandidates = Nil,
+          businessCandidates =
+            List(customerBusinessAIExtract, customerBusinessAIExtract.copy(businessName = Some(customerBusinessName2))),
+          emptyEntryRowIndexes = Nil,
+          unidentifiedEntryRowIndexes = Nil,
+          extractionNotes = Nil,
+        )
+        val customerBusinessCandidate = CustomerBusinessCandidate(
+          businessName = Some(customerBusinessName1),
+          emails = Nil,
+          taxID = None,
+          vatID = None,
+          phoneNumbers = Nil,
+          addresses = Nil,
+          language = Language.en,
+          customerBusinessContacts = List(
+            CustomerBusinessContactCandidate(
+              fullName = Some(customerBusinessContactFullName),
+              role = None,
+              email = None,
+              phoneNumber = None,
+            )
+          ),
+          inferredFields = Nil,
+          missingFields = Nil,
+          duplicateFields = Nil,
+          needsAttention = false,
+          extractionNotes = Nil,
+        )
+
+        aiExtractFromImage(customerBookFileAIExtract) shouldBe CustomerBookFileAiExtractPostResponse(
+          individualCandidates = Nil,
+          businessCandidates =
+            List(customerBusinessCandidate, customerBusinessCandidate.copy(businessName = Some(customerBusinessName2))),
           infoNotes = List("Processed 2 of 2 entries"),
           extractionNotes = Nil,
         )
@@ -2475,7 +2696,7 @@ class CustomerBookFileServiceSpec extends ZWordSpecBase, CustomerBookDomainArbit
 
       "keep a contact phone without a country code, report the country code missing at the contact's position and mark the business" in new TestContext {
         val customerBusinessName            = arbitrarySample[CustomerBusinessName]
-        val customerBusinessContactFullName = arbitrarySample[CustomerFullName]
+        val customerBusinessContactFullName = arbitrarySample[CustomerBusinessContactFullName]
         val phoneNationalNumber             = arbitrarySample[PhoneNationalNumber]
         val customerBusinessAIExtract       = CustomerBusinessAIExtract(
           businessName = Some(customerBusinessName),
@@ -3360,7 +3581,7 @@ class CustomerBookFileServiceSpec extends ZWordSpecBase, CustomerBookDomainArbit
       "report inferred names and inferred country codes without marking candidates, keeping partial addresses and passing their AI notes through" in new TestContext {
         val customerFullName                = arbitrarySample[CustomerFullName]
         val customerBusinessName            = arbitrarySample[CustomerBusinessName]
-        val customerBusinessContactFullName = arbitrarySample[CustomerFullName]
+        val customerBusinessContactFullName = arbitrarySample[CustomerBusinessContactFullName]
         val customerPostalCode              = arbitrarySample[PostalCode]
         val phoneNationalNumber             = arbitrarySample[PhoneNationalNumber]
         val phoneCountryCode                = arbitrarySample[PhoneCountryCode]
@@ -3736,8 +3957,8 @@ class CustomerBookFileServiceSpec extends ZWordSpecBase, CustomerBookDomainArbit
         val customerCity1                    = arbitrarySample[City]
         val customerCity2                    = arbitrarySample[City]
         val customerCity3                    = arbitrarySample[City]
-        val customerBusinessContactFullName1 = arbitrarySample[CustomerFullName]
-        val customerBusinessContactFullName2 = arbitrarySample[CustomerFullName]
+        val customerBusinessContactFullName1 = arbitrarySample[CustomerBusinessContactFullName]
+        val customerBusinessContactFullName2 = arbitrarySample[CustomerBusinessContactFullName]
         val customerBusinessAIExtract        = CustomerBusinessAIExtract(
           businessName = Some(customerBusinessName),
           emails = Nil,
@@ -4031,8 +4252,8 @@ class CustomerBookFileServiceSpec extends ZWordSpecBase, CustomerBookDomainArbit
 
       "report a contact's inferred country code at the contact's position without marking the business" in new TestContext {
         val customerBusinessName             = arbitrarySample[CustomerBusinessName]
-        val customerBusinessContactFullName1 = arbitrarySample[CustomerFullName]
-        val customerBusinessContactFullName2 = arbitrarySample[CustomerFullName]
+        val customerBusinessContactFullName1 = arbitrarySample[CustomerBusinessContactFullName]
+        val customerBusinessContactFullName2 = arbitrarySample[CustomerBusinessContactFullName]
         val phoneNationalNumber              = arbitrarySample[PhoneNationalNumber]
         val phoneCountryCode                 = arbitrarySample[PhoneCountryCode]
         val customerBusinessAIExtract        = CustomerBusinessAIExtract(
@@ -4206,9 +4427,9 @@ class CustomerBookFileServiceSpec extends ZWordSpecBase, CustomerBookDomainArbit
 
       "report each contact's missing and inferred fields at the contact's position in AI order, without de-duplicating them" in new TestContext {
         val customerBusinessName                     = arbitrarySample[CustomerBusinessName]
-        val customerBusinessContactFullName1         = arbitrarySample[CustomerFullName]
-        val customerBusinessContactFullName2         = arbitrarySample[CustomerFullName]
-        val customerBusinessContactFullName3         = arbitrarySample[CustomerFullName]
+        val customerBusinessContactFullName1         = arbitrarySample[CustomerBusinessContactFullName]
+        val customerBusinessContactFullName2         = arbitrarySample[CustomerBusinessContactFullName]
+        val customerBusinessContactFullName3         = arbitrarySample[CustomerBusinessContactFullName]
         val customerBusinessContactRole              = arbitrarySample[CustomerBusinessContactRole]
         val phoneNationalNumber1                     = arbitrarySample[PhoneNationalNumber]
         val phoneNationalNumber2                     = arbitrarySample[PhoneNationalNumber]
@@ -4561,7 +4782,7 @@ class CustomerBookFileServiceSpec extends ZWordSpecBase, CustomerBookDomainArbit
         val customerFullNamePhoneNumber         = arbitrarySample[CustomerFullName]
         val customerBusinessName1               = arbitrarySample[CustomerBusinessName]
         val customerBusinessName2               = arbitrarySample[CustomerBusinessName]
-        val customerBusinessContactFullName     = arbitrarySample[CustomerFullName]
+        val customerBusinessContactFullName     = arbitrarySample[CustomerBusinessContactFullName]
         val customerBusinessContactRole         = arbitrarySample[CustomerBusinessContactRole]
         val phoneNationalNumber1                = arbitrarySample[PhoneNationalNumber]
         val phoneNationalNumber2                = arbitrarySample[PhoneNationalNumber]
@@ -4861,16 +5082,15 @@ class CustomerBookFileServiceSpec extends ZWordSpecBase, CustomerBookDomainArbit
       }
 
       "report only field paths that resolve against the candidate JSON, to an existing value or, for a missing value, to its existing parent object" in new TestContext {
-        val customerFullNameDuplicate            = arbitrarySample[CustomerFullName]
-        val customerEmail                        = arbitrarySample[CustomerEmail]
-        val customerTaxID                        = arbitrarySample[CustomerTaxID]
-        val customerBusinessNameDuplicate        = arbitrarySample[CustomerBusinessName]
-        val customerBusinessContactRole          = arbitrarySample[CustomerBusinessContactRole]
-        val customerBusinessContactFullName1     = arbitrarySample[CustomerFullName]
-        val customerBusinessContactFullName2     = arbitrarySample[CustomerFullName]
-        val phoneNationalNumber                  = arbitrarySample[PhoneNationalNumber]
-        val phoneCountryCode                     = arbitrarySample[PhoneCountryCode]
-        val customerIndividualAIExtractDuplicate = CustomerIndividualAIExtract(
+        val customerFullNameDuplicate                = arbitrarySample[CustomerFullName]
+        val customerEmail                            = arbitrarySample[CustomerEmail]
+        val customerTaxID                            = arbitrarySample[CustomerTaxID]
+        val customerBusinessNameDuplicate            = arbitrarySample[CustomerBusinessName]
+        val customerBusinessContactRole              = arbitrarySample[CustomerBusinessContactRole]
+        val customerBusinessContactFullNameDuplicate = arbitrarySample[CustomerBusinessContactFullName]
+        val phoneNationalNumber                      = arbitrarySample[PhoneNationalNumber]
+        val phoneCountryCode                         = arbitrarySample[PhoneCountryCode]
+        val customerIndividualAIExtractDuplicate     = CustomerIndividualAIExtract(
           fullName = Some(customerFullNameDuplicate),
           emails = Nil,
           phoneNumbers = Nil,
@@ -4929,7 +5149,7 @@ class CustomerBookFileServiceSpec extends ZWordSpecBase, CustomerBookDomainArbit
                   extractionNotes = Nil,
                 ),
                 CustomerBusinessContactAIExtract(
-                  fullName = Some(customerBusinessContactFullName1),
+                  fullName = Some(customerBusinessContactFullNameDuplicate),
                   role = None,
                   email = None,
                   phoneNumber = Some(
@@ -4943,7 +5163,7 @@ class CustomerBookFileServiceSpec extends ZWordSpecBase, CustomerBookDomainArbit
                   extractionNotes = Nil,
                 ),
                 CustomerBusinessContactAIExtract(
-                  fullName = Some(customerBusinessContactFullName2),
+                  fullName = Some(customerBusinessContactFullNameDuplicate),
                   role = None,
                   email = None,
                   phoneNumber = Some(
@@ -5040,6 +5260,8 @@ class CustomerBookFileServiceSpec extends ZWordSpecBase, CustomerBookDomainArbit
           (fieldInfosProperty = "missingFields", path = "/businessName"),
           (fieldInfosProperty = "missingFields", path = "/customerBusinessContacts/0/fullName"),
           (fieldInfosProperty = "missingFields", path = "/customerBusinessContacts/1/phoneNumber/phoneCountryCode"),
+          (fieldInfosProperty = "duplicateFields", path = "/customerBusinessContacts/1/fullName"),
+          (fieldInfosProperty = "duplicateFields", path = "/customerBusinessContacts/2/fullName"),
           (fieldInfosProperty = "inferredFields", path = "/businessName"),
           (fieldInfosProperty = "duplicateFields", path = "/businessName"),
           (fieldInfosProperty = "duplicateFields", path = "/businessName"),

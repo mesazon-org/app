@@ -379,6 +379,60 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = catalogueItemVariantRowsAll shouldBe List(catalogueItemVariantRowExisting)
           } yield ()
       }
+
+      "fail with a Conflict when two of the item's variants share a label and store nothing" in withContext { context =>
+        import context.*
+
+        for {
+          onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+          userDetailsRow = arbitrarySample[UserDetailsRow]
+            .copy(onboardStage = onboardStage)
+          organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+          organizationUserRow = arbitrarySample[OrganizationUserRow]
+            .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
+
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
+
+          catalogueItemVariantLabel = CatalogueItemVariantLabel.assume("500 ml")
+          catalogueItemPostRequest  = CatalogueItemPostRequest(
+            name = CatalogueItemName.assume("item-new"),
+            description = arbitrarySample[Option[CatalogueItemDescription]],
+            variants = NonEmptyChunk(
+              arbitrarySample[CatalogueItemVariantInsert].copy(label = Some(catalogueItemVariantLabel)),
+              arbitrarySample[CatalogueItemVariantInsert].copy(label = Some(catalogueItemVariantLabel)),
+            ),
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          catalogueItemPostResponse <- gatewayClient.catalogueItemPost[smithy.Conflict](
+            catalogueItemPostRequest.transformInto[smithy.CatalogueItemPostRequest],
+            Some(organizationUserRow.organizationID),
+            Some(accessJwt.accessToken),
+          )
+
+          _ = catalogueItemPostResponse.code shouldBe StatusCode.Conflict
+          _ = catalogueItemPostResponse.body.left.value shouldBe smithy.Conflict(message =
+            "A catalogue item variant with the given label already exists for this catalogue item"
+          )
+
+          catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
+          catalogueItemVariantRowsAll <- postgresClient.executeQuery(
+            catalogueQueries.getAllCatalogueItemVariantRowsTesting
+          )
+
+          _ = catalogueItemRowsAll shouldBe Nil
+          _ = catalogueItemVariantRowsAll shouldBe Nil
+        } yield ()
+      }
     }
 
     "POST /catalogue/item/batch" should {
@@ -781,6 +835,70 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = catalogueItemVariantRowsAll shouldBe Nil
           } yield ()
       }
+
+      "fail with a Conflict and roll back the batch when two variants of one item share a label" in withContext {
+        context =>
+          import context.*
+
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow]
+              .copy(onboardStage = onboardStage)
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
+
+            catalogueItemVariantLabel     = CatalogueItemVariantLabel.assume("500 ml")
+            catalogueItemBatchPostRequest = CatalogueItemBatchPostRequest(
+              NonEmptyChunk(
+                CatalogueItemPostRequest(
+                  name = CatalogueItemName.assume("item-one"),
+                  description = arbitrarySample[Option[CatalogueItemDescription]],
+                  variants = NonEmptyChunk(arbitrarySample[CatalogueItemVariantInsert]),
+                ),
+                CatalogueItemPostRequest(
+                  name = CatalogueItemName.assume("item-two"),
+                  description = arbitrarySample[Option[CatalogueItemDescription]],
+                  variants = NonEmptyChunk(
+                    arbitrarySample[CatalogueItemVariantInsert].copy(label = Some(catalogueItemVariantLabel)),
+                    arbitrarySample[CatalogueItemVariantInsert].copy(label = Some(catalogueItemVariantLabel)),
+                  ),
+                ),
+              )
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            catalogueItemBatchPostResponse <- gatewayClient.catalogueItemBatchPost[smithy.Conflict](
+              catalogueItemBatchPostRequest.transformInto[smithy.CatalogueItemBatchPostRequest],
+              Some(organizationUserRow.organizationID),
+              Some(accessJwt.accessToken),
+            )
+
+            _ = catalogueItemBatchPostResponse.code shouldBe StatusCode.Conflict
+            _ = catalogueItemBatchPostResponse.body.left.value shouldBe smithy.Conflict(message =
+              "A catalogue item variant with the given label already exists for this catalogue item"
+            )
+
+            catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
+            catalogueItemVariantRowsAll <- postgresClient.executeQuery(
+              catalogueQueries.getAllCatalogueItemVariantRowsTesting
+            )
+
+            _ = catalogueItemRowsAll shouldBe Nil
+            _ = catalogueItemVariantRowsAll shouldBe Nil
+          } yield ()
+      }
     }
 
     "PUT /catalogue/item/{catalogueItemID}" should {
@@ -941,6 +1059,188 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           )
 
           _ = catalogueItemVariantRowsAll shouldBe List(catalogueItemVariantRow)
+        } yield ()
+      }
+
+      "successfully swap the labels of two variants in one update, judged on its end result" in withContext { context =>
+        import context.*
+
+        for {
+          onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+          userDetailsRow = arbitrarySample[UserDetailsRow]
+            .copy(onboardStage = onboardStage)
+          organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+          organizationUserRow = arbitrarySample[OrganizationUserRow]
+            .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
+
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
+
+          catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+            organizationID = organizationUserRow.organizationID,
+            name = CatalogueItemName.assume("item"),
+            isArchived = false,
+          )
+          catalogueItemVariantRow500ml = arbitrarySample[CatalogueItemVariantRow].copy(
+            organizationID = organizationUserRow.organizationID,
+            catalogueItemID = catalogueItemRow.catalogueItemID,
+            label = Some(CatalogueItemVariantLabel.assume("500 ml")),
+            isArchived = false,
+          )
+          catalogueItemVariantRow1L = arbitrarySample[CatalogueItemVariantRow].copy(
+            organizationID = organizationUserRow.organizationID,
+            catalogueItemID = catalogueItemRow.catalogueItemID,
+            label = Some(CatalogueItemVariantLabel.assume("1 L")),
+            isArchived = false,
+          )
+
+          _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow))
+          _ <- postgresClient.executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(
+              List(catalogueItemVariantRow500ml, catalogueItemVariantRow1L)
+            )
+          )
+
+          catalogueItemPutRequestSmithy = smithy.CatalogueItemPutRequest(
+            variantsUpdate = List(
+              smithy.CatalogueItemVariantUpdate(
+                catalogueItemVariantID = catalogueItemVariantRow500ml.catalogueItemVariantID.value,
+                label = Some(Nullable.Value("1 L")),
+              ),
+              smithy.CatalogueItemVariantUpdate(
+                catalogueItemVariantID = catalogueItemVariantRow1L.catalogueItemVariantID.value,
+                label = Some(Nullable.Value("500 ml")),
+              ),
+            )
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          catalogueItemPutResponse <- gatewayClient.catalogueItemPut[smithy.InternalServerError](
+            catalogueItemPutRequestSmithy,
+            catalogueItemRow.catalogueItemID,
+            Some(organizationUserRow.organizationID),
+            Some(accessJwt.accessToken),
+          )
+
+          _ = catalogueItemPutResponse.code shouldBe StatusCode.NoContent
+
+          catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
+          catalogueItemVariantRowsAll <- postgresClient.executeQuery(
+            catalogueQueries.getAllCatalogueItemVariantRowsTesting
+          )
+
+          catalogueItemRowUpdated = catalogueItemRowsAll.head
+
+          _ = catalogueItemRowsAll shouldBe List(catalogueItemRow.copy(updatedAt = catalogueItemRowUpdated.updatedAt))
+          _ = catalogueItemVariantRowsAll should contain theSameElementsAs List(
+            catalogueItemVariantRow500ml.copy(
+              label = Some(CatalogueItemVariantLabel.assume("1 L")),
+              updatedAt = catalogueItemRowUpdated.updatedAt,
+            ),
+            catalogueItemVariantRow1L.copy(
+              label = Some(CatalogueItemVariantLabel.assume("500 ml")),
+              updatedAt = catalogueItemRowUpdated.updatedAt,
+            ),
+          )
+        } yield ()
+      }
+
+      "successfully swap the SKUs of two variants in one update, judged on its end result" in withContext { context =>
+        import context.*
+
+        for {
+          onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+          userDetailsRow = arbitrarySample[UserDetailsRow]
+            .copy(onboardStage = onboardStage)
+          organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+          organizationUserRow = arbitrarySample[OrganizationUserRow]
+            .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
+
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
+
+          catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+            organizationID = organizationUserRow.organizationID,
+            name = CatalogueItemName.assume("item"),
+            isArchived = false,
+          )
+          catalogueItemVariantRowAB1 = arbitrarySample[CatalogueItemVariantRow].copy(
+            organizationID = organizationUserRow.organizationID,
+            catalogueItemID = catalogueItemRow.catalogueItemID,
+            sku = Some(CatalogueItemVariantSku.assume("AB-1")),
+            isArchived = false,
+          )
+          catalogueItemVariantRowAB2 = arbitrarySample[CatalogueItemVariantRow].copy(
+            organizationID = organizationUserRow.organizationID,
+            catalogueItemID = catalogueItemRow.catalogueItemID,
+            sku = Some(CatalogueItemVariantSku.assume("AB-2")),
+            isArchived = false,
+          )
+
+          _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow))
+          _ <- postgresClient.executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(
+              List(catalogueItemVariantRowAB1, catalogueItemVariantRowAB2)
+            )
+          )
+
+          catalogueItemPutRequestSmithy = smithy.CatalogueItemPutRequest(
+            variantsUpdate = List(
+              smithy.CatalogueItemVariantUpdate(
+                catalogueItemVariantID = catalogueItemVariantRowAB1.catalogueItemVariantID.value,
+                sku = Some(Nullable.Value("AB-2")),
+              ),
+              smithy.CatalogueItemVariantUpdate(
+                catalogueItemVariantID = catalogueItemVariantRowAB2.catalogueItemVariantID.value,
+                sku = Some(Nullable.Value("AB-1")),
+              ),
+            )
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          catalogueItemPutResponse <- gatewayClient.catalogueItemPut[smithy.Conflict](
+            catalogueItemPutRequestSmithy,
+            catalogueItemRow.catalogueItemID,
+            Some(organizationUserRow.organizationID),
+            Some(accessJwt.accessToken),
+          )
+
+          _ = catalogueItemPutResponse.code shouldBe StatusCode.NoContent
+
+          catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
+          catalogueItemVariantRowsAll <- postgresClient.executeQuery(
+            catalogueQueries.getAllCatalogueItemVariantRowsTesting
+          )
+
+          catalogueItemRowUpdated = catalogueItemRowsAll.head
+
+          _ = catalogueItemRowsAll shouldBe List(catalogueItemRow.copy(updatedAt = catalogueItemRowUpdated.updatedAt))
+          _ = catalogueItemVariantRowsAll should contain theSameElementsAs List(
+            catalogueItemVariantRowAB1.copy(
+              sku = Some(CatalogueItemVariantSku.assume("AB-2")),
+              updatedAt = catalogueItemRowUpdated.updatedAt,
+            ),
+            catalogueItemVariantRowAB2.copy(
+              sku = Some(CatalogueItemVariantSku.assume("AB-1")),
+              updatedAt = catalogueItemRowUpdated.updatedAt,
+            ),
+          )
         } yield ()
       }
 
@@ -1232,6 +1532,90 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = catalogueItemRowsAll.toSet shouldBe Set(catalogueItemRow, catalogueItemRowConflicting)
             _ = catalogueItemVariantRowsAll.toSet shouldBe
               Set(catalogueItemVariantRow, catalogueItemVariantRowConflicting)
+          } yield ()
+      }
+
+      "fail with a Conflict and roll back the update when an existing variant is relabelled to a sibling's label" in withContext {
+        context =>
+          import context.*
+
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow]
+              .copy(onboardStage = onboardStage)
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
+
+            catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              name = CatalogueItemName.assume("item"),
+              isArchived = false,
+            )
+            catalogueItemVariantRow500ml = arbitrarySample[CatalogueItemVariantRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              catalogueItemID = catalogueItemRow.catalogueItemID,
+              label = Some(CatalogueItemVariantLabel.assume("500 ml")),
+              isArchived = false,
+            )
+            catalogueItemVariantRow1L = arbitrarySample[CatalogueItemVariantRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              catalogueItemID = catalogueItemRow.catalogueItemID,
+              label = Some(CatalogueItemVariantLabel.assume("1 L")),
+              isArchived = false,
+            )
+
+            _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRow(catalogueItemRow))
+            _ <- postgresClient.executeQuery(
+              catalogueQueries.insertCatalogueItemVariantRows(
+                List(catalogueItemVariantRow500ml, catalogueItemVariantRow1L)
+              )
+            )
+
+            catalogueItemPutRequestSmithy = smithy.CatalogueItemPutRequest(
+              name = Some("item-renamed"),
+              variantsUpdate = List(
+                smithy.CatalogueItemVariantUpdate(
+                  catalogueItemVariantID = catalogueItemVariantRow1L.catalogueItemVariantID.value,
+                  label = Some(Nullable.Value("500 ml")),
+                )
+              ),
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            catalogueItemPutResponse <- gatewayClient.catalogueItemPut[smithy.Conflict](
+              catalogueItemPutRequestSmithy,
+              catalogueItemRow.catalogueItemID,
+              Some(organizationUserRow.organizationID),
+              Some(accessJwt.accessToken),
+            )
+
+            _ = catalogueItemPutResponse.code shouldBe StatusCode.Conflict
+            _ = catalogueItemPutResponse.body.left.value shouldBe smithy.Conflict(message =
+              "A catalogue item variant with the given label already exists for this catalogue item"
+            )
+
+            catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
+            catalogueItemVariantRowsAll <- postgresClient.executeQuery(
+              catalogueQueries.getAllCatalogueItemVariantRowsTesting
+            )
+
+            _ = catalogueItemRowsAll shouldBe List(catalogueItemRow)
+            _ = catalogueItemVariantRowsAll should contain theSameElementsAs List(
+              catalogueItemVariantRow500ml,
+              catalogueItemVariantRow1L,
+            )
           } yield ()
       }
 
@@ -2812,6 +3196,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             Some(catalogueItemVariantSku.value),
             None,
             None,
+            None,
             Some(organizationUserRow.organizationID),
             Some(accessJwt.accessToken),
           )
@@ -2879,6 +3264,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 Some(catalogueItemVariantSku.value),
                 None,
                 None,
+                None,
                 Some(organizationUserRow.organizationID),
                 Some(accessJwt.accessToken),
               )
@@ -2939,6 +3325,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           catalogueItemUniquenessGetResponse <- gatewayClient.catalogueItemUniquenessGet[smithy.InternalServerError](
             Some(catalogueItemName.value),
+            None,
             None,
             None,
             None,
@@ -3005,6 +3392,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             Some(catalogueItemVariantSku.value),
             None,
             None,
+            None,
             Some(organizationUserRow.organizationID),
             Some(accessJwt.accessToken),
           )
@@ -3068,6 +3456,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           catalogueItemUniquenessGetResponse <- gatewayClient.catalogueItemUniquenessGet[smithy.InternalServerError](
             Some(catalogueItemName.value),
             Some(catalogueItemVariantSku.value),
+            None,
             None,
             None,
             Some(organizationUserRow.organizationID),
@@ -3139,6 +3528,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
               Some(catalogueItemVariantSku.value),
               None,
               None,
+              None,
               Some(organizationUserRow.organizationID),
               Some(accessJwt.accessToken),
             )
@@ -3203,6 +3593,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             Some(catalogueItemVariantSkuQuery.value),
             None,
             None,
+            None,
             Some(organizationUserRow.organizationID),
             Some(accessJwt.accessToken),
           )
@@ -3264,6 +3655,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           catalogueItemUniquenessGetResponse <- gatewayClient.catalogueItemUniquenessGet[smithy.InternalServerError](
             Some(catalogueItemNameQuery.value),
+            None,
             None,
             None,
             None,
@@ -3348,6 +3740,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             catalogueItemUniquenessGetResponse <- gatewayClient.catalogueItemUniquenessGet[smithy.InternalServerError](
               Some(catalogueItemName.value),
               Some(catalogueItemVariantSku.value),
+              None,
               Some(catalogueItemRowEdited.catalogueItemID),
               Some(catalogueItemVariantRowEdited.catalogueItemVariantID),
               Some(organizationUserRow.organizationID),
@@ -3373,7 +3766,228 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
-      "fail with a ValidationError when neither a name nor SKU is supplied" in withContext { context =>
+      "successfully report a label held by another non-archived variant of the item as not unique" in withContext {
+        context =>
+          import context.*
+
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow]
+              .copy(onboardStage = onboardStage)
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
+
+            catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              name = CatalogueItemName.assume("item"),
+              isArchived = false,
+            )
+            catalogueItemVariantRow = arbitrarySample[CatalogueItemVariantRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              catalogueItemID = catalogueItemRow.catalogueItemID,
+              label = Some(CatalogueItemVariantLabel.assume("500 ml")),
+              isArchived = false,
+            )
+
+            _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRows(List(catalogueItemRow)))
+            _ <- postgresClient.executeQuery(
+              catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow))
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            catalogueItemUniquenessGetResponse <- gatewayClient.catalogueItemUniquenessGet[smithy.InternalServerError](
+              None,
+              None,
+              Some("500 ml"),
+              Some(catalogueItemRow.catalogueItemID),
+              None,
+              Some(organizationUserRow.organizationID),
+              Some(accessJwt.accessToken),
+            )
+
+            _ = catalogueItemUniquenessGetResponse.code shouldBe StatusCode.Ok
+            _ = catalogueItemUniquenessGetResponse.body.value shouldBe smithy.CatalogueItemUniquenessGetResponse(
+              isNameUnique = None,
+              isSkuUnique = None,
+              isLabelUnique = Some(false),
+            )
+
+            catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
+            catalogueItemVariantRowsAll <- postgresClient.executeQuery(
+              catalogueQueries.getAllCatalogueItemVariantRowsTesting
+            )
+
+            _ = catalogueItemRowsAll shouldBe List(catalogueItemRow)
+            _ = catalogueItemVariantRowsAll shouldBe List(catalogueItemVariantRow)
+          } yield ()
+      }
+
+      "successfully report a label held only by an archived variant of the item or a variant of another item as unique" in withContext {
+        context =>
+          import context.*
+
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow]
+              .copy(onboardStage = onboardStage)
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
+
+            catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              name = CatalogueItemName.assume("item"),
+              isArchived = false,
+            )
+            catalogueItemRowOther = arbitrarySample[CatalogueItemRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              name = CatalogueItemName.assume("item-other"),
+              isArchived = false,
+            )
+            catalogueItemVariantRowArchived = arbitrarySample[CatalogueItemVariantRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              catalogueItemID = catalogueItemRow.catalogueItemID,
+              label = Some(CatalogueItemVariantLabel.assume("500 ml")),
+              isArchived = true,
+            )
+            catalogueItemVariantRowOther = arbitrarySample[CatalogueItemVariantRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              catalogueItemID = catalogueItemRowOther.catalogueItemID,
+              label = Some(CatalogueItemVariantLabel.assume("500 ml")),
+              isArchived = false,
+            )
+
+            _ <- postgresClient.executeQuery(
+              catalogueQueries.insertCatalogueItemRows(List(catalogueItemRow, catalogueItemRowOther))
+            )
+            _ <- postgresClient.executeQuery(
+              catalogueQueries.insertCatalogueItemVariantRows(
+                List(catalogueItemVariantRowArchived, catalogueItemVariantRowOther)
+              )
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            catalogueItemUniquenessGetResponse <- gatewayClient.catalogueItemUniquenessGet[smithy.InternalServerError](
+              None,
+              None,
+              Some("500 ml"),
+              Some(catalogueItemRow.catalogueItemID),
+              None,
+              Some(organizationUserRow.organizationID),
+              Some(accessJwt.accessToken),
+            )
+
+            _ = catalogueItemUniquenessGetResponse.code shouldBe StatusCode.Ok
+            _ = catalogueItemUniquenessGetResponse.body.value shouldBe smithy.CatalogueItemUniquenessGetResponse(
+              isNameUnique = None,
+              isSkuUnique = None,
+              isLabelUnique = Some(true),
+            )
+
+            catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
+            catalogueItemVariantRowsAll <- postgresClient.executeQuery(
+              catalogueQueries.getAllCatalogueItemVariantRowsTesting
+            )
+
+            _ = catalogueItemRowsAll should contain theSameElementsAs List(catalogueItemRow, catalogueItemRowOther)
+            _ = catalogueItemVariantRowsAll should contain theSameElementsAs List(
+              catalogueItemVariantRowArchived,
+              catalogueItemVariantRowOther,
+            )
+          } yield ()
+      }
+
+      "successfully report a variant's own label as unique when that variant is excluded" in withContext { context =>
+        import context.*
+
+        for {
+          onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+          userDetailsRow = arbitrarySample[UserDetailsRow]
+            .copy(onboardStage = onboardStage)
+          organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
+          organizationUserRow = arbitrarySample[OrganizationUserRow]
+            .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
+
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
+
+          catalogueItemRow = arbitrarySample[CatalogueItemRow].copy(
+            organizationID = organizationUserRow.organizationID,
+            name = CatalogueItemName.assume("item"),
+            isArchived = false,
+          )
+          catalogueItemVariantRow = arbitrarySample[CatalogueItemVariantRow].copy(
+            organizationID = organizationUserRow.organizationID,
+            catalogueItemID = catalogueItemRow.catalogueItemID,
+            label = Some(CatalogueItemVariantLabel.assume("500 ml")),
+            isArchived = false,
+          )
+
+          _ <- postgresClient.executeQuery(catalogueQueries.insertCatalogueItemRows(List(catalogueItemRow)))
+          _ <- postgresClient.executeQuery(
+            catalogueQueries.insertCatalogueItemVariantRows(List(catalogueItemVariantRow))
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          catalogueItemUniquenessGetResponse <- gatewayClient.catalogueItemUniquenessGet[smithy.InternalServerError](
+            None,
+            None,
+            Some("500 ml"),
+            Some(catalogueItemRow.catalogueItemID),
+            Some(catalogueItemVariantRow.catalogueItemVariantID),
+            Some(organizationUserRow.organizationID),
+            Some(accessJwt.accessToken),
+          )
+
+          _ = catalogueItemUniquenessGetResponse.code shouldBe StatusCode.Ok
+          _ = catalogueItemUniquenessGetResponse.body.value shouldBe smithy.CatalogueItemUniquenessGetResponse(
+            isNameUnique = None,
+            isSkuUnique = None,
+            isLabelUnique = Some(true),
+          )
+
+          catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
+          catalogueItemVariantRowsAll <- postgresClient.executeQuery(
+            catalogueQueries.getAllCatalogueItemVariantRowsTesting
+          )
+
+          _ = catalogueItemRowsAll shouldBe List(catalogueItemRow)
+          _ = catalogueItemVariantRowsAll shouldBe List(catalogueItemVariantRow)
+        } yield ()
+      }
+
+      "fail with a ValidationError when none of name, SKU and label is supplied" in withContext { context =>
         import context.*
 
         for {
@@ -3401,13 +4015,14 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             None,
             None,
             None,
+            None,
             Some(organizationUserRow.organizationID),
             Some(accessJwt.accessToken),
           )
 
           _ = catalogueItemUniquenessGetResponse.code shouldBe StatusCode.BadRequest
           _ = catalogueItemUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(
-            fields = List("name", "sku")
+            fields = List("name", "sku", "label")
           )
 
           catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
@@ -3451,6 +4066,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
             Some(catalogueItemVariantSkuInvalid),
             None,
             None,
+            None,
             Some(organizationUserRow.organizationID),
             Some(accessJwt.accessToken),
           )
@@ -3458,6 +4074,54 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = catalogueItemUniquenessGetResponse.code shouldBe StatusCode.BadRequest
           _ = catalogueItemUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(
             fields = List("name", "sku")
+          )
+
+          catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
+          catalogueItemVariantRowsAll <- postgresClient.executeQuery(
+            catalogueQueries.getAllCatalogueItemVariantRowsTesting
+          )
+
+          _ = catalogueItemRowsAll shouldBe Nil
+          _ = catalogueItemVariantRowsAll shouldBe Nil
+        } yield ()
+      }
+
+      "fail with a ValidationError naming the item ID when a label is supplied without it" in withContext { context =>
+        import context.*
+
+        for {
+          onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+          userDetailsRow = arbitrarySample[UserDetailsRow]
+            .copy(onboardStage = onboardStage)
+          organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
+          organizationUserRow = arbitrarySample[OrganizationUserRow]
+            .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
+
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          catalogueItemUniquenessGetResponse <- gatewayClient.catalogueItemUniquenessGet[smithy.ValidationError](
+            None,
+            None,
+            Some("500 ml"),
+            None,
+            None,
+            Some(organizationUserRow.organizationID),
+            Some(accessJwt.accessToken),
+          )
+
+          _ = catalogueItemUniquenessGetResponse.code shouldBe StatusCode.BadRequest
+          _ = catalogueItemUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(
+            fields = List("catalogueItemID")
           )
 
           catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
@@ -3557,6 +4221,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 None,
                 None,
                 None,
+                None,
                 Some(accessJwt.accessToken),
               ),
             )
@@ -3648,6 +4313,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
               ),
               gatewayClient.catalogueItemUniquenessGet[smithy.Unauthorized](
                 Some(catalogueItemName.value),
+                None,
                 None,
                 None,
                 None,
@@ -3743,6 +4409,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
               ),
               gatewayClient.catalogueItemUniquenessGet[smithy.Unauthorized](
                 Some(catalogueItemName.value),
+                None,
                 None,
                 None,
                 None,
@@ -3859,6 +4526,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 ),
                 gatewayClient.catalogueItemUniquenessGet[smithy.Forbidden](
                   Some(catalogueItemName.value),
+                  None,
                   None,
                   None,
                   None,
@@ -4058,6 +4726,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
                   None,
                   None,
                   None,
+                  None,
                   Some(organizationID),
                   Some(accessJwt.accessToken),
                 ),
@@ -4174,6 +4843,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 None,
                 None,
                 None,
+                None,
                 Some(organizationID),
                 Some(accessJwt.accessToken),
               ),
@@ -4275,6 +4945,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 ),
                 gatewayClient.catalogueItemUniquenessGet[smithy.InternalServerError](
                   Some(catalogueItemName.value),
+                  None,
                   None,
                   None,
                   None,
@@ -4401,6 +5072,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
               ),
               gatewayClient.catalogueItemUniquenessGet[smithy.Forbidden](
                 Some(catalogueItemName.value),
+                None,
                 None,
                 None,
                 None,

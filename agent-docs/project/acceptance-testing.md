@@ -80,6 +80,8 @@ Batch writes additionally prove empty-batch behavior when valid, stable validati
 
 Updates additionally prove absent optional members retain stored values, required members overwrite as documented, missing/archived target behavior, tenant isolation, uniqueness conflicts, and complete final rows.
 
+An acceptance case proves an HTTP behavior once, with one representative case. Variations of the same repository behavior, such as each way a value can be swapped or passed on within one update, stay in the repository spec and get no HTTP case of their own (user correction, issue 607: "you have it in repository? no need to test this thoroughly in acceptance test"; Catalogue keeps one accepted SKU-swap PUT over HTTP, while the passes to an existing or a new variant are repository cases only).
+
 Archive/delete operations prove the documented missing/already-completed behavior and retained/deleted dependent rows.
 
 ## String fixtures

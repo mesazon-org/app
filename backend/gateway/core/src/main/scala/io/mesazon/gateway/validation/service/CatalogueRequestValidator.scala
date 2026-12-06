@@ -187,15 +187,25 @@ final class CatalogueRequestValidator(
         (
           validateOptionalField("name", inputSmithy.name, CatalogueItemName.either),
           validateOptionalField("sku", inputSmithy.sku, CatalogueItemVariantSku.either),
-          inputSmithy.catalogueItemID.map(CatalogueItemID.apply).validNec,
+          validateOptionalField("label", inputSmithy.label, CatalogueItemVariantLabel.either),
+          (inputSmithy.label, inputSmithy.catalogueItemID) match {
+            case (Some(_), None) =>
+              InvalidFieldError(
+                "catalogueItemID",
+                "Catalogue item ID must be provided when a label is provided",
+                Seq.empty,
+              ).invalidNec
+            case (_, catalogueItemIDOpt) => catalogueItemIDOpt.map(CatalogueItemID.apply).validNec
+          },
           inputSmithy.catalogueItemVariantID.map(CatalogueItemVariantID.apply).validNec,
         ).mapN(CatalogueItemUniquenessGetRequest.apply).andThen { request =>
-          if (request.name.nonEmpty || request.sku.nonEmpty) request.validNec
+          if (request.name.nonEmpty || request.sku.nonEmpty || request.label.nonEmpty) request.validNec
           else
             NonEmptyChain
               .of(
-                InvalidFieldError("name", "At least one of name or sku must be provided", Seq.empty),
-                InvalidFieldError("sku", "At least one of name or sku must be provided", Seq.empty),
+                InvalidFieldError("name", "At least one of name, sku or label must be provided", Seq.empty),
+                InvalidFieldError("sku", "At least one of name, sku or label must be provided", Seq.empty),
+                InvalidFieldError("label", "At least one of name, sku or label must be provided", Seq.empty),
               )
               .invalid
         }

@@ -132,6 +132,8 @@ operation CatalogueItemUniquenessGet {
         name: String
         @httpQuery("sku")
         sku: String
+        @httpQuery("label")
+        label: String
         @httpQuery("catalogueItemID")
         catalogueItemID: UUID
         @httpQuery("catalogueItemVariantID")

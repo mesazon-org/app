@@ -178,6 +178,7 @@ object CatalogueService {
         organizationID: UUID,
         name: Option[String],
         sku: Option[String],
+        label: Option[String],
         catalogueItemID: Option[UUID],
         catalogueItemVariantID: Option[UUID],
     ): ServiceTask[smithy.CatalogueItemUniquenessGetResponse] =
@@ -187,6 +188,7 @@ object CatalogueService {
             organizationID = organizationID,
             name = name,
             sku = sku,
+            label = label,
             catalogueItemID = catalogueItemID,
             catalogueItemVariantID = catalogueItemVariantID,
           )
@@ -205,7 +207,17 @@ object CatalogueService {
             catalogueItemUniquenessGetRequest.catalogueItemVariantID,
           )
         )
-      } yield smithy.CatalogueItemUniquenessGetResponse(isNameUniqueOpt, isSkuUniqueOpt)
+        isLabelUniqueOpt <- ZIO.foreach(
+          catalogueItemUniquenessGetRequest.label.zip(catalogueItemUniquenessGetRequest.catalogueItemID)
+        )((catalogueItemVariantLabel, catalogueItemID) =>
+          catalogueRepository.isUniqueCatalogueItemVariantLabel(
+            OrganizationID(organizationID),
+            catalogueItemID,
+            catalogueItemVariantLabel,
+            catalogueItemUniquenessGetRequest.catalogueItemVariantID,
+          )
+        )
+      } yield smithy.CatalogueItemUniquenessGetResponse(isNameUniqueOpt, isSkuUniqueOpt, isLabelUniqueOpt)
   }
 
   private def observed(service: smithy.CatalogueService[ServiceTask]): smithy.CatalogueService[Task] =
@@ -260,6 +272,7 @@ object CatalogueService {
           organizationID: UUID,
           name: Option[String],
           sku: Option[String],
+          label: Option[String],
           catalogueItemID: Option[UUID],
           catalogueItemVariantID: Option[UUID],
       ): Task[smithy.CatalogueItemUniquenessGetResponse] =
@@ -268,6 +281,7 @@ object CatalogueService {
             organizationID,
             name,
             sku,
+            label,
             catalogueItemID = catalogueItemID,
             catalogueItemVariantID = catalogueItemVariantID,
           )

@@ -392,12 +392,13 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
     }
 
     "validatedCatalogueItemUniquenessGetRequest" should {
-      "return a validated name or SKU uniqueness request" in {
+      "return a validated name, SKU or label uniqueness request" in {
         val request = arbitrarySample[CatalogueItemUniquenessGetRequest]
         val input   = smithy.CatalogueItemUniquenessGetInput(
           organizationID = arbitrarySample[OrganizationID].value,
           name = request.name.map(_.value),
           sku = request.sku.map(_.value),
+          label = request.label.map(_.value),
           catalogueItemID = request.catalogueItemID.map(_.value),
           catalogueItemVariantID = request.catalogueItemVariantID.map(_.value),
         )
@@ -416,11 +417,35 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
           organizationID = arbitrarySample[OrganizationID].value,
           name = catalogueItemUniquenessGetRequest.name.map(_.value),
           sku = catalogueItemUniquenessGetRequest.sku.map(_.value),
+          label = catalogueItemUniquenessGetRequest.label.map(_.value),
           catalogueItemID = Some(catalogueItemID.value),
           catalogueItemVariantID = Some(catalogueItemVariantID.value),
         )
 
         catalogueItemID.value shouldNot equal(catalogueItemVariantID.value)
+
+        validator
+          .validatedCatalogueItemUniquenessGetRequest(catalogueItemUniquenessGetInputSmithy)
+          .zioValue shouldBe catalogueItemUniquenessGetRequest
+      }
+
+      "return a validated label uniqueness request with its item ID and variant ID" in {
+        val catalogueItemVariantLabel         = arbitrarySample[CatalogueItemVariantLabel]
+        val catalogueItemID                   = arbitrarySample[CatalogueItemID]
+        val catalogueItemVariantID            = arbitrarySample[CatalogueItemVariantID]
+        val catalogueItemUniquenessGetRequest = CatalogueItemUniquenessGetRequest(
+          name = None,
+          sku = None,
+          label = Some(catalogueItemVariantLabel),
+          catalogueItemID = Some(catalogueItemID),
+          catalogueItemVariantID = Some(catalogueItemVariantID),
+        )
+        val catalogueItemUniquenessGetInputSmithy = smithy.CatalogueItemUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          label = Some(catalogueItemVariantLabel.value),
+          catalogueItemID = Some(catalogueItemID.value),
+          catalogueItemVariantID = Some(catalogueItemVariantID.value),
+        )
 
         validator
           .validatedCatalogueItemUniquenessGetRequest(catalogueItemUniquenessGetInputSmithy)
@@ -460,7 +485,47 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
         )
       }
 
-      "fail with a ValidationError naming both absent uniqueness fields" in {
+      "fail with a ValidationError naming the item ID when a label is supplied without it" in {
+        val catalogueItemUniquenessGetInputSmithy = smithy.CatalogueItemUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          label = Some(arbitrarySample[CatalogueItemVariantLabel].value),
+          catalogueItemVariantID = Some(arbitrarySample[CatalogueItemVariantID].value),
+        )
+
+        validator
+          .validatedCatalogueItemUniquenessGetRequest(catalogueItemUniquenessGetInputSmithy)
+          .zioError shouldBe ServiceError.BadRequestError.ValidationError(
+          List(
+            InvalidFieldError(
+              "catalogueItemID",
+              "Catalogue item ID must be provided when a label is provided",
+              Seq.empty,
+            )
+          )
+        )
+      }
+
+      "fail with a ValidationError for an invalid supplied label followed by the missing item ID" in {
+        val catalogueItemUniquenessGetInputSmithy = smithy.CatalogueItemUniquenessGetInput(
+          organizationID = arbitrarySample[OrganizationID].value,
+          label = Some(""),
+        )
+
+        validator
+          .validatedCatalogueItemUniquenessGetRequest(catalogueItemUniquenessGetInputSmithy)
+          .zioError shouldBe ServiceError.BadRequestError.ValidationError(
+          List(
+            InvalidFieldError("label", invalidTextMessage, List("")),
+            InvalidFieldError(
+              "catalogueItemID",
+              "Catalogue item ID must be provided when a label is provided",
+              Seq.empty,
+            ),
+          )
+        )
+      }
+
+      "fail with a ValidationError naming name, SKU and label when none of them is supplied" in {
         val organizationID = arbitrarySample[OrganizationID].value
 
         validator
@@ -469,13 +534,14 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
           )
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", "At least one of name or sku must be provided", Seq.empty),
-            InvalidFieldError("sku", "At least one of name or sku must be provided", Seq.empty),
+            InvalidFieldError("name", "At least one of name, sku or label must be provided", Seq.empty),
+            InvalidFieldError("sku", "At least one of name, sku or label must be provided", Seq.empty),
+            InvalidFieldError("label", "At least one of name, sku or label must be provided", Seq.empty),
           )
         )
       }
 
-      "fail with a ValidationError naming both name and SKU when only item and variant IDs are supplied" in {
+      "fail with a ValidationError naming name, SKU and label when only item and variant IDs are supplied" in {
         val catalogueItemUniquenessGetInputSmithy = smithy.CatalogueItemUniquenessGetInput(
           organizationID = arbitrarySample[OrganizationID].value,
           name = None,
@@ -488,8 +554,9 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
           .validatedCatalogueItemUniquenessGetRequest(catalogueItemUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", "At least one of name or sku must be provided", Seq.empty),
-            InvalidFieldError("sku", "At least one of name or sku must be provided", Seq.empty),
+            InvalidFieldError("name", "At least one of name, sku or label must be provided", Seq.empty),
+            InvalidFieldError("sku", "At least one of name, sku or label must be provided", Seq.empty),
+            InvalidFieldError("label", "At least one of name, sku or label must be provided", Seq.empty),
           )
         )
       }

@@ -117,8 +117,30 @@ trait CustomerBookDomainArbitraries extends GatewayArbitraries {
     } yield CustomerBookBatchPostRequest(customerBusinesses, customerIndividuals)
   )
 
+  given arbCustomerNameUniquenessCheck: Arbitrary[CustomerNameUniquenessCheck] =
+    Arbitrary(Gen.resultOf(CustomerNameUniquenessCheck.apply))
+
+  given arbCustomerBusinessContactFullNameUniquenessCheck: Arbitrary[CustomerBusinessContactFullNameUniquenessCheck] =
+    Arbitrary(Gen.resultOf(CustomerBusinessContactFullNameUniquenessCheck.apply))
+
   given arbCustomerBookUniquenessGetRequest: Arbitrary[CustomerBookUniquenessGetRequest] = Arbitrary(
-    Gen.resultOf(CustomerBookUniquenessGetRequest.apply)
+    for {
+      customerNameUniquenessCheck                    <- Arbitrary.arbitrary[CustomerNameUniquenessCheck]
+      customerBusinessContactFullNameUniquenessCheck <- Arbitrary
+        .arbitrary[CustomerBusinessContactFullNameUniquenessCheck]
+      customerBookUniquenessGetRequest <- Gen.oneOf(
+        CustomerBookUniquenessGetRequest(Some(customerNameUniquenessCheck), None),
+        CustomerBookUniquenessGetRequest(None, Some(customerBusinessContactFullNameUniquenessCheck)),
+        CustomerBookUniquenessGetRequest(
+          Some(
+            customerNameUniquenessCheck.copy(customerID =
+              Some(customerBusinessContactFullNameUniquenessCheck.customerID)
+            )
+          ),
+          Some(customerBusinessContactFullNameUniquenessCheck),
+        ),
+      )
+    } yield customerBookUniquenessGetRequest
   )
 
   private def customerBusinessContactIDAtIndex(

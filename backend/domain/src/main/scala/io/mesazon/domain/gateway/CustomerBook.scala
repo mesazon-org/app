@@ -37,7 +37,7 @@ case class CustomerBookIndividualPutRequest(
 // Business contacts
 
 case class CustomerBusinessContactInsert(
-    fullName: CustomerFullName,
+    fullName: CustomerBusinessContactFullName,
     role: Option[CustomerBusinessContactRole],
     email: Option[CustomerEmail],
     phoneNumber: Option[CustomerPhoneNumber],
@@ -45,7 +45,7 @@ case class CustomerBusinessContactInsert(
 
 case class CustomerBusinessContactUpdate(
     customerBusinessContactID: CustomerBusinessContactID,
-    fullName: Option[CustomerFullName],
+    fullName: Option[CustomerBusinessContactFullName],
     role: Option[Option[CustomerBusinessContactRole]],
     email: Option[Option[CustomerEmail]],
     phoneNumber: Option[Option[CustomerPhoneNumber]],
@@ -88,10 +88,21 @@ case class CustomerBookBatchPostRequest(
     customerIndividuals: List[CustomerBookIndividualPostRequest],
 )
 
-case class CustomerBookUniquenessGetRequest(
+case class CustomerNameUniquenessCheck(
     name: CustomerName,
     customerType: CustomerType,
     customerID: Option[CustomerID],
+)
+
+case class CustomerBusinessContactFullNameUniquenessCheck(
+    customerID: CustomerID,
+    businessContactFullName: CustomerBusinessContactFullName,
+    customerBusinessContactID: Option[CustomerBusinessContactID],
+)
+
+case class CustomerBookUniquenessGetRequest(
+    customerNameUniquenessCheck: Option[CustomerNameUniquenessCheck],
+    customerBusinessContactFullNameUniquenessCheck: Option[CustomerBusinessContactFullNameUniquenessCheck],
 )
 
 // AI
@@ -116,7 +127,7 @@ case class CustomerAddressEntryAIExtract(
 )
 
 case class CustomerBusinessContactAIExtract(
-    fullName: Option[CustomerFullName],
+    fullName: Option[CustomerBusinessContactFullName],
     role: Option[CustomerBusinessContactRole],
     email: Option[CustomerEmail],
     phoneNumber: Option[CustomerPhoneNumberAIExtract],
@@ -172,7 +183,7 @@ case class CustomerPhoneNumberEntryCandidate(
 )
 
 case class CustomerBusinessContactCandidate(
-    fullName: Option[CustomerFullName],
+    fullName: Option[CustomerBusinessContactFullName],
     role: Option[CustomerBusinessContactRole],
     email: Option[CustomerEmail],
     phoneNumber: Option[CustomerPhoneNumberCandidate],

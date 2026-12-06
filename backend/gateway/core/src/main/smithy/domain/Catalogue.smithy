@@ -248,4 +248,5 @@ structure CatalogueItemSummaryGetResponse {
 structure CatalogueItemUniquenessGetResponse {
     isNameUnique: Boolean
     isSkuUnique: Boolean
+    isLabelUnique: Boolean
 }

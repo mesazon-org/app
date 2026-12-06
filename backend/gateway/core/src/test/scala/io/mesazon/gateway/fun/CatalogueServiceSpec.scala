@@ -1049,6 +1049,7 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
             organizationID.value,
             Some(catalogueItemName.value),
             Some(catalogueItemVariantSku.value),
+            None,
             Some(catalogueItemID.value),
             Some(catalogueItemVariantID.value),
           )
@@ -1075,6 +1076,7 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
             organizationID.value,
             None,
             Some(catalogueItemVariantSku.value),
+            None,
             Some(catalogueItemID.value),
             Some(catalogueItemVariantID.value),
           )
@@ -1101,10 +1103,71 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
             organizationID.value,
             Some(catalogueItemName.value),
             None,
+            None,
             Some(catalogueItemID.value),
             Some(catalogueItemVariantID.value),
           )
           .zioValue shouldBe smithy.CatalogueItemUniquenessGetResponse(Some(true), None)
+      }
+
+      "check the label among the item's variants without the supplied variant, after the name and SKU checks" in new TestContext {
+        val organizationID            = arbitrarySample[OrganizationID]
+        val catalogueItemName         = arbitrarySample[CatalogueItemName]
+        val catalogueItemVariantSku   = arbitrarySample[CatalogueItemVariantSku]
+        val catalogueItemVariantLabel = arbitrarySample[CatalogueItemVariantLabel]
+        val catalogueItemID           = arbitrarySample[CatalogueItemID]
+        val catalogueItemVariantID    = arbitrarySample[CatalogueItemVariantID]
+
+        inSequence(
+          catalogueRepositoryMock.isUniqueCatalogueItemName
+            .expects(organizationID, catalogueItemName, Some(catalogueItemID))
+            .returningZIO(true)
+            .once(),
+          catalogueRepositoryMock.isUniqueCatalogueItemVariantSKU
+            .expects(organizationID, catalogueItemVariantSku, Some(catalogueItemVariantID))
+            .returningZIO(true)
+            .once(),
+          catalogueRepositoryMock.isUniqueCatalogueItemVariantLabel
+            .expects(organizationID, catalogueItemID, catalogueItemVariantLabel, Some(catalogueItemVariantID))
+            .returningZIO(false)
+            .once(),
+        )
+
+        val catalogueService = buildCatalogueService
+
+        catalogueService
+          .catalogueItemUniquenessGet(
+            organizationID.value,
+            Some(catalogueItemName.value),
+            Some(catalogueItemVariantSku.value),
+            Some(catalogueItemVariantLabel.value),
+            Some(catalogueItemID.value),
+            Some(catalogueItemVariantID.value),
+          )
+          .zioValue shouldBe smithy.CatalogueItemUniquenessGetResponse(Some(true), Some(true), Some(false))
+      }
+
+      "check only the supplied label among the item's variants" in new TestContext {
+        val organizationID            = arbitrarySample[OrganizationID]
+        val catalogueItemVariantLabel = arbitrarySample[CatalogueItemVariantLabel]
+        val catalogueItemID           = arbitrarySample[CatalogueItemID]
+
+        catalogueRepositoryMock.isUniqueCatalogueItemVariantLabel
+          .expects(organizationID, catalogueItemID, catalogueItemVariantLabel, None)
+          .returningZIO(true)
+          .once()
+
+        val catalogueService = buildCatalogueService
+
+        catalogueService
+          .catalogueItemUniquenessGet(
+            organizationID.value,
+            None,
+            None,
+            Some(catalogueItemVariantLabel.value),
+            Some(catalogueItemID.value),
+          )
+          .zioValue shouldBe smithy.CatalogueItemUniquenessGetResponse(None, None, Some(true))
       }
 
       "fail with a ValidationError before repository access when supplied uniqueness fields are invalid" in new TestContext {
@@ -1171,6 +1234,41 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
           .zioError shouldBe repositoryError
       }
 
+      "fail with a RepositoryError after successful name and SKU checks when label uniqueness rejects the read" in new TestContext {
+        val organizationID            = arbitrarySample[OrganizationID]
+        val catalogueItemName         = arbitrarySample[CatalogueItemName]
+        val catalogueItemVariantSku   = arbitrarySample[CatalogueItemVariantSku]
+        val catalogueItemVariantLabel = arbitrarySample[CatalogueItemVariantLabel]
+        val catalogueItemID           = arbitrarySample[CatalogueItemID]
+
+        inSequence(
+          catalogueRepositoryMock.isUniqueCatalogueItemName
+            .expects(organizationID, catalogueItemName, Some(catalogueItemID))
+            .returningZIO(true)
+            .once(),
+          catalogueRepositoryMock.isUniqueCatalogueItemVariantSKU
+            .expects(organizationID, catalogueItemVariantSku, None)
+            .returningZIO(true)
+            .once(),
+          catalogueRepositoryMock.isUniqueCatalogueItemVariantLabel
+            .expects(organizationID, catalogueItemID, catalogueItemVariantLabel, None)
+            .returns(ZIO.fail(repositoryError))
+            .once(),
+        )
+
+        val catalogueService = buildCatalogueService
+
+        catalogueService
+          .catalogueItemUniquenessGet(
+            organizationID.value,
+            Some(catalogueItemName.value),
+            Some(catalogueItemVariantSku.value),
+            Some(catalogueItemVariantLabel.value),
+            Some(catalogueItemID.value),
+          )
+          .zioError shouldBe repositoryError
+      }
+
       "fail with a RepositoryError when name uniqueness rejects the read" in new TestContext {
         val organizationID    = arbitrarySample[OrganizationID]
         val catalogueItemName = arbitrarySample[CatalogueItemName]
@@ -1187,7 +1285,7 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
           .zioError shouldBe repositoryError
       }
 
-      "fail with a ValidationError containing both missing uniqueness fields" in new TestContext {
+      "fail with a ValidationError containing the missing name, SKU and label" in new TestContext {
         val organizationID = arbitrarySample[OrganizationID]
 
         val catalogueService = buildCatalogueService
@@ -1199,19 +1297,24 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
             List(
               ServiceError.BadRequestError.InvalidFieldError(
                 "name",
-                "At least one of name or sku must be provided",
+                "At least one of name, sku or label must be provided",
                 Seq.empty,
               ),
               ServiceError.BadRequestError.InvalidFieldError(
                 "sku",
-                "At least one of name or sku must be provided",
+                "At least one of name, sku or label must be provided",
+                Seq.empty,
+              ),
+              ServiceError.BadRequestError.InvalidFieldError(
+                "label",
+                "At least one of name, sku or label must be provided",
                 Seq.empty,
               ),
             )
           )
       }
 
-      "fail with a ValidationError naming name and SKU before repository access when only item and variant IDs are supplied" in new TestContext {
+      "fail with a ValidationError naming name, SKU and label before repository access when only item and variant IDs are supplied" in new TestContext {
         val organizationID         = arbitrarySample[OrganizationID]
         val catalogueItemID        = arbitrarySample[CatalogueItemID]
         val catalogueItemVariantID = arbitrarySample[CatalogueItemVariantID]
@@ -1223,6 +1326,7 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
             organizationID.value,
             None,
             None,
+            None,
             Some(catalogueItemID.value),
             Some(catalogueItemVariantID.value),
           )
@@ -1231,12 +1335,17 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
             List(
               ServiceError.BadRequestError.InvalidFieldError(
                 "name",
-                "At least one of name or sku must be provided",
+                "At least one of name, sku or label must be provided",
                 Seq.empty,
               ),
               ServiceError.BadRequestError.InvalidFieldError(
                 "sku",
-                "At least one of name or sku must be provided",
+                "At least one of name, sku or label must be provided",
+                Seq.empty,
+              ),
+              ServiceError.BadRequestError.InvalidFieldError(
+                "label",
+                "At least one of name, sku or label must be provided",
                 Seq.empty,
               ),
             )

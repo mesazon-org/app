@@ -29,7 +29,7 @@ Current pre-release migration is `V2025.05.27__init.sql`; extend it only while n
   - Business: `name` company, optional `tax_id` and `vat_id` (issue 607; see [Customer Book](../customer-book.md#tax-id-and-vat-id)).
   - `customer_business_contact` is not a customer/order target and has no business status; it archives through `is_archived`, with key `(organization_id, customer_id, customer_business_contact_id)` and tenant-scoped FK.
   - Active name constraint: `uq_customer_name`, tenant/type scoped.
-  - Contact email and phone values may repeat; they have no uniqueness constraint.
+  - Contact email and phone values may repeat; they have no uniqueness constraint. A contact's full name is unique among its business's active contacts through the deferrable exclusion constraint `uq_customer_business_contact_full_name` (issue 607; see [Customer Book](../customer-book.md#unique-contact-full-names-issue-607)). Catalogue variant labels have `uq_catalogue_item_variant_label` the same way, and `uq_catalogue_item_variant_sku` is one too since issue 607's final slice (formerly a partial unique index of the same name and predicate) ([Catalogue](../catalogue.md#unique-variant-labels-and-end-result-updates-issue-607)).
 
 Feature-specific lifecycle details belong in the feature doc, not here.
 

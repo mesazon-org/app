@@ -595,9 +595,17 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           customerEmail                  = arbitrarySample[CustomerEmail]
           customerBusinessContactInsert1 = arbitrarySample[CustomerBusinessContactInsert]
-            .copy(fullName = CustomerFullName.assume("contact one"), email = Some(customerEmail), phoneNumber = None)
+            .copy(
+              fullName = CustomerBusinessContactFullName.assume("contact one"),
+              email = Some(customerEmail),
+              phoneNumber = None,
+            )
           customerBusinessContactInsert2 = arbitrarySample[CustomerBusinessContactInsert]
-            .copy(fullName = CustomerFullName.assume("contact two"), email = Some(customerEmail), phoneNumber = None)
+            .copy(
+              fullName = CustomerBusinessContactFullName.assume("contact two"),
+              email = Some(customerEmail),
+              phoneNumber = None,
+            )
           customerBookBusinessPostRequest = arbitrarySample[CustomerBookBusinessPostRequest]
             .copy(customerBusinessContacts = List(customerBusinessContactInsert1, customerBusinessContactInsert2))
           instantNow = Instant.now.truncatedTo(ChronoUnit.MILLIS)
@@ -702,13 +710,13 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           customerPhoneNumber            = arbitrarySample[CustomerPhoneNumber]
           customerBusinessContactInsert1 = arbitrarySample[CustomerBusinessContactInsert]
             .copy(
-              fullName = CustomerFullName.assume("contact one"),
+              fullName = CustomerBusinessContactFullName.assume("contact one"),
               email = None,
               phoneNumber = Some(customerPhoneNumber),
             )
           customerBusinessContactInsert2 = arbitrarySample[CustomerBusinessContactInsert]
             .copy(
-              fullName = CustomerFullName.assume("contact two"),
+              fullName = CustomerBusinessContactFullName.assume("contact two"),
               email = None,
               phoneNumber = Some(customerPhoneNumber),
             )
@@ -815,7 +823,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
 
             customerBusinessName                  = CustomerBusinessName.assume("Acme Trading")
-            customerBusinessContactFullName       = CustomerFullName.assume("Nikos Ioannou")
+            customerBusinessContactFullName       = CustomerBusinessContactFullName.assume("Nikos Ioannou")
             customerBookBusinessPostRequestSmithy = smithy.CustomerBookBusinessPostRequest(
               businessName = customerBusinessName.value,
               customerBusinessContacts =
@@ -995,6 +1003,57 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = customerIDsAll shouldBe
             List(customerBusinessDetailsRowExisting.customerID)
           _ = customerBusinessDetailsRowsAll shouldBe List(customerBusinessDetailsRowExisting)
+          _ = customerBusinessContactRowsAll shouldBe Nil
+        } yield ()
+      }
+      "fail with a Conflict when two of its contacts share a full name and store nothing" in withContext { context =>
+        import context.*
+
+        for {
+          onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+          userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
+          organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+          organizationUserRow = arbitrarySample[OrganizationUserRow]
+            .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+            .copy(organizationID = organizationUserRow.organizationID)
+
+          _ <- postgresClient.executeQuery(
+            authorizationQueries.insertUserOrganizationRowsTesting(
+              userDetailsRow,
+              organizationDetailsRow,
+              organizationUserRow,
+            )
+          )
+
+          customerBusinessContactFullName = CustomerBusinessContactFullName.assume("Maria Georgiou")
+          customerBookBusinessPostRequest = arbitrarySample[CustomerBookBusinessPostRequest].copy(
+            customerBusinessContacts = List(
+              arbitrarySample[CustomerBusinessContactInsert].copy(fullName = customerBusinessContactFullName),
+              arbitrarySample[CustomerBusinessContactInsert].copy(fullName = customerBusinessContactFullName),
+            )
+          )
+
+          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+          customerBookBusinessPostResponse <- gatewayClient
+            .customerBookBusinessPost[smithy.Conflict](
+              customerBookBusinessPostRequest.transformInto[smithy.CustomerBookBusinessPostRequest],
+              Some(organizationUserRow.organizationID),
+              Some(accessJwt.accessToken),
+            )
+
+          _ = customerBookBusinessPostResponse.code shouldBe StatusCode.Conflict
+          _ = customerBookBusinessPostResponse.body.left.value shouldBe smithy.Conflict(message =
+            "A business contact with the given full name already exists for this business"
+          )
+
+          customerIDsAll                 <- postgresClient.executeQuery(customerBookQueries.getAllCustomerIDsTesting)
+          customerBusinessContactRowsAll <- postgresClient.executeQuery(
+            customerBookQueries.getAllCustomerBusinessContactRowsTesting
+          )
+
+          _ = customerIDsAll shouldBe Nil
           _ = customerBusinessContactRowsAll shouldBe Nil
         } yield ()
       }
@@ -1454,6 +1513,62 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = customerIndividualDetailsRowsAll shouldBe Nil
             _ = customerBusinessContactRowsAll shouldBe Nil
             _ = customerBusinessDetailsRowsAll shouldBe List(customerBusinessDetailsRowExisting)
+          } yield ()
+      }
+      "fail with a Conflict when two contacts of one business share a full name and roll back the whole batch" in withContext {
+        context =>
+          import context.*
+
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
+
+            customerBusinessContactFullName = CustomerBusinessContactFullName.assume("Maria Georgiou")
+            customerBookBatchPostRequest    = CustomerBookBatchPostRequest(
+              customerBusinesses = List(
+                arbitrarySample[CustomerBookBusinessPostRequest].copy(
+                  customerBusinessContacts = List(
+                    arbitrarySample[CustomerBusinessContactInsert].copy(fullName = customerBusinessContactFullName),
+                    arbitrarySample[CustomerBusinessContactInsert].copy(fullName = customerBusinessContactFullName),
+                  )
+                )
+              ),
+              customerIndividuals = List(arbitrarySample[CustomerBookIndividualPostRequest]),
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            customerBookBatchPostResponse <- gatewayClient
+              .customerBookBatchPost[smithy.Conflict](
+                customerBookBatchPostRequest.transformInto[smithy.CustomerBookBatchPostRequest],
+                Some(organizationUserRow.organizationID),
+                Some(accessJwt.accessToken),
+              )
+
+            _ = customerBookBatchPostResponse.code shouldBe StatusCode.Conflict
+            _ = customerBookBatchPostResponse.body.left.value shouldBe smithy.Conflict(
+              message = "A business contact with the given full name already exists for this business"
+            )
+
+            customerIDsAll                 <- postgresClient.executeQuery(customerBookQueries.getAllCustomerIDsTesting)
+            customerBusinessContactRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+
+            _ = customerIDsAll shouldBe Nil
+            _ = customerBusinessContactRowsAll shouldBe Nil
           } yield ()
       }
     }
@@ -2107,11 +2222,13 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               ),
               isArchived = false,
             )
-            customerBusinessContactRowArchive = customerBusinessContactRow.copy(customerBusinessContactID =
-              arbitrarySample[CustomerBusinessContactID]
+            customerBusinessContactRowArchive = customerBusinessContactRow.copy(
+              customerBusinessContactID = arbitrarySample[CustomerBusinessContactID],
+              fullName = CustomerBusinessContactFullName.assume("Archived Contact"),
             )
-            customerBusinessContactRowRetained = customerBusinessContactRow.copy(customerBusinessContactID =
-              arbitrarySample[CustomerBusinessContactID]
+            customerBusinessContactRowRetained = customerBusinessContactRow.copy(
+              customerBusinessContactID = arbitrarySample[CustomerBusinessContactID],
+              fullName = CustomerBusinessContactFullName.assume("Retained Contact"),
             )
             customerBusinessContactRowAlreadyArchived = customerBusinessContactRow.copy(
               customerBusinessContactID = arbitrarySample[CustomerBusinessContactID],
@@ -2150,7 +2267,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             _ = languageUpdate shouldNot equal(customerBusinessDetailsRow.language)
 
             customerBusinessContactInsert = CustomerBusinessContactInsert(
-              CustomerFullName.assume("Inserted Contact"),
+              CustomerBusinessContactFullName.assume("Inserted Contact"),
               customerBusinessContactRow.role,
               Some(customerEmailReplacement),
               Some(customerPhoneNumberReplacement),
@@ -2167,7 +2284,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               List(
                 CustomerBusinessContactUpdate(
                   customerBusinessContactRow.customerBusinessContactID,
-                  Some(CustomerFullName.assume("Updated Contact")),
+                  Some(CustomerBusinessContactFullName.assume("Updated Contact")),
                   Some(Some(CustomerBusinessContactRole.assume("Updated Role"))),
                   Some(Some(customerEmailReplacement)),
                   Some(Some(customerPhoneNumberReplacement)),
@@ -2240,7 +2357,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = customerBusinessContactRowsPersisted should contain theSameElementsAs List(
               customerBusinessContactRow.copy(
-                fullName = CustomerFullName.assume("Updated Contact"),
+                fullName = CustomerBusinessContactFullName.assume("Updated Contact"),
                 role = Some(CustomerBusinessContactRole.assume("Updated Role")),
                 email = Some(customerEmailReplacement),
                 phoneNumber = Some(customerPhoneNumberReplacement),
@@ -2905,6 +3022,142 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           } yield ()
       }
 
+      "successfully apply a change that frees and reuses contact full names, judged on its end result" in withContext {
+        context =>
+          import context.*
+
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
+
+            instantSeeded              = Instant.now.truncatedTo(ChronoUnit.MILLIS).minusSeconds(60)
+            customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              businessName = CustomerBusinessName.assume("Original Business"),
+              isArchived = false,
+              createdAt = CreatedAt(instantSeeded),
+              updatedAt = UpdatedAt(instantSeeded),
+            )
+            customerBusinessContactRowArchive = arbitrarySample[CustomerBusinessContactRow].copy(
+              organizationID = customerBusinessDetailsRow.organizationID,
+              customerID = customerBusinessDetailsRow.customerID,
+              fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+              isArchived = false,
+            )
+            customerBusinessContactRowJohn = arbitrarySample[CustomerBusinessContactRow].copy(
+              organizationID = customerBusinessDetailsRow.organizationID,
+              customerID = customerBusinessDetailsRow.customerID,
+              fullName = CustomerBusinessContactFullName.assume("John"),
+              isArchived = false,
+            )
+            customerBusinessContactRowJon = arbitrarySample[CustomerBusinessContactRow].copy(
+              organizationID = customerBusinessDetailsRow.organizationID,
+              customerID = customerBusinessDetailsRow.customerID,
+              fullName = CustomerBusinessContactFullName.assume("Jon"),
+              isArchived = false,
+            )
+
+            _ <- postgresClient
+              .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRow(customerBusinessDetailsRow))
+            _ <- postgresClient.executeQuery(
+              customerBookQueries.insertCustomerBusinessContactRows(
+                List(customerBusinessContactRowArchive, customerBusinessContactRowJohn, customerBusinessContactRowJon)
+              )
+            )
+
+            customerBusinessContactInsert = arbitrarySample[CustomerBusinessContactInsert]
+              .copy(fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"))
+            customerBookBusinessPutRequestSmithy = smithy.CustomerBookBusinessPutRequest(
+              customerBusinessContactsInsert =
+                List(customerBusinessContactInsert.transformInto[smithy.CustomerBusinessContactInsert]),
+              customerBusinessContactsUpdate = List(
+                smithy.CustomerBusinessContactUpdate(
+                  customerBusinessContactRowJohn.customerBusinessContactID.value,
+                  fullName = Some("Jon"),
+                ),
+                smithy.CustomerBusinessContactUpdate(
+                  customerBusinessContactRowJon.customerBusinessContactID.value,
+                  fullName = Some("John"),
+                ),
+              ),
+              customerBusinessContactsArchive = List(
+                smithy.CustomerBusinessContactArchive(customerBusinessContactRowArchive.customerBusinessContactID.value)
+              ),
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            customerBookBusinessPutResponse <- gatewayClient
+              .customerBookBusinessPut[smithy.InternalServerError](
+                customerBusinessDetailsRow.customerID,
+                customerBookBusinessPutRequestSmithy,
+                Some(organizationUserRow.organizationID),
+                Some(accessJwt.accessToken),
+              )
+
+            _ = customerBookBusinessPutResponse.code shouldBe StatusCode.NoContent
+            _ = customerBookBusinessPutResponse.body.value shouldBe ()
+
+            customerBusinessDetailsRows <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
+
+            customerBusinessDetailsRowUpdated = customerBusinessDetailsRows.head
+
+            _ = customerBusinessDetailsRows shouldBe List(
+              customerBusinessDetailsRow.copy(updatedAt = customerBusinessDetailsRowUpdated.updatedAt)
+            )
+            _ = customerBusinessDetailsRowUpdated.updatedAt shouldNot equal(customerBusinessDetailsRow.updatedAt)
+
+            customerBusinessContactRowsPersisted <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+
+            customerBusinessContactRowInserted = customerBusinessContactRowsPersisted
+              .find(customerBusinessContactRow =>
+                customerBusinessContactRow.fullName == customerBusinessContactInsert.fullName &&
+                  !customerBusinessContactRow.isArchived
+              )
+              .value
+
+            _ = customerBusinessContactRowsPersisted should contain theSameElementsAs List(
+              customerBusinessContactRowArchive
+                .copy(isArchived = true, updatedAt = customerBusinessDetailsRowUpdated.updatedAt),
+              customerBusinessContactRowJohn.copy(
+                fullName = CustomerBusinessContactFullName.assume("Jon"),
+                updatedAt = customerBusinessDetailsRowUpdated.updatedAt,
+              ),
+              customerBusinessContactRowJon.copy(
+                fullName = CustomerBusinessContactFullName.assume("John"),
+                updatedAt = customerBusinessDetailsRowUpdated.updatedAt,
+              ),
+              CustomerBusinessContactRow(
+                customerBusinessDetailsRow.organizationID,
+                customerBusinessDetailsRow.customerID,
+                customerBusinessContactRowInserted.customerBusinessContactID,
+                customerBusinessContactInsert.fullName,
+                customerBusinessContactInsert.role,
+                customerBusinessContactInsert.email,
+                customerBusinessContactInsert.phoneNumber,
+                CreatedAt(customerBusinessDetailsRowUpdated.updatedAt.value),
+                customerBusinessDetailsRowUpdated.updatedAt,
+                isArchived = false,
+              ),
+            )
+          } yield ()
+      }
+
       "fail with a ValidationError for invalid nested contact fields without any writes" in withContext { context =>
         import context.*
 
@@ -3173,6 +3426,148 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               customerBusinessDetailsRow,
               customerBusinessDetailsRowExisting,
             )
+            _ = customerBusinessContactRowsAll shouldBe List(customerBusinessContactRow)
+          } yield ()
+      }
+
+      "fail with a Conflict when a new contact takes an active contact's full name and roll back the business update" in withContext {
+        context =>
+          import context.*
+
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
+
+            customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              businessName = CustomerBusinessName.assume("Original Business"),
+              isArchived = false,
+            )
+            customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+              organizationID = customerBusinessDetailsRow.organizationID,
+              customerID = customerBusinessDetailsRow.customerID,
+              fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+              isArchived = false,
+            )
+
+            _ <- postgresClient
+              .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRow(customerBusinessDetailsRow))
+            _ <- postgresClient
+              .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow)))
+
+            customerBookBusinessPutRequestSmithy = smithy.CustomerBookBusinessPutRequest(
+              businessName = Some("Replacement Business"),
+              customerBusinessContactsInsert = List(smithy.CustomerBusinessContactInsert("Maria Georgiou")),
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            customerBookBusinessPutResponse <- gatewayClient
+              .customerBookBusinessPut[smithy.Conflict](
+                customerBusinessDetailsRow.customerID,
+                customerBookBusinessPutRequestSmithy,
+                Some(organizationUserRow.organizationID),
+                Some(accessJwt.accessToken),
+              )
+
+            _ = customerBookBusinessPutResponse.code shouldBe StatusCode.Conflict
+            _ = customerBookBusinessPutResponse.body.left.value shouldBe smithy.Conflict(
+              message = "A business contact with the given full name already exists for this business"
+            )
+
+            customerBusinessDetailsRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
+            customerBusinessContactRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+
+            _ = customerBusinessDetailsRowsAll shouldBe List(customerBusinessDetailsRow)
+            _ = customerBusinessContactRowsAll shouldBe List(customerBusinessContactRow)
+          } yield ()
+      }
+
+      "fail with a Conflict when two contacts in the change are left with one full name and roll back the business update" in withContext {
+        context =>
+          import context.*
+
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
+
+            customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              businessName = CustomerBusinessName.assume("Original Business"),
+              isArchived = false,
+            )
+            customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+              organizationID = customerBusinessDetailsRow.organizationID,
+              customerID = customerBusinessDetailsRow.customerID,
+              fullName = CustomerBusinessContactFullName.assume("John"),
+              isArchived = false,
+            )
+
+            _ <- postgresClient
+              .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRow(customerBusinessDetailsRow))
+            _ <- postgresClient
+              .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow)))
+
+            customerBookBusinessPutRequestSmithy = smithy.CustomerBookBusinessPutRequest(
+              businessName = Some("Replacement Business"),
+              customerBusinessContactsInsert = List(smithy.CustomerBusinessContactInsert("Maria Georgiou")),
+              customerBusinessContactsUpdate = List(
+                smithy.CustomerBusinessContactUpdate(
+                  customerBusinessContactRow.customerBusinessContactID.value,
+                  fullName = Some("Maria Georgiou"),
+                )
+              ),
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            customerBookBusinessPutResponse <- gatewayClient
+              .customerBookBusinessPut[smithy.Conflict](
+                customerBusinessDetailsRow.customerID,
+                customerBookBusinessPutRequestSmithy,
+                Some(organizationUserRow.organizationID),
+                Some(accessJwt.accessToken),
+              )
+
+            _ = customerBookBusinessPutResponse.code shouldBe StatusCode.Conflict
+            _ = customerBookBusinessPutResponse.body.left.value shouldBe smithy.Conflict(
+              message = "A business contact with the given full name already exists for this business"
+            )
+
+            customerBusinessDetailsRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
+            customerBusinessContactRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+
+            _ = customerBusinessDetailsRowsAll shouldBe List(customerBusinessDetailsRow)
             _ = customerBusinessContactRowsAll shouldBe List(customerBusinessContactRow)
           } yield ()
       }
@@ -5175,22 +5570,24 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
 
-          customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest].copy(customerID = None)
+          customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck].copy(customerID = None)
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
           customerBookUniquenessGetResponse <- gatewayClient
             .customerBookUniquenessGet[smithy.InternalServerError](
-              Some(customerBookUniquenessGetRequest.name.value),
-              Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-              customerBookUniquenessGetRequest.customerID,
+              Some(customerNameUniquenessCheck.name.value),
+              Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+              customerNameUniquenessCheck.customerID,
+              None,
+              None,
               Some(organizationUserRow.organizationID),
               Some(accessJwt.accessToken),
             )
 
           _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.Ok
           _ = customerBookUniquenessGetResponse.body.value shouldBe smithy
-            .CustomerBookUniquenessGetResponse(isNameUnique = true)
+            .CustomerBookUniquenessGetResponse(isNameUnique = Some(true))
 
           customerIndividualDetailsRowsAll <- postgresClient
             .executeQuery(customerBookQueries.getAllCustomerIndividualDetailsRowsTesting)
@@ -5229,7 +5626,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationID = organizationUserRow.organizationID,
             isArchived = false,
           )
-          customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest].copy(
+          customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck].copy(
             name = customerIndividualDetailsRow.fullName.to[CustomerName],
             customerType = CustomerType.Individual,
             customerID = None,
@@ -5242,16 +5639,18 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           customerBookUniquenessGetResponse <- gatewayClient
             .customerBookUniquenessGet[smithy.InternalServerError](
-              Some(customerBookUniquenessGetRequest.name.value),
-              Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-              customerBookUniquenessGetRequest.customerID,
+              Some(customerNameUniquenessCheck.name.value),
+              Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+              customerNameUniquenessCheck.customerID,
+              None,
+              None,
               Some(organizationUserRow.organizationID),
               Some(accessJwt.accessToken),
             )
 
           _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.Ok
           _ = customerBookUniquenessGetResponse.body.value shouldBe smithy
-            .CustomerBookUniquenessGetResponse(isNameUnique = false)
+            .CustomerBookUniquenessGetResponse(isNameUnique = Some(false))
 
           customerIndividualDetailsRowsAll <- postgresClient
             .executeQuery(customerBookQueries.getAllCustomerIndividualDetailsRowsTesting)
@@ -5294,7 +5693,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationID = customerBusinessDetailsRow.organizationID,
             customerID = customerBusinessDetailsRow.customerID,
           )
-          customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest].copy(
+          customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck].copy(
             name = customerBusinessDetailsRow.businessName.to[CustomerName],
             customerType = CustomerType.Business,
             customerID = None,
@@ -5309,16 +5708,18 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           customerBookUniquenessGetResponse <- gatewayClient
             .customerBookUniquenessGet[smithy.InternalServerError](
-              Some(customerBookUniquenessGetRequest.name.value),
-              Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-              customerBookUniquenessGetRequest.customerID,
+              Some(customerNameUniquenessCheck.name.value),
+              Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+              customerNameUniquenessCheck.customerID,
+              None,
+              None,
               Some(organizationUserRow.organizationID),
               Some(accessJwt.accessToken),
             )
 
           _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.Ok
           _ = customerBookUniquenessGetResponse.body.value shouldBe smithy
-            .CustomerBookUniquenessGetResponse(isNameUnique = false)
+            .CustomerBookUniquenessGetResponse(isNameUnique = Some(false))
 
           customerIndividualDetailsRowsAll <- postgresClient
             .executeQuery(customerBookQueries.getAllCustomerIndividualDetailsRowsTesting)
@@ -5354,22 +5755,22 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             )
 
-            customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest].copy(
+            customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck].copy(
               customerType = CustomerType.Individual,
               customerID = None,
             )
             customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
-              businessName = customerBookUniquenessGetRequest.name.to[CustomerBusinessName],
+              businessName = customerNameUniquenessCheck.name.to[CustomerBusinessName],
               isArchived = false,
             )
             customerIndividualDetailsRowArchived = arbitrarySample[CustomerIndividualDetailsRow].copy(
               organizationID = organizationUserRow.organizationID,
-              fullName = customerBookUniquenessGetRequest.name.to[CustomerFullName],
+              fullName = customerNameUniquenessCheck.name.to[CustomerFullName],
               isArchived = true,
             )
             customerIndividualDetailsRowForeign = arbitrarySample[CustomerIndividualDetailsRow].copy(
-              fullName = customerBookUniquenessGetRequest.name.to[CustomerFullName],
+              fullName = customerNameUniquenessCheck.name.to[CustomerFullName],
               isArchived = false,
             )
             customerIndividualDetailsRows = List(
@@ -5390,16 +5791,18 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             customerBookUniquenessGetResponse <- gatewayClient
               .customerBookUniquenessGet[smithy.InternalServerError](
-                Some(customerBookUniquenessGetRequest.name.value),
-                Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-                customerBookUniquenessGetRequest.customerID,
+                Some(customerNameUniquenessCheck.name.value),
+                Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+                customerNameUniquenessCheck.customerID,
+                None,
+                None,
                 Some(organizationUserRow.organizationID),
                 Some(accessJwt.accessToken),
               )
 
             _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.Ok
             _ = customerBookUniquenessGetResponse.body.value shouldBe smithy
-              .CustomerBookUniquenessGetResponse(isNameUnique = true)
+              .CustomerBookUniquenessGetResponse(isNameUnique = Some(true))
 
             customerIndividualDetailsRowsAll <- postgresClient
               .executeQuery(customerBookQueries.getAllCustomerIndividualDetailsRowsTesting)
@@ -5442,7 +5845,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             organizationID = customerBusinessDetailsRow.organizationID,
             customerID = customerBusinessDetailsRow.customerID,
           )
-          customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest].copy(
+          customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck].copy(
             name = customerBusinessDetailsRow.businessName.to[CustomerName],
             customerType = CustomerType.Business,
             customerID = Some(customerBusinessDetailsRow.customerID),
@@ -5457,16 +5860,18 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           customerBookUniquenessGetResponse <- gatewayClient
             .customerBookUniquenessGet[smithy.InternalServerError](
-              Some(customerBookUniquenessGetRequest.name.value),
-              Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-              customerBookUniquenessGetRequest.customerID,
+              Some(customerNameUniquenessCheck.name.value),
+              Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+              customerNameUniquenessCheck.customerID,
+              None,
+              None,
               Some(organizationUserRow.organizationID),
               Some(accessJwt.accessToken),
             )
 
           _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.Ok
           _ = customerBookUniquenessGetResponse.body.value shouldBe smithy
-            .CustomerBookUniquenessGetResponse(isNameUnique = true)
+            .CustomerBookUniquenessGetResponse(isNameUnique = Some(true))
 
           customerIndividualDetailsRowsAll <- postgresClient
             .executeQuery(customerBookQueries.getAllCustomerIndividualDetailsRowsTesting)
@@ -5506,8 +5911,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               organizationID = organizationUserRow.organizationID,
               isArchived = false,
             )
-            customerIDUnrelated              = arbitrarySample[CustomerID]
-            customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest].copy(
+            customerIDUnrelated         = arbitrarySample[CustomerID]
+            customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck].copy(
               name = customerIndividualDetailsRow.fullName.to[CustomerName],
               customerType = CustomerType.Individual,
               customerID = Some(customerIDUnrelated),
@@ -5522,16 +5927,18 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             customerBookUniquenessGetResponse <- gatewayClient
               .customerBookUniquenessGet[smithy.InternalServerError](
-                Some(customerBookUniquenessGetRequest.name.value),
-                Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-                customerBookUniquenessGetRequest.customerID,
+                Some(customerNameUniquenessCheck.name.value),
+                Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+                customerNameUniquenessCheck.customerID,
+                None,
+                None,
                 Some(organizationUserRow.organizationID),
                 Some(accessJwt.accessToken),
               )
 
             _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.Ok
             _ = customerBookUniquenessGetResponse.body.value shouldBe smithy
-              .CustomerBookUniquenessGetResponse(isNameUnique = false)
+              .CustomerBookUniquenessGetResponse(isNameUnique = Some(false))
 
             customerIndividualDetailsRowsAll <- postgresClient
               .executeQuery(customerBookQueries.getAllCustomerIndividualDetailsRowsTesting)
@@ -5573,7 +5980,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             businessName = CustomerBusinessName.either(customerBusinessNameRaw).toOption.value,
             isArchived = false,
           )
-          customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest].copy(
+          customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck].copy(
             name = CustomerName.either(customerNameRaw).toOption.value,
             customerType = CustomerType.Business,
             customerID = None,
@@ -5586,16 +5993,18 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           customerBookUniquenessGetResponse <- gatewayClient
             .customerBookUniquenessGet[smithy.InternalServerError](
-              Some(customerBookUniquenessGetRequest.name.value),
-              Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-              customerBookUniquenessGetRequest.customerID,
+              Some(customerNameUniquenessCheck.name.value),
+              Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+              customerNameUniquenessCheck.customerID,
+              None,
+              None,
               Some(organizationUserRow.organizationID),
               Some(accessJwt.accessToken),
             )
 
           _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.Ok
           _ = customerBookUniquenessGetResponse.body.value shouldBe smithy
-            .CustomerBookUniquenessGetResponse(isNameUnique = true)
+            .CustomerBookUniquenessGetResponse(isNameUnique = Some(true))
 
           customerIndividualDetailsRowsAll <- postgresClient
             .executeQuery(customerBookQueries.getAllCustomerIndividualDetailsRowsTesting)
@@ -5610,53 +6019,343 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
         } yield ()
       }
 
-      "fail with a ValidationError naming both missing required query fields" in withContext { context =>
-        import context.*
+      "successfully report a business contact full name held by another active contact of the business as taken" in withContext {
+        context =>
+          import context.*
 
-        for {
-          onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
-          userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
-          organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
-          organizationUserRow = arbitrarySample[OrganizationUserRow]
-            .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
-          organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
-            .copy(organizationID = organizationUserRow.organizationID)
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
 
-          _ <- postgresClient.executeQuery(
-            authorizationQueries.insertUserOrganizationRowsTesting(
-              userDetailsRow,
-              organizationDetailsRow,
-              organizationUserRow,
-            )
-          )
-
-          accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
-
-          customerBookUniquenessGetResponse <- gatewayClient
-            .customerBookUniquenessGet[smithy.ValidationError](
-              None,
-              None,
-              None,
-              Some(organizationUserRow.organizationID),
-              Some(accessJwt.accessToken),
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
             )
 
-          _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.BadRequest
-          _ = customerBookUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(fields =
-            List("name", "customerType")
-          )
+            customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              businessName = CustomerBusinessName.assume("Business"),
+              isArchived = false,
+            )
+            customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+              organizationID = customerBusinessDetailsRow.organizationID,
+              customerID = customerBusinessDetailsRow.customerID,
+              fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+              isArchived = false,
+            )
 
-          customerIndividualDetailsRowsAll <- postgresClient
-            .executeQuery(customerBookQueries.getAllCustomerIndividualDetailsRowsTesting)
-          customerBusinessDetailsRowsAll <- postgresClient
-            .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
-          customerBusinessContactRowsAll <- postgresClient
-            .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+            _ <- postgresClient
+              .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRows(List(customerBusinessDetailsRow)))
+            _ <- postgresClient
+              .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow)))
 
-          _ = customerIndividualDetailsRowsAll shouldBe Nil
-          _ = customerBusinessDetailsRowsAll shouldBe Nil
-          _ = customerBusinessContactRowsAll shouldBe Nil
-        } yield ()
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            customerBookUniquenessGetResponse <- gatewayClient
+              .customerBookUniquenessGet[smithy.InternalServerError](
+                None,
+                None,
+                Some(customerBusinessDetailsRow.customerID),
+                Some("Maria Georgiou"),
+                None,
+                Some(organizationUserRow.organizationID),
+                Some(accessJwt.accessToken),
+              )
+
+            _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.Ok
+            _ = customerBookUniquenessGetResponse.body.value shouldBe smithy
+              .CustomerBookUniquenessGetResponse(isBusinessContactFullNameUnique = Some(false))
+
+            customerBusinessDetailsRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
+            customerBusinessContactRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+
+            _ = customerBusinessDetailsRowsAll should contain theSameElementsAs List(customerBusinessDetailsRow)
+            _ = customerBusinessContactRowsAll should contain theSameElementsAs List(customerBusinessContactRow)
+          } yield ()
+      }
+
+      "successfully report a business contact full name as unique when only an archived contact of the business or a contact of another business has it" in withContext {
+        context =>
+          import context.*
+
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
+
+            customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              businessName = CustomerBusinessName.assume("Business"),
+              isArchived = false,
+            )
+            customerBusinessDetailsRowOther = arbitrarySample[CustomerBusinessDetailsRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              businessName = CustomerBusinessName.assume("Other Business"),
+              isArchived = false,
+            )
+            customerBusinessContactRowArchived = arbitrarySample[CustomerBusinessContactRow].copy(
+              organizationID = customerBusinessDetailsRow.organizationID,
+              customerID = customerBusinessDetailsRow.customerID,
+              fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+              isArchived = true,
+            )
+            customerBusinessContactRowOther = arbitrarySample[CustomerBusinessContactRow].copy(
+              organizationID = customerBusinessDetailsRowOther.organizationID,
+              customerID = customerBusinessDetailsRowOther.customerID,
+              fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+              isArchived = false,
+            )
+
+            _ <- postgresClient
+              .executeQuery(
+                customerBookQueries.insertCustomerBusinessDetailsRows(
+                  List(customerBusinessDetailsRow, customerBusinessDetailsRowOther)
+                )
+              )
+            _ <- postgresClient
+              .executeQuery(
+                customerBookQueries.insertCustomerBusinessContactRows(
+                  List(customerBusinessContactRowArchived, customerBusinessContactRowOther)
+                )
+              )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            customerBookUniquenessGetResponse <- gatewayClient
+              .customerBookUniquenessGet[smithy.InternalServerError](
+                None,
+                None,
+                Some(customerBusinessDetailsRow.customerID),
+                Some("Maria Georgiou"),
+                None,
+                Some(organizationUserRow.organizationID),
+                Some(accessJwt.accessToken),
+              )
+
+            _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.Ok
+            _ = customerBookUniquenessGetResponse.body.value shouldBe smithy
+              .CustomerBookUniquenessGetResponse(isBusinessContactFullNameUnique = Some(true))
+
+            customerBusinessDetailsRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
+            customerBusinessContactRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+
+            _ = customerBusinessDetailsRowsAll should contain theSameElementsAs List(
+              customerBusinessDetailsRow,
+              customerBusinessDetailsRowOther,
+            )
+            _ = customerBusinessContactRowsAll should contain theSameElementsAs List(
+              customerBusinessContactRowArchived,
+              customerBusinessContactRowOther,
+            )
+          } yield ()
+      }
+
+      "successfully report a contact's own full name as unique when that contact is excluded" in withContext {
+        context =>
+          import context.*
+
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
+
+            customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              businessName = CustomerBusinessName.assume("Business"),
+              isArchived = false,
+            )
+            customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+              organizationID = customerBusinessDetailsRow.organizationID,
+              customerID = customerBusinessDetailsRow.customerID,
+              fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+              isArchived = false,
+            )
+
+            _ <- postgresClient
+              .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRows(List(customerBusinessDetailsRow)))
+            _ <- postgresClient
+              .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow)))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            customerBookUniquenessGetResponse <- gatewayClient
+              .customerBookUniquenessGet[smithy.InternalServerError](
+                None,
+                None,
+                Some(customerBusinessDetailsRow.customerID),
+                Some("Maria Georgiou"),
+                Some(customerBusinessContactRow.customerBusinessContactID),
+                Some(organizationUserRow.organizationID),
+                Some(accessJwt.accessToken),
+              )
+
+            _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.Ok
+            _ = customerBookUniquenessGetResponse.body.value shouldBe smithy
+              .CustomerBookUniquenessGetResponse(isBusinessContactFullNameUnique = Some(true))
+
+            customerBusinessDetailsRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
+            customerBusinessContactRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+
+            _ = customerBusinessDetailsRowsAll should contain theSameElementsAs List(customerBusinessDetailsRow)
+            _ = customerBusinessContactRowsAll should contain theSameElementsAs List(customerBusinessContactRow)
+          } yield ()
+      }
+
+      "successfully report the business name and a business contact full name together for the same business" in withContext {
+        context =>
+          import context.*
+
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
+
+            customerBusinessDetailsRow = arbitrarySample[CustomerBusinessDetailsRow].copy(
+              organizationID = organizationUserRow.organizationID,
+              businessName = CustomerBusinessName.assume("Business"),
+              isArchived = false,
+            )
+            customerBusinessContactRow = arbitrarySample[CustomerBusinessContactRow].copy(
+              organizationID = customerBusinessDetailsRow.organizationID,
+              customerID = customerBusinessDetailsRow.customerID,
+              fullName = CustomerBusinessContactFullName.assume("Maria Georgiou"),
+              isArchived = false,
+            )
+
+            _ <- postgresClient
+              .executeQuery(customerBookQueries.insertCustomerBusinessDetailsRows(List(customerBusinessDetailsRow)))
+            _ <- postgresClient
+              .executeQuery(customerBookQueries.insertCustomerBusinessContactRows(List(customerBusinessContactRow)))
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            customerBookUniquenessGetResponse <- gatewayClient
+              .customerBookUniquenessGet[smithy.InternalServerError](
+                Some("Business"),
+                Some(smithy.CustomerType.Business),
+                Some(customerBusinessDetailsRow.customerID),
+                Some("Maria Georgiou"),
+                None,
+                Some(organizationUserRow.organizationID),
+                Some(accessJwt.accessToken),
+              )
+
+            _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.Ok
+            _ = customerBookUniquenessGetResponse.body.value shouldBe smithy.CustomerBookUniquenessGetResponse(
+              isNameUnique = Some(true),
+              isBusinessContactFullNameUnique = Some(false),
+            )
+
+            customerBusinessDetailsRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
+            customerBusinessContactRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+
+            _ = customerBusinessDetailsRowsAll should contain theSameElementsAs List(customerBusinessDetailsRow)
+            _ = customerBusinessContactRowsAll should contain theSameElementsAs List(customerBusinessContactRow)
+          } yield ()
+      }
+
+      "fail with a ValidationError naming name and businessContactFullName when neither is sent" in withContext {
+        context =>
+          import context.*
+
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            customerBookUniquenessGetResponse <- gatewayClient
+              .customerBookUniquenessGet[smithy.ValidationError](
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(organizationUserRow.organizationID),
+                Some(accessJwt.accessToken),
+              )
+
+            _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.BadRequest
+            _ = customerBookUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(fields =
+              List("name", "businessContactFullName")
+            )
+
+            customerIndividualDetailsRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerIndividualDetailsRowsTesting)
+            customerBusinessDetailsRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
+            customerBusinessContactRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+
+            _ = customerIndividualDetailsRowsAll shouldBe Nil
+            _ = customerBusinessDetailsRowsAll shouldBe Nil
+            _ = customerBusinessContactRowsAll shouldBe Nil
+          } yield ()
       }
 
       "fail with a ValidationError for an invalid supplied name" in withContext { context =>
@@ -5679,15 +6378,17 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
           )
 
-          customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
-          nameInvalid                      = ""
+          customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck]
+          nameInvalid                 = ""
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
           customerBookUniquenessGetResponse <- gatewayClient
             .customerBookUniquenessGet[smithy.ValidationError](
               Some(nameInvalid),
-              Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
+              Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+              None,
+              None,
               None,
               Some(organizationUserRow.organizationID),
               Some(accessJwt.accessToken),
@@ -5707,6 +6408,55 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
           _ = customerBusinessDetailsRowsAll shouldBe Nil
           _ = customerBusinessContactRowsAll shouldBe Nil
         } yield ()
+      }
+
+      "fail with a ValidationError naming a customer type sent without a name and a missing customer ID for a business contact full name" in withContext {
+        context =>
+          import context.*
+
+          for {
+            onboardStage <- Random.shuffle(OnboardStage.completedStages).map(_.head)
+            userDetailsRow = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
+            organizationUserRole <- Random.shuffle(OrganizationUserRole.userRoles).map(_.head)
+            organizationUserRow = arbitrarySample[OrganizationUserRow]
+              .copy(userID = userDetailsRow.userID, userRole = organizationUserRole)
+            organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
+              .copy(organizationID = organizationUserRow.organizationID)
+
+            _ <- postgresClient.executeQuery(
+              authorizationQueries.insertUserOrganizationRowsTesting(
+                userDetailsRow,
+                organizationDetailsRow,
+                organizationUserRow,
+              )
+            )
+
+            accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
+
+            customerBookUniquenessGetResponse <- gatewayClient
+              .customerBookUniquenessGet[smithy.ValidationError](
+                None,
+                Some(smithy.CustomerType.Business),
+                None,
+                Some("Maria Georgiou"),
+                None,
+                Some(organizationUserRow.organizationID),
+                Some(accessJwt.accessToken),
+              )
+
+            _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.BadRequest
+            _ = customerBookUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(fields =
+              List("customerType", "customerID")
+            )
+
+            customerBusinessDetailsRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessDetailsRowsTesting)
+            customerBusinessContactRowsAll <- postgresClient
+              .executeQuery(customerBookQueries.getAllCustomerBusinessContactRowsTesting)
+
+            _ = customerBusinessDetailsRowsAll shouldBe Nil
+            _ = customerBusinessContactRowsAll shouldBe Nil
+          } yield ()
       }
     }
 
@@ -5771,7 +6521,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             ),
           )
-          customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
+          customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck]
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -5825,9 +6575,11 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 Some(accessJwt.accessToken),
               ),
               gatewayClient.customerBookUniquenessGet[smithy.BadRequest](
-                Some(customerBookUniquenessGetRequest.name.value),
-                Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-                customerBookUniquenessGetRequest.customerID,
+                Some(customerNameUniquenessCheck.name.value),
+                Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+                customerNameUniquenessCheck.customerID,
+                None,
+                None,
                 None,
                 Some(accessJwt.accessToken),
               ),
@@ -5907,7 +6659,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             ),
           )
-          customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
+          customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck]
 
           responses <- ZIO.collectAllPar(
             List(
@@ -5959,9 +6711,11 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 None,
               ),
               gatewayClient.customerBookUniquenessGet[smithy.Unauthorized](
-                Some(customerBookUniquenessGetRequest.name.value),
-                Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-                customerBookUniquenessGetRequest.customerID,
+                Some(customerNameUniquenessCheck.name.value),
+                Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+                customerNameUniquenessCheck.customerID,
+                None,
+                None,
                 Some(organizationID),
                 None,
               ),
@@ -6041,7 +6795,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             ),
           )
-          customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
+          customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck]
 
           responses <- ZIO.collectAllPar(
             List(
@@ -6093,9 +6847,11 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 Some(AccessToken("invalidtoken")),
               ),
               gatewayClient.customerBookUniquenessGet[smithy.Unauthorized](
-                Some(customerBookUniquenessGetRequest.name.value),
-                Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-                customerBookUniquenessGetRequest.customerID,
+                Some(customerNameUniquenessCheck.name.value),
+                Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+                customerNameUniquenessCheck.customerID,
+                None,
+                None,
                 Some(organizationID),
                 Some(AccessToken("invalidtoken")),
               ),
@@ -6194,7 +6950,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 )
               ),
             )
-            customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
+            customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck]
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -6248,9 +7004,11 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                   Some(accessJwt.accessToken),
                 ),
                 gatewayClient.customerBookUniquenessGet[smithy.Forbidden](
-                  Some(customerBookUniquenessGetRequest.name.value),
-                  Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-                  customerBookUniquenessGetRequest.customerID,
+                  Some(customerNameUniquenessCheck.name.value),
+                  Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+                  customerNameUniquenessCheck.customerID,
+                  None,
+                  None,
                   Some(organizationUserRow.organizationID),
                   Some(accessJwt.accessToken),
                 ),
@@ -6464,7 +7222,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 )
               ),
             )
-            customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
+            customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck]
 
             accessJwt <- jwtService.generateAccessToken(userID)
 
@@ -6518,9 +7276,11 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                   Some(accessJwt.accessToken),
                 ),
                 gatewayClient.customerBookUniquenessGet[smithy.InternalServerError](
-                  Some(customerBookUniquenessGetRequest.name.value),
-                  Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-                  customerBookUniquenessGetRequest.customerID,
+                  Some(customerNameUniquenessCheck.name.value),
+                  Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+                  customerNameUniquenessCheck.customerID,
+                  None,
+                  None,
                   Some(organizationID),
                   Some(accessJwt.accessToken),
                 ),
@@ -6605,7 +7365,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             ),
           )
-          customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
+          customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck]
 
           organizationUserRole <- Random.shuffle(OrganizationUserRole.adminRoles).map(_.head)
           organizationDetailsRow = arbitrarySample[OrganizationDetailsRow]
@@ -6673,9 +7433,11 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 Some(accessJwt.accessToken),
               ),
               gatewayClient.customerBookUniquenessGet[smithy.InternalServerError](
-                Some(customerBookUniquenessGetRequest.name.value),
-                Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-                customerBookUniquenessGetRequest.customerID,
+                Some(customerNameUniquenessCheck.name.value),
+                Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+                customerNameUniquenessCheck.customerID,
+                None,
+                None,
                 Some(organizationID),
                 Some(accessJwt.accessToken),
               ),
@@ -6762,7 +7524,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 )
               ),
             )
-            customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
+            customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck]
 
             accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
 
@@ -6816,9 +7578,11 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                   Some(accessJwt.accessToken),
                 ),
                 gatewayClient.customerBookUniquenessGet[smithy.InternalServerError](
-                  Some(customerBookUniquenessGetRequest.name.value),
-                  Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-                  customerBookUniquenessGetRequest.customerID,
+                  Some(customerNameUniquenessCheck.name.value),
+                  Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+                  customerNameUniquenessCheck.customerID,
+                  None,
+                  None,
                   Some(organizationID),
                   Some(accessJwt.accessToken),
                 ),
@@ -6902,7 +7666,7 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
             ),
           )
-          customerBookUniquenessGetRequest = arbitrarySample[CustomerBookUniquenessGetRequest]
+          customerNameUniquenessCheck = arbitrarySample[CustomerNameUniquenessCheck]
 
           userDetailsRowUser             = arbitrarySample[UserDetailsRow].copy(onboardStage = onboardStage)
           organizationDetailsRowArchived = arbitrarySample[OrganizationDetailsRow]
@@ -6981,9 +7745,11 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
                 Some(accessJwtUser.accessToken),
               ),
               gatewayClient.customerBookUniquenessGet[smithy.Forbidden](
-                Some(customerBookUniquenessGetRequest.name.value),
-                Some(customerBookUniquenessGetRequest.customerType.transformInto[smithy.CustomerType]),
-                customerBookUniquenessGetRequest.customerID,
+                Some(customerNameUniquenessCheck.name.value),
+                Some(customerNameUniquenessCheck.customerType.transformInto[smithy.CustomerType]),
+                customerNameUniquenessCheck.customerID,
+                None,
+                None,
                 Some(organizationID),
                 Some(accessJwtUser.accessToken),
               ),

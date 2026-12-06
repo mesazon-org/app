@@ -1,6 +1,6 @@
 package io.mesazon.gateway.validation.service
 
-import cats.data.ValidatedNec
+import cats.data.{NonEmptyChain, ValidatedNec}
 import cats.syntax.all.*
 import io.mesazon.domain.gateway.*
 import io.mesazon.domain.gateway.ServiceError.BadRequestError.InvalidFieldError
@@ -123,7 +123,11 @@ final class CustomerBookRequestValidator(
       .map((emailValidated, phoneNumberValidated) =>
         (
           CustomerBusinessContactID(customerBusinessContactUpdateSmithy.customerBusinessContactID).validNec,
-          validateOptionalField("fullName", customerBusinessContactUpdateSmithy.fullName, CustomerFullName.either),
+          validateOptionalField(
+            "fullName",
+            customerBusinessContactUpdateSmithy.fullName,
+            CustomerBusinessContactFullName.either,
+          ),
           validateNullableField("role", customerBusinessContactUpdateSmithy.role, CustomerBusinessContactRole.either),
           emailValidated.map(customerEmailOpt => customerBusinessContactUpdateSmithy.email.map(_ => customerEmailOpt)),
           phoneNumberValidated,
@@ -244,7 +248,11 @@ final class CustomerBookRequestValidator(
       .zip(validateOptionalCustomerPhoneNumber(customerBusinessContactInsertSmithy.phoneNumber))
       .map((emailValidated, phoneNumberValidated) =>
         (
-          validateRequiredField("fullName", customerBusinessContactInsertSmithy.fullName, CustomerFullName.either),
+          validateRequiredField(
+            "fullName",
+            customerBusinessContactInsertSmithy.fullName,
+            CustomerBusinessContactFullName.either,
+          ),
           validateOptionalField("role", customerBusinessContactInsertSmithy.role, CustomerBusinessContactRole.either),
           emailValidated,
           phoneNumberValidated,
@@ -342,14 +350,84 @@ final class CustomerBookRequestValidator(
     toValidatedRequestIO(
       ZIO.succeed(
         (
-          customerBookUniquenessGetInputSmithy.name
-            .toValidNec(InvalidFieldError("name", "Name must be provided", Seq.empty))
-            .andThen(name => validateRequiredField("name", name, CustomerName.either)),
-          customerBookUniquenessGetInputSmithy.customerType
-            .toValidNec(InvalidFieldError("customerType", "Customer type must be provided", Seq.empty))
-            .map(_.transformInto[CustomerType]),
-          customerBookUniquenessGetInputSmithy.customerID.map(CustomerID.apply).validNec,
-        ).mapN(CustomerBookUniquenessGetRequest.apply)
+          validateOptionalField("name", customerBookUniquenessGetInputSmithy.name, CustomerName.either),
+          (customerBookUniquenessGetInputSmithy.name, customerBookUniquenessGetInputSmithy.customerType) match {
+            case (Some(_), None) =>
+              InvalidFieldError("customerType", "Customer type must be provided", Seq.empty).invalidNec
+            case (None, Some(_)) =>
+              InvalidFieldError(
+                "customerType",
+                "Customer type must not be provided without a name",
+                Seq.empty,
+              ).invalidNec
+            case (_, customerTypeOpt) => customerTypeOpt.map(_.transformInto[CustomerType]).validNec
+          },
+          (
+            customerBookUniquenessGetInputSmithy.businessContactFullName,
+            customerBookUniquenessGetInputSmithy.customerID,
+          ) match {
+            case (Some(_), None) =>
+              InvalidFieldError(
+                "customerID",
+                "Customer ID must be provided when a business contact full name is provided",
+                Seq.empty,
+              ).invalidNec
+            case (_, customerIDOpt) => customerIDOpt.map(CustomerID.apply).validNec
+          },
+          validateOptionalField(
+            "businessContactFullName",
+            customerBookUniquenessGetInputSmithy.businessContactFullName,
+            CustomerBusinessContactFullName.either,
+          ),
+          (
+            customerBookUniquenessGetInputSmithy.customerBusinessContactID,
+            customerBookUniquenessGetInputSmithy.businessContactFullName,
+          ) match {
+            case (Some(_), None) =>
+              InvalidFieldError(
+                "customerBusinessContactID",
+                "Customer business contact ID must not be provided without a business contact full name",
+                Seq.empty,
+              ).invalidNec
+            case (customerBusinessContactIDOpt, _) =>
+              customerBusinessContactIDOpt.map(CustomerBusinessContactID.apply).validNec
+          },
+        ).mapN { (nameOpt, customerTypeOpt, customerIDOpt, businessContactFullNameOpt, customerBusinessContactIDOpt) =>
+          CustomerBookUniquenessGetRequest(
+            customerNameUniquenessCheck = nameOpt
+              .zip(customerTypeOpt)
+              .map((name, customerType) => CustomerNameUniquenessCheck(name, customerType, customerIDOpt)),
+            customerBusinessContactFullNameUniquenessCheck = businessContactFullNameOpt
+              .zip(customerIDOpt)
+              .map((businessContactFullName, customerID) =>
+                CustomerBusinessContactFullNameUniquenessCheck(
+                  customerID,
+                  businessContactFullName,
+                  customerBusinessContactIDOpt,
+                )
+              ),
+          )
+        }.andThen { customerBookUniquenessGetRequest =>
+          if (
+            customerBookUniquenessGetRequest.customerNameUniquenessCheck.nonEmpty ||
+            customerBookUniquenessGetRequest.customerBusinessContactFullNameUniquenessCheck.nonEmpty
+          ) customerBookUniquenessGetRequest.validNec
+          else
+            NonEmptyChain
+              .of(
+                InvalidFieldError(
+                  "name",
+                  "At least one of name or businessContactFullName must be provided",
+                  Seq.empty,
+                ),
+                InvalidFieldError(
+                  "businessContactFullName",
+                  "At least one of name or businessContactFullName must be provided",
+                  Seq.empty,
+                ),
+              )
+              .invalid
+        }
       )
     )
 

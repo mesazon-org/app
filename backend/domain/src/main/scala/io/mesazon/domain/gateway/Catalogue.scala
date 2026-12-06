@@ -43,6 +43,7 @@ case class CatalogueItemPutRequest(
 case class CatalogueItemUniquenessGetRequest(
     name: Option[CatalogueItemName],
     sku: Option[CatalogueItemVariantSku],
+    label: Option[CatalogueItemVariantLabel],
     catalogueItemID: Option[CatalogueItemID],
     catalogueItemVariantID: Option[CatalogueItemVariantID],
 )

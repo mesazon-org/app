@@ -51,6 +51,7 @@ object CustomerBookFileService {
           customerBusinessContacts: List[CustomerBusinessContactCandidate],
           missingFields: List[FieldInfo],
           inferredFields: List[FieldInfo],
+          duplicateFields: List[FieldInfo],
           extractionNotes: List[String],
       )
 
@@ -250,6 +251,10 @@ object CustomerBookFileService {
     private def computeCustomerBusinessContacts(
         customerBusinessContactAIExtracts: List[CustomerBusinessContactAIExtract]
     ): CustomerBusinessContactsFieldsComputed = {
+      val customerBusinessContactFullNameCounts = customerBusinessContactAIExtracts
+        .flatMap(_.fullName)
+        .groupMapReduce(identity)(_ => SingleOccurrenceCount)(_ + _)
+
       val computedFields = customerBusinessContactAIExtracts.zipWithIndex.map {
         case (customerBusinessContactAIExtract, index) =>
           val customerPhoneNumberEntriesComputed =
@@ -285,7 +290,15 @@ object CustomerBookFileService {
             )
             .toList
 
-          (missingFields = missingFields, inferredFields = inferredFields)
+          val duplicateFields = Option
+            .when(
+              customerBusinessContactAIExtract.fullName.exists(fullName =>
+                customerBusinessContactFullNameCounts.get(fullName).exists(_ > SingleOccurrenceCount)
+              )
+            )(FieldInfo.fromPathSegments(CustomerBusinessContactsProperty, index, FullNameProperty))
+            .toList
+
+          (missingFields = missingFields, inferredFields = inferredFields, duplicateFields = duplicateFields)
       }
 
       (
@@ -293,6 +306,7 @@ object CustomerBookFileService {
           customerBusinessContactAIExtracts.transformInto[List[CustomerBusinessContactCandidate]],
         missingFields = computedFields.flatMap(_.missingFields),
         inferredFields = computedFields.flatMap(_.inferredFields),
+        duplicateFields = computedFields.flatMap(_.duplicateFields),
         extractionNotes = customerBusinessContactAIExtracts.flatMap(_.extractionNotes),
       )
     }
@@ -414,8 +428,9 @@ object CustomerBookFileService {
 
           val missingFields =
             customerBusinessFieldsComputed.missingFields ++ customerPhoneNumberEntriesComputed.missingFields ++ customerBusinessContactsComputed.missingFields
-          val duplicateFields = customerBusinessFieldsComputed.duplicateFields
-          val inferredFields  =
+          val duplicateFields =
+            customerBusinessFieldsComputed.duplicateFields ++ customerBusinessContactsComputed.duplicateFields
+          val inferredFields =
             customerBusinessFieldsComputed.inferredFields ++ customerPhoneNumberEntriesComputed.inferredFields ++ customerBusinessContactsComputed.inferredFields
 
           val extractionNotes =

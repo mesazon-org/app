@@ -490,6 +490,33 @@ final class CustomerBookQueries(
       q.query[Int].option.map(_.isEmpty)
     }
 
+  def isUniqueCustomerBusinessContactFullName(
+      organizationID: OrganizationID,
+      customerID: CustomerID,
+      businessContactFullName: CustomerBusinessContactFullName,
+      customerBusinessContactIDOpt: Option[CustomerBusinessContactID],
+  ): TranzactIO[Boolean] =
+    tzio {
+      val q =
+        fr"SELECT NOT EXISTS (SELECT 1 FROM" ++ frCustomerBusinessContactTable ++ fr"AS b" ++
+          fr"JOIN" ++ frCustomerTable ++ fr"AS c" ++
+          fr"ON c.organization_id = b.organization_id" ++
+          fr"AND c.customer_id = b.customer_id" ++
+          whereAndOpt(
+            Some(fr"b.organization_id = $organizationID"),
+            Some(fr"b.customer_id = $customerID"),
+            Some(fr"b.full_name = $businessContactFullName"),
+            Some(fr"b.is_archived = false"),
+            Some(fr"c.is_archived = false"),
+            Some(fr"c.customer_type = ${CustomerType.Business}"),
+            customerBusinessContactIDOpt.map(customerBusinessContactID =>
+              fr"b.customer_business_contact_id <> $customerBusinessContactID"
+            ),
+          ) ++ fr")"
+
+      q.query[Boolean].unique
+    }
+
   def getCustomerBusinessContactRowsByIDs(
       organizationID: OrganizationID,
       customerID: CustomerID,

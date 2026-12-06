@@ -584,6 +584,32 @@ final class CatalogueQueries(
       catalogueItemVariantIDOpt.map(catalogueItemVariantID => fr"catalogue_item_variant_id <> $catalogueItemVariantID"),
     )
 
+  def isUniqueCatalogueItemVariantLabel(
+      organizationID: OrganizationID,
+      catalogueItemID: CatalogueItemID,
+      label: CatalogueItemVariantLabel,
+      catalogueItemVariantIDOpt: Option[CatalogueItemVariantID],
+  ): TranzactIO[Boolean] =
+    tzio {
+      val q =
+        fr"SELECT NOT EXISTS (SELECT 1 FROM" ++ frCatalogueItemVariantTable ++ fr"AS v" ++
+          fr"JOIN" ++ frCatalogueItemTable ++ fr"AS i" ++
+          fr"ON i.organization_id = v.organization_id" ++
+          fr"AND i.catalogue_item_id = v.catalogue_item_id" ++
+          whereAndOpt(
+            Some(fr"v.organization_id = $organizationID"),
+            Some(fr"v.catalogue_item_id = $catalogueItemID"),
+            Some(fr"v.label = $label"),
+            Some(fr"v.is_archived = false"),
+            Some(fr"i.is_archived = false"),
+            catalogueItemVariantIDOpt.map(catalogueItemVariantID =>
+              fr"v.catalogue_item_variant_id <> $catalogueItemVariantID"
+            ),
+          ) ++ fr")"
+
+      q.query[Boolean].unique
+    }
+
   // Testing
   def getAllCatalogueItemRowsTesting: TranzactIO[List[CatalogueItemRow]] =
     tzio {
