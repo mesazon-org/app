@@ -118,7 +118,9 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
           )
 
           _ = onboardPasswordPostResponse.code shouldBe StatusCode.BadRequest
-          _ = onboardPasswordPostResponse.body.left.value shouldBe smithy.ValidationError(fields = List("password"))
+          _ = onboardPasswordPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/password"))
+          )
 
           mailHogResponse <- mailHogClient.readInbox()
 
@@ -962,7 +964,7 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = onboardDetailsPostResponse.code shouldBe StatusCode.BadRequest
           _ = onboardDetailsPostResponse.body.left.value shouldBe smithy.ValidationError(
-            fields = List("phoneNationalNumber")
+            invalidFields = List(smithy.InvalidField(path = "/phoneNumber/phoneNationalNumber"))
           )
 
           mailHogResponse <- mailHogClient.readInbox()
@@ -1430,7 +1432,9 @@ class UserOnboardApiSpec(dockerComposeContainer: => DockerComposeContainer)
           )
 
           _ = onboardVerifyPhoneNumberPostResponse.code shouldBe StatusCode.BadRequest
-          _ = onboardVerifyPhoneNumberPostResponse.body.left.value shouldBe smithy.ValidationError(fields = List("otp"))
+          _ = onboardVerifyPhoneNumberPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/otp"))
+          )
 
           mailHogResponse <- mailHogClient.readInbox()
 

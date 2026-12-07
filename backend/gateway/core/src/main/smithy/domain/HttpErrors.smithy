@@ -1,8 +1,13 @@
 $version: "2.0"
 namespace io.mesazon.gateway.smithy
 
+structure InvalidField {
+    @required
+    path: String
+}
+
 list InvalidFields {
-    member: String
+    member: InvalidField
 }
 
 @error("client")
@@ -22,7 +27,7 @@ structure ValidationError {
     @required
     message: String = "Validation error"
     @required
-    fields: InvalidFields
+    invalidFields: InvalidFields
 }
 
 @error("client")

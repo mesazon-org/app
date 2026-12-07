@@ -543,7 +543,7 @@ class UserSignInApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = signInPostResponse.code shouldBe StatusCode.BadRequest
           _ = signInPostResponse.body.left.value shouldBe smithy.ValidationError(
-            fields = List("email")
+            invalidFields = List(smithy.InvalidField(path = "/email"))
           )
 
           userActionAttemptRowsAll <- postgresClient.executeQuery(

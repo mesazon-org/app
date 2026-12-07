@@ -33,7 +33,11 @@ class EmailValidatorSpec extends ZWordSpecBase {
           .value
           .toNonEmptyList
           .toList shouldBe List(
-          InvalidFieldError("email", "Invalid email format: [not-an-email], error: [null]", Seq("not-an-email"))
+          InvalidFieldError(
+            FieldInfo("/email"),
+            "Invalid email format: [not-an-email], error: [null]",
+            Seq("not-an-email"),
+          )
         )
       }
     }
@@ -60,7 +64,7 @@ class EmailValidatorSpec extends ZWordSpecBase {
           .value
           .toNonEmptyList
           .toList shouldBe List(
-          InvalidFieldError("email", "Invalid email format: [bad], error: [null]", Seq("bad"))
+          InvalidFieldError(FieldInfo("/email"), "Invalid email format: [bad], error: [null]", Seq("bad"))
         )
       }
     }

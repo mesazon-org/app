@@ -127,7 +127,7 @@ This response looks the same whatever the email turns out to be. For a registere
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - Form validation error |
+| 400 | `VALIDATION_ERROR` | - Form validation error - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 429 | `TOO_MANY_REQUESTS_ERROR` | - Asked for a new passcode a fifth time within 24 hours of the first counted request |
 | 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error, including the passcode email failing to send |
 
@@ -190,7 +190,7 @@ This response looks the same whatever the email turns out to be. For a registere
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - Form validation error |
+| 400 | `VALIDATION_ERROR` | - Form validation error - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 400 | `BAD_REQUEST_ERROR` | - Wrong, expired or unrecognised passcode, or too many wrong tries - A correct passcode for an email that cannot sign up, answered exactly like a wrong one |
 | 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
 
@@ -235,7 +235,7 @@ This response looks the same whatever the email turns out to be. For a registere
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - Form validation error |
+| 400 | `VALIDATION_ERROR` | - Form validation error - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Invalid onboard stage |
 | 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
@@ -310,7 +310,7 @@ This response looks the same whatever the email turns out to be. For a registere
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - Form validation error |
+| 400 | `VALIDATION_ERROR` | - Form validation error - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Invalid onboard stage |
 | 429 | `TOO_MANY_REQUESTS_ERROR` | - Submitted again before the resend timer ended, while the waiting passcode had more than 30 seconds left - Asked for a passcode a fifth time within 24 hours of the first counted request |
@@ -384,7 +384,7 @@ When looking up a passcode already waiting:
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - Form validation error |
+| 400 | `VALIDATION_ERROR` | - Form validation error - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 400 | `BAD_REQUEST_ERROR` | - OTP was wrong |
 | 401 | `UNAUTHORIZED_OTP_ERROR` | - Expired or unrecognised passcode, too many wrong tries, or no passcode waiting - On lookup, a nearly expired passcode |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |

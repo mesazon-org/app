@@ -42,7 +42,7 @@ final class UserOnboardRequestValidator(phoneNumberDomainValidator: PhoneNumberD
       .map(phoneNumberValidated =>
         (
           validateRequiredField("fullName", request.fullName, FullName.either),
-          phoneNumberValidated,
+          prependPathSegments("phoneNumber")(phoneNumberValidated),
         ).mapN(OnboardDetailsPostRequest.apply)
       )
 

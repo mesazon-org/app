@@ -44,7 +44,7 @@ class PriceValidatorSpec extends ZWordSpecBase {
         .value
         .toNonEmptyList
         .toList shouldBe List(
-        InvalidFieldError("amount", "Amount must be non-negative", List("-0.01"))
+        InvalidFieldError(FieldInfo("/amount"), "Amount must be non-negative", List("-0.01"))
       )
     }
 
@@ -64,7 +64,7 @@ class PriceValidatorSpec extends ZWordSpecBase {
       )
 
       errors shouldBe amounts.map(amount =>
-        InvalidFieldError("amount", "Amount must have at most [12] integer digits", List(amount.toString))
+        InvalidFieldError(FieldInfo("/amount"), "Amount must have at most [12] integer digits", List(amount.toString))
       )
     }
 
@@ -84,7 +84,7 @@ class PriceValidatorSpec extends ZWordSpecBase {
       )
 
       errors shouldBe amounts.map(amount =>
-        InvalidFieldError("amount", "Amount must have at most [2] decimal places", List(amount.toString))
+        InvalidFieldError(FieldInfo("/amount"), "Amount must have at most [2] decimal places", List(amount.toString))
       )
     }
   }

@@ -65,7 +65,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
         customerBookService
           .customerBookIndividualPost(organizationID.value, customerBookIndividualPostRequestSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
-          invalidFields = List(InvalidFieldError("fullName", nonEmptyTrimmedError, List("")))
+          invalidFields = List(InvalidFieldError(FieldInfo("/fullName"), nonEmptyTrimmedError, List("")))
         )
       }
 
@@ -130,7 +130,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
         customerBookService
           .customerBookBusinessPost(organizationID.value, customerBookBusinessPostRequestSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
-          invalidFields = List(InvalidFieldError("businessName", nonEmptyTrimmedError, List("")))
+          invalidFields = List(InvalidFieldError(FieldInfo("/businessName"), nonEmptyTrimmedError, List("")))
         )
       }
 
@@ -210,15 +210,13 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
               .copy(fullName = "")
           ),
         )
-        val businessNameError = InvalidFieldError("businessName", nonEmptyTrimmedError, List(""))
-        val fullNameError     = InvalidFieldError("fullName", nonEmptyTrimmedError, List(""))
 
         buildCustomerBookService
           .customerBookBatchPost(organizationID.value, customerBookBatchPostRequestSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("customerBusiness", s"Failed with invalid fields [$businessNameError]", List()),
-            InvalidFieldError("customerIndividual", s"Failed with invalid fields [$fullNameError]", List()),
+            InvalidFieldError(FieldInfo("/customerBusinesses/0/businessName"), nonEmptyTrimmedError, List("")),
+            InvalidFieldError(FieldInfo("/customerIndividuals/0/fullName"), nonEmptyTrimmedError, List("")),
           )
         )
       }
@@ -427,7 +425,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
         customerBookService
           .customerBookIndividualPut(organizationID.value, customerID.value, customerBookIndividualPutRequestSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
-          invalidFields = List(InvalidFieldError("fullName", nonEmptyTrimmedError, List("")))
+          invalidFields = List(InvalidFieldError(FieldInfo("/fullName"), nonEmptyTrimmedError, List("")))
         )
       }
 
@@ -618,7 +616,7 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
             smithy.CustomerBookBusinessPutRequest(businessName = Some("")),
           )
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
-          List(InvalidFieldError("businessName", nonEmptyTrimmedError, List("")))
+          List(InvalidFieldError(FieldInfo("/businessName"), nonEmptyTrimmedError, List("")))
         )
       }
 
@@ -1042,9 +1040,13 @@ class CustomerBookServiceSpec extends ZWordSpecBase, CustomerBookSmithyArbitrari
           .customerBookUniquenessGet(organizationID.value, None, None, None)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", "At least one of name or businessContactFullName must be provided", Seq.empty),
             InvalidFieldError(
-              "businessContactFullName",
+              FieldInfo("/name"),
+              "At least one of name or businessContactFullName must be provided",
+              Seq.empty,
+            ),
+            InvalidFieldError(
+              FieldInfo("/businessContactFullName"),
               "At least one of name or businessContactFullName must be provided",
               Seq.empty,
             ),

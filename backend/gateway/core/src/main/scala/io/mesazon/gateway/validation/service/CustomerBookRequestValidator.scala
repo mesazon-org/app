@@ -19,7 +19,7 @@ final class CustomerBookRequestValidator(
   private def validateCustomerEmailEntries(
       customerEmailEntriesSmithy: List[smithy.CustomerEmailEntry]
   ): UIO[ValidatedNec[InvalidFieldError, List[CustomerEmailEntry]]] =
-    validateAll(customerEmailEntriesSmithy)(customerEmailEntrySmithy =>
+    validateAll("emails", customerEmailEntriesSmithy)(customerEmailEntrySmithy =>
       emailValidator
         .validate(customerEmailEntrySmithy.email, CustomerEmail.either)
         .map(_.map(customerEmail => CustomerEmailEntry(customerEmail, customerEmailEntrySmithy.isDefault)))
@@ -28,14 +28,14 @@ final class CustomerBookRequestValidator(
   private def validateCustomerPhoneNumberEntries(
       customerPhoneNumberEntriesSmithy: List[smithy.CustomerPhoneNumberEntry]
   ): UIO[ValidatedNec[InvalidFieldError, List[CustomerPhoneNumberEntry]]] =
-    validateAll(customerPhoneNumberEntriesSmithy)(customerPhoneNumberEntrySmithy =>
+    validateAll("phoneNumbers", customerPhoneNumberEntriesSmithy)(customerPhoneNumberEntrySmithy =>
       phoneNumberDomainValidator
         .validate(
           customerPhoneNumberEntrySmithy.phoneNumber.phoneCountryCode,
           customerPhoneNumberEntrySmithy.phoneNumber.phoneNationalNumber,
         )
         .map(phoneNumberValidated =>
-          phoneNumberValidated.map(phoneNumber =>
+          prependPathSegments("phoneNumber")(phoneNumberValidated).map(phoneNumber =>
             CustomerPhoneNumberEntry(CustomerPhoneNumber(phoneNumber), customerPhoneNumberEntrySmithy.isDefault)
           )
         )
@@ -141,10 +141,9 @@ final class CustomerBookRequestValidator(
     customerBusinessContactIDs.zipWithIndex.traverse { case (customerBusinessContactID, index) =>
       if (customerBusinessContactIDs.take(index).contains(customerBusinessContactID))
         InvalidFieldError(
-          fieldName,
+          FieldInfo.fromPathSegments(fieldName, index, "customerBusinessContactID"),
           "Contact ID must be unique within this list",
           List(customerBusinessContactID.value.toString),
-          index = index,
         ).invalidNec
       else ().validNec
     }.void
@@ -164,10 +163,9 @@ final class CustomerBookRequestValidator(
       case (customerBusinessContactID, index) =>
         if (customerBusinessContactIDsUpdate.contains(customerBusinessContactID))
           InvalidFieldError(
-            "customerBusinessContactsArchive",
+            FieldInfo.fromPathSegments("customerBusinessContactsArchive", index, "customerBusinessContactID"),
             "Contact ID must not also appear in customerBusinessContactsUpdate",
             List(customerBusinessContactID.value.toString),
-            index = index,
           ).invalidNec
         else ().validNec
     }
@@ -196,14 +194,14 @@ final class CustomerBookRequestValidator(
         validateOptionalCustomerEntries(customerBookBusinessPutRequestSmithy.addresses)(validateCustomerAddressEntries)
       )
       .zip(
-        validateAllNested(
-          "customerBusinessContactInsert",
+        validateAll(
+          "customerBusinessContactsInsert",
           customerBookBusinessPutRequestSmithy.customerBusinessContactsInsert,
         )(validateCustomerBusinessContactInsert)
       )
       .zip(
-        validateAllNested(
-          "customerBusinessContactUpdate",
+        validateAll(
+          "customerBusinessContactsUpdate",
           customerBookBusinessPutRequestSmithy.customerBusinessContactsUpdate,
         )(validateCustomerBusinessContactUpdate)
       )
@@ -266,7 +264,7 @@ final class CustomerBookRequestValidator(
       .zip(validateCustomerPhoneNumberEntries(customerBookBusinessPostRequestSmithy.phoneNumbers))
       .zip(validateCustomerAddressEntries(customerBookBusinessPostRequestSmithy.addresses))
       .zip(
-        validateAll(customerBookBusinessPostRequestSmithy.customerBusinessContacts)(
+        validateAll("customerBusinessContacts", customerBookBusinessPostRequestSmithy.customerBusinessContacts)(
           validateCustomerBusinessContactInsert
         )
       )
@@ -290,12 +288,12 @@ final class CustomerBookRequestValidator(
   private def validateCustomerBookIndividuals(
       customerBookIndividualPostRequestsSmithy: List[smithy.CustomerBookIndividualPostRequest]
   ): UIO[ValidatedNec[InvalidFieldError, List[CustomerBookIndividualPostRequest]]] =
-    validateAllNested("customerIndividual", customerBookIndividualPostRequestsSmithy)(validateCustomerBookIndividual)
+    validateAll("customerIndividuals", customerBookIndividualPostRequestsSmithy)(validateCustomerBookIndividual)
 
   private def validateCustomerBookBusinesses(
       customerBookBusinessPostRequestsSmithy: List[smithy.CustomerBookBusinessPostRequest]
   ): UIO[ValidatedNec[InvalidFieldError, List[CustomerBookBusinessPostRequest]]] =
-    validateAllNested("customerBusiness", customerBookBusinessPostRequestsSmithy)(validateCustomerBookBusiness)
+    validateAll("customerBusinesses", customerBookBusinessPostRequestsSmithy)(validateCustomerBookBusiness)
 
   private def validateOptionalCustomerEmail(
       emailRawOpt: Option[String]
@@ -310,7 +308,7 @@ final class CustomerBookRequestValidator(
       case Some(phoneNumberRequestSmithy) =>
         phoneNumberDomainValidator
           .validate(phoneNumberRequestSmithy.phoneCountryCode, phoneNumberRequestSmithy.phoneNationalNumber)
-          .map(_.map(phoneNumber => CustomerPhoneNumber(phoneNumber).some))
+          .map(prependPathSegments("phoneNumber")(_).map(phoneNumber => CustomerPhoneNumber(phoneNumber).some))
     }
 
   def validatedCustomerBookIndividualPostRequest(
@@ -353,10 +351,14 @@ final class CustomerBookRequestValidator(
           validateOptionalField("name", customerBookUniquenessGetInputSmithy.name, CustomerName.either),
           (customerBookUniquenessGetInputSmithy.name, customerBookUniquenessGetInputSmithy.customerType) match {
             case (Some(_), None) =>
-              InvalidFieldError("customerType", "Customer type must be provided", Seq.empty).invalidNec
+              InvalidFieldError(
+                FieldInfo.fromPathSegments("customerType"),
+                "Customer type must be provided",
+                Seq.empty,
+              ).invalidNec
             case (None, Some(_)) =>
               InvalidFieldError(
-                "customerType",
+                FieldInfo.fromPathSegments("customerType"),
                 "Customer type must not be provided without a name",
                 Seq.empty,
               ).invalidNec
@@ -368,7 +370,7 @@ final class CustomerBookRequestValidator(
           ) match {
             case (Some(_), None) =>
               InvalidFieldError(
-                "customerID",
+                FieldInfo.fromPathSegments("customerID"),
                 "Customer ID must be provided when a business contact full name is provided",
                 Seq.empty,
               ).invalidNec
@@ -385,7 +387,7 @@ final class CustomerBookRequestValidator(
           ) match {
             case (Some(_), None) =>
               InvalidFieldError(
-                "customerBusinessContactID",
+                FieldInfo.fromPathSegments("customerBusinessContactID"),
                 "Customer business contact ID must not be provided without a business contact full name",
                 Seq.empty,
               ).invalidNec
@@ -416,12 +418,12 @@ final class CustomerBookRequestValidator(
             NonEmptyChain
               .of(
                 InvalidFieldError(
-                  "name",
+                  FieldInfo.fromPathSegments("name"),
                   "At least one of name or businessContactFullName must be provided",
                   Seq.empty,
                 ),
                 InvalidFieldError(
-                  "businessContactFullName",
+                  FieldInfo.fromPathSegments("businessContactFullName"),
                   "At least one of name or businessContactFullName must be provided",
                   Seq.empty,
                 ),

@@ -170,7 +170,7 @@ class UserOnboardServiceSpec
           .ValidationError(invalidFields =
             List(
               InvalidFieldError(
-                "password",
+                FieldInfo("/password"),
                 "Should match ^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%#*^,?)(&._-])[A-Za-z\\d@$!%#*^,?)(&._-]{8,72}$",
                 Seq("<redacted>"),
               )
@@ -1022,7 +1022,7 @@ class UserOnboardServiceSpec
           .ValidationError(
             invalidFields = List(
               InvalidFieldError(
-                fieldName = "fullName",
+                fieldInfo = FieldInfo("/fullName"),
                 errorMessage =
                   "Should not have leading or trailing whitespaces & Should have a minimum length of 1 & Should have a maximum length of 255",
                 invalidValues = Seq(""),
@@ -1882,7 +1882,7 @@ class UserOnboardServiceSpec
           .asInstanceOf[ServiceError.BadRequestError.ValidationError] shouldBe ServiceError.BadRequestError
           .ValidationError(invalidFields =
             List(
-              InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", Seq("<redacted>"))
+              InvalidFieldError(FieldInfo("/otp"), "Should match ^[A-Z0-9]{6}$", Seq("<redacted>"))
             )
           )
       }

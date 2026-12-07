@@ -36,7 +36,7 @@ final class WahaPhoneNumberDomainValidator(
           ) *> ZIO.succeed(
             NonEmptyChain(
               InvalidFieldError(
-                "wahaPhoneNumber",
+                FieldInfo(""),
                 invalidFieldErrorMessage(
                   "Failed to parse waha phone number",
                   wahaPhoneNumber,
@@ -54,7 +54,7 @@ final class WahaPhoneNumberDomainValidator(
           ZIO.fail(
             NonEmptyChain(
               InvalidFieldError(
-                "wahaPhoneNumber",
+                FieldInfo(""),
                 invalidFieldErrorMessage(
                   "Failed waha phone number validation",
                   wahaPhoneNumber,
@@ -68,7 +68,7 @@ final class WahaPhoneNumberDomainValidator(
         .mapError(errorMessage =>
           NonEmptyChain(
             InvalidFieldError(
-              "wahaPhoneNumber",
+              FieldInfo(""),
               invalidFieldErrorMessage(
                 "Failed PhoneNumberE164 countructor",
                 wahaPhoneNumber,
@@ -83,7 +83,7 @@ final class WahaPhoneNumberDomainValidator(
         .mapError(error =>
           NonEmptyChain(
             InvalidFieldError(
-              "wahaPhoneNumber",
+              FieldInfo(""),
               invalidFieldErrorMessage(
                 "Waha phone failed to getRegionCodeForNumber",
                 wahaPhoneNumber,
@@ -98,7 +98,7 @@ final class WahaPhoneNumberDomainValidator(
         .mapError(errorMessage =>
           NonEmptyChain(
             InvalidFieldError(
-              "wahaPhoneNumber",
+              FieldInfo(""),
               invalidFieldErrorMessage(
                 "PhoneRegion could not be construct",
                 wahaPhoneNumber,
@@ -113,7 +113,7 @@ final class WahaPhoneNumberDomainValidator(
         .mapError(error =>
           NonEmptyChain(
             InvalidFieldError(
-              "wahaPhoneNumber",
+              FieldInfo(""),
               invalidFieldErrorMessage(
                 "Waha phone failed to getNationalSignificantNumber",
                 wahaPhoneNumber,
@@ -132,7 +132,7 @@ final class WahaPhoneNumberDomainValidator(
         .mapError(errorMessage =>
           NonEmptyChain(
             InvalidFieldError(
-              "wahaPhoneNumber",
+              FieldInfo(""),
               invalidFieldErrorMessage(
                 "Failed to construct PhoneNationalNumber",
                 wahaPhoneNumber,
@@ -147,7 +147,7 @@ final class WahaPhoneNumberDomainValidator(
         .mapError(error =>
           NonEmptyChain(
             InvalidFieldError(
-              "wahaPhoneNumber",
+              FieldInfo(""),
               invalidFieldErrorMessage(
                 "Waha phone failed to get country code",
                 wahaPhoneNumber,
@@ -162,7 +162,7 @@ final class WahaPhoneNumberDomainValidator(
         .mapError(errorMessage =>
           NonEmptyChain(
             InvalidFieldError(
-              "wahaPhoneNumber",
+              FieldInfo(""),
               invalidFieldErrorMessage(
                 "Failed to construct PhoneCountryCode",
                 wahaPhoneNumber,

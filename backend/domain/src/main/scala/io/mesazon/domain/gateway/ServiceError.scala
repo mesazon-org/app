@@ -54,15 +54,14 @@ object ServiceError {
 
   object BadRequestError {
     case class InvalidFieldError(
-        fieldName: String,
+        fieldInfo: FieldInfo,
         errorMessage: String,
         invalidValues: Seq[String],
-        index: Int = 0,
     )
 
     object InvalidFieldError {
-      def apply(fieldName: String, errorMessage: String, invalidValue: String): InvalidFieldError =
-        InvalidFieldError(fieldName, errorMessage, Seq(invalidValue))
+      def apply(fieldInfo: FieldInfo, errorMessage: String, invalidValue: String): InvalidFieldError =
+        InvalidFieldError(fieldInfo, errorMessage, Seq(invalidValue))
     }
 
     case class HeaderMissingError(headerName: String)

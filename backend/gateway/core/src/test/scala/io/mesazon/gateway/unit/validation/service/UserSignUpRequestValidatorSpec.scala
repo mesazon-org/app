@@ -35,7 +35,11 @@ class UserSignUpRequestValidatorSpec extends ZWordSpecBase, UserSignUpSmithyArbi
       validator.validatedSignUpEmailPostRequest(signUpEmailPostRequestSmithy).zioError shouldBe
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("email", "Invalid email format: [invalid-email], error: [null]", List("invalid-email"))
+            InvalidFieldError(
+              FieldInfo("/email"),
+              "Invalid email format: [invalid-email], error: [null]",
+              List("invalid-email"),
+            )
           )
         )
     }
@@ -59,7 +63,7 @@ class UserSignUpRequestValidatorSpec extends ZWordSpecBase, UserSignUpSmithyArbi
       serviceError shouldBe
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
+            InvalidFieldError(FieldInfo("/otp"), "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
           )
         )
       serviceError.message should not include "invalid-otp"

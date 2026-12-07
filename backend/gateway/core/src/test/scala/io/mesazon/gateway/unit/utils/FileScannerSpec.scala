@@ -131,7 +131,7 @@ class FileScannerSpec extends ZWordSpecBase {
         serviceError
           .asInstanceOf[ServiceError.BadRequestError.ValidationError]
           .invalidFields
-          .map(_.fieldName) shouldBe Seq("fileNameDeclared")
+          .map(_.fieldInfo) shouldBe Seq(FieldInfo("/fileNameDeclared"))
       }
 
       "fail with a ValidationError when the filename declaration has an unsupported extension" in {
@@ -160,7 +160,7 @@ class FileScannerSpec extends ZWordSpecBase {
         serviceError
           .asInstanceOf[ServiceError.BadRequestError.ValidationError]
           .invalidFields
-          .map(_.fieldName) shouldBe Seq("fileNameDeclared")
+          .map(_.fieldInfo) shouldBe Seq(FieldInfo("/fileNameDeclared"))
       }
 
       "fail with a ValidationError when the filename extension declaration disagrees with the detected media type" in {
@@ -206,7 +206,7 @@ class FileScannerSpec extends ZWordSpecBase {
             serviceError shouldBe ServiceError.BadRequestError.ValidationError(
               Seq(
                 ServiceError.BadRequestError.InvalidFieldError(
-                  "fileNameDeclared",
+                  FieldInfo("/fileNameDeclared"),
                   s"File name declaration does not match detected media type [${scanMismatchCase.mimeTypeDetectedExpected}]",
                   scanMismatchCase.fileNameDeclared,
                 )
@@ -242,7 +242,7 @@ class FileScannerSpec extends ZWordSpecBase {
         serviceError
           .asInstanceOf[ServiceError.BadRequestError.ValidationError]
           .invalidFields
-          .map(_.fieldName) shouldBe Seq("fileNameDeclared")
+          .map(_.fieldInfo) shouldBe Seq(FieldInfo("/fileNameDeclared"))
       }
 
       "fail with a ValidationError when the actual content does not match the declared supported type" in {
@@ -272,7 +272,7 @@ class FileScannerSpec extends ZWordSpecBase {
         serviceError
           .asInstanceOf[ServiceError.BadRequestError.ValidationError]
           .invalidFields
-          .map(_.fieldName) shouldBe Seq("fileNameDeclared")
+          .map(_.fieldInfo) shouldBe Seq(FieldInfo("/fileNameDeclared"))
       }
 
       "fail with an InternalServerError when the incoming file stream cannot be read" in {

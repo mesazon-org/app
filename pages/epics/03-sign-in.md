@@ -117,7 +117,7 @@ Request body is empty. The credentials travel in the request's authorization hea
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - The email address is not a valid address |
+| 400 | `VALIDATION_ERROR` | - The email address is not a valid address - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 401 | `UNAUTHORIZED_ERROR` | - No credentials were sent - The email address has no account - The password is wrong - Too many failed attempts |
 | 403 | `FORBIDDEN_ERROR` | - The account has not set a password yet |
 | 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |

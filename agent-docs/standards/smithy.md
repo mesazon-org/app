@@ -45,7 +45,7 @@ URIs: resource-oriented kebab-case per [Resource paths](#resource-paths) for new
 
 - Top-level `<Feature>Service.smithy`: service + operations.
 - `domain/<Feature>.smithy`: request/response shapes.
-- `domain/HttpErrors.smithy`: all shared HTTP errors; no feature-local errors.
+- `domain/HttpErrors.smithy`: all shared HTTP errors; no feature-local errors. The validation error lists its problems as `invalidFields: InvalidFields`, `list InvalidFields { member: InvalidField }`, `structure InvalidField { @required path: String }`; the wire body is `{"code", "message", "invalidFields": [{"path"}]}`. The Smithy shape is `InvalidField`, not `FieldInfo`, and the member `invalidFields`, not `fields`, even though the domain type it carries stays `FieldInfo` (user corrections, issue 607).
 - `domain/Gateway.smithy`: shared enums/value shapes/custom traits.
 - Stable namespace; project-defined version pragma per file kind.
 

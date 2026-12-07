@@ -165,7 +165,7 @@ An untenanted endpoint (no organization header, no role trait, such as organizat
 
 If the endpoint deliberately permits every defined organization role, a disallowed role cannot be constructed. Record this in the feature doc and leave only that endpoint out of the role gate test. Add it if a future role expands the enum without joining the endpoint allow-list.
 
-Validation is a separate `400 ValidationError` case in the endpoint's own section for fallible input. Assert its exact `.fields`. Also add declared conflicts, missing referenced entities, dependency outages, and feature-owned business branches where applicable.
+Validation is a separate `400 ValidationError` case in the endpoint's own section for fallible input. Assert its exact `.invalidFields`: the whole ordered `List[smithy.InvalidField]` with every path written out (`smithy.InvalidField(path = "/variants/1/sku")`), nested list positions included ([Validation: field paths](../features/flow/02-validation.md#field-paths-issue-607-built)). Every feature whose requests carry lists has at least one acceptance validation case with non-zero list positions, at more than one nesting level where its requests nest lists (Catalogue batch `/catalogueItems/3/variants/1/sku`, Customer Book batch `/customerBusinesses/1/customerBusinessContacts/2/email`); index-0-only assertions are not enough (user decision 1a review, issue 607). Write each expected path literally, as the [path proof rules](../features/flow/02-validation.md#required-proof-two-tests-per-public-function) require. Also add declared conflicts, missing referenced entities, dependency outages, and feature-owned business branches where applicable.
 
 ### Exact middleware arrangement
 

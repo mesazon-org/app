@@ -19,13 +19,17 @@ final class PriceValidator {
       currency: Currency,
   ): ValidatedNec[InvalidFieldError, PriceAmount] =
     if (amountRaw.signum < 0)
-      InvalidFieldError("amount", "Amount must be non-negative", List(amountRaw.toString)).invalidNec
+      InvalidFieldError(
+        FieldInfo.fromPathSegments("amount"),
+        "Amount must be non-negative",
+        List(amountRaw.toString),
+      ).invalidNec
     else if (
       amountRaw.signum != 0 &&
       amountRaw.precision.toLong - amountRaw.scale.toLong > PriceValidator.MaximumIntegerDigits
     )
       InvalidFieldError(
-        "amount",
+        FieldInfo.fromPathSegments("amount"),
         s"Amount must have at most [${PriceValidator.MaximumIntegerDigits}] integer digits",
         List(amountRaw.toString),
       ).invalidNec
@@ -33,7 +37,7 @@ final class PriceValidator {
       currency.decimalPoints match {
         case Some(decimalPoints) if amountRaw.scale > decimalPoints =>
           InvalidFieldError(
-            "amount",
+            FieldInfo.fromPathSegments("amount"),
             s"Amount must have at most [$decimalPoints] decimal places",
             List(amountRaw.toString),
           ).invalidNec

@@ -25,14 +25,6 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
   private val invalidTextMessage =
     "Should not have leading or trailing whitespaces & Should have a minimum length of 1 & Should have a maximum length of 255"
 
-  private def nestedError(fieldName: String, index: Int, errors: ServiceError.BadRequestError.InvalidFieldError*) =
-    ServiceError.BadRequestError.InvalidFieldError(
-      fieldName,
-      s"Failed with invalid fields ${errors.toList.mkString("[", ", ", "]")}",
-      Seq.empty,
-      index,
-    )
-
   private def toCatalogueItemInsertInput(
       catalogueItemPostRequest: CatalogueItemPostRequest
   ): CatalogueItemInsertInput =
@@ -196,7 +188,7 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
           ServiceError.BadRequestError.ValidationError(
             List(
               ServiceError.BadRequestError.InvalidFieldError(
-                "name",
+                FieldInfo("/name"),
                 invalidTextMessage,
                 List(""),
               )
@@ -274,8 +266,8 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
             ServiceError.BadRequestError.InvalidFieldError(
-              "catalogueItem",
-              "At least one catalogueItem must be provided",
+              FieldInfo("/catalogueItems"),
+              "At least one entry must be provided in catalogueItems",
               Seq.empty,
             )
           )
@@ -297,10 +289,10 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
           .zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             List(
-              nestedError(
-                "catalogueItem",
-                1,
-                ServiceError.BadRequestError.InvalidFieldError("name", invalidTextMessage, List("")),
+              ServiceError.BadRequestError.InvalidFieldError(
+                FieldInfo("/catalogueItems/1/name"),
+                invalidTextMessage,
+                List(""),
               )
             )
           )
@@ -460,7 +452,7 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
           ServiceError.BadRequestError.ValidationError(
             List(
               ServiceError.BadRequestError.InvalidFieldError(
-                "name",
+                FieldInfo("/name"),
                 invalidTextMessage,
                 List(""),
               )
@@ -1180,8 +1172,8 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
           .zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             List(
-              ServiceError.BadRequestError.InvalidFieldError("name", invalidTextMessage, List("")),
-              ServiceError.BadRequestError.InvalidFieldError("sku", invalidTextMessage, List("")),
+              ServiceError.BadRequestError.InvalidFieldError(FieldInfo("/name"), invalidTextMessage, List("")),
+              ServiceError.BadRequestError.InvalidFieldError(FieldInfo("/sku"), invalidTextMessage, List("")),
             )
           )
       }
@@ -1296,17 +1288,17 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
           ServiceError.BadRequestError.ValidationError(
             List(
               ServiceError.BadRequestError.InvalidFieldError(
-                "name",
+                FieldInfo("/name"),
                 "At least one of name, sku or label must be provided",
                 Seq.empty,
               ),
               ServiceError.BadRequestError.InvalidFieldError(
-                "sku",
+                FieldInfo("/sku"),
                 "At least one of name, sku or label must be provided",
                 Seq.empty,
               ),
               ServiceError.BadRequestError.InvalidFieldError(
-                "label",
+                FieldInfo("/label"),
                 "At least one of name, sku or label must be provided",
                 Seq.empty,
               ),
@@ -1334,17 +1326,17 @@ class CatalogueServiceSpec extends ZWordSpecBase, CatalogueSmithyArbitraries, Re
           ServiceError.BadRequestError.ValidationError(
             List(
               ServiceError.BadRequestError.InvalidFieldError(
-                "name",
+                FieldInfo("/name"),
                 "At least one of name, sku or label must be provided",
                 Seq.empty,
               ),
               ServiceError.BadRequestError.InvalidFieldError(
-                "sku",
+                FieldInfo("/sku"),
                 "At least one of name, sku or label must be provided",
                 Seq.empty,
               ),
               ServiceError.BadRequestError.InvalidFieldError(
-                "label",
+                FieldInfo("/label"),
                 "At least one of name, sku or label must be provided",
                 Seq.empty,
               ),

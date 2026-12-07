@@ -744,7 +744,7 @@ class UserForgotPasswordServiceSpec
           ServiceError.BadRequestError.ValidationError(
             invalidFields = Seq(
               ServiceError.BadRequestError.InvalidFieldError(
-                fieldName = "email",
+                fieldInfo = FieldInfo("/email"),
                 errorMessage = "Invalid email format: [invalid-email], error: [null]",
                 invalidValue = "invalid-email",
               )
@@ -1489,7 +1489,7 @@ class UserForgotPasswordServiceSpec
         serviceError shouldBe ServiceError.BadRequestError.ValidationError(
           invalidFields = Seq(
             ServiceError.BadRequestError.InvalidFieldError(
-              fieldName = "otp",
+              fieldInfo = FieldInfo("/otp"),
               errorMessage = "Should match ^[A-Z0-9]{6}$",
               invalidValue = "<redacted>",
             )
@@ -2074,12 +2074,12 @@ class UserForgotPasswordServiceSpec
           .ValidationError(
             invalidFields = Seq(
               InvalidFieldError(
-                fieldName = "resetPasswordToken",
+                fieldInfo = FieldInfo("/resetPasswordToken"),
                 errorMessage = "Should not have leading or trailing whitespaces & Should have a minimum length of 1",
                 invalidValue = "<redacted>",
               ),
               InvalidFieldError(
-                fieldName = "password",
+                fieldInfo = FieldInfo("/password"),
                 errorMessage =
                   "Should match ^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%#*^,?)(&._-])[A-Za-z\\d@$!%#*^,?)(&._-]{8,72}$",
                 invalidValue = "<redacted>",

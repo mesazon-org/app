@@ -303,8 +303,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
 
           _ = customerBookIndividualPostResponse.code shouldBe StatusCode.BadRequest
-          _ = customerBookIndividualPostResponse.body.left.value shouldBe smithy.ValidationError(fields =
-            List("fullName")
+          _ = customerBookIndividualPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/fullName"))
           )
 
           customerIDsAll <- postgresClient.executeQuery(customerBookQueries.getAllCustomerIDsTesting)
@@ -355,8 +355,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
 
           _ = customerBookIndividualPostResponse.code shouldBe StatusCode.BadRequest
-          _ = customerBookIndividualPostResponse.body.left.value shouldBe smithy.ValidationError(fields =
-            List("address")
+          _ = customerBookIndividualPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/addresses/0/address"))
           )
 
           customerIDsAll <- postgresClient.executeQuery(customerBookQueries.getAllCustomerIDsTesting)
@@ -405,8 +405,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
 
           _ = customerBookIndividualPostResponse.code shouldBe StatusCode.BadRequest
-          _ = customerBookIndividualPostResponse.body.left.value shouldBe smithy.ValidationError(fields =
-            List("addresses")
+          _ = customerBookIndividualPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/addresses"))
           )
 
           customerIDsAll <- postgresClient.executeQuery(customerBookQueries.getAllCustomerIDsTesting)
@@ -931,8 +931,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
 
           _ = customerBookBusinessPostResponse.code shouldBe StatusCode.BadRequest
-          _ = customerBookBusinessPostResponse.body.left.value shouldBe smithy.ValidationError(fields =
-            List("businessName")
+          _ = customerBookBusinessPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/businessName"))
           )
 
           customerIDsAll                 <- postgresClient.executeQuery(customerBookQueries.getAllCustomerIDsTesting)
@@ -1342,8 +1342,19 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               .transformInto[smithy.CustomerBookBusinessPostRequest]
             customerBookIndividualPostRequestSmithy = arbitrarySample[CustomerBookIndividualPostRequest]
               .transformInto[smithy.CustomerBookIndividualPostRequest]
+            customerBusinessContactInsertSmithy = arbitrarySample[CustomerBusinessContactInsert]
+              .transformInto[smithy.CustomerBusinessContactInsert]
             customerBookBatchPostRequestSmithy = smithy.CustomerBookBatchPostRequest(
-              customerBusinesses = List(customerBookBusinessPostRequestSmithy.copy(businessName = "")),
+              customerBusinesses = List(
+                customerBookBusinessPostRequestSmithy.copy(businessName = ""),
+                customerBookBusinessPostRequestSmithy.copy(customerBusinessContacts =
+                  List(
+                    customerBusinessContactInsertSmithy,
+                    customerBusinessContactInsertSmithy,
+                    customerBusinessContactInsertSmithy.copy(email = Some("invalid-contact-email")),
+                  )
+                ),
+              ),
               customerIndividuals = List(customerBookIndividualPostRequestSmithy.copy(fullName = "")),
             )
 
@@ -1357,8 +1368,12 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
 
             _ = customerBookBatchPostResponse.code shouldBe StatusCode.BadRequest
-            _ = customerBookBatchPostResponse.body.left.value shouldBe smithy.ValidationError(fields =
-              List("customerBusiness", "customerIndividual")
+            _ = customerBookBatchPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+              List(
+                smithy.InvalidField(path = "/customerBusinesses/0/businessName"),
+                smithy.InvalidField(path = "/customerBusinesses/1/customerBusinessContacts/2/email"),
+                smithy.InvalidField(path = "/customerIndividuals/0/fullName"),
+              )
             )
 
             customerIDsAll                 <- postgresClient.executeQuery(customerBookQueries.getAllCustomerIDsTesting)
@@ -2081,8 +2096,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
 
           _ = customerBookIndividualPutResponse.code shouldBe StatusCode.BadRequest
-          _ = customerBookIndividualPutResponse.body.left.value shouldBe smithy.ValidationError(fields =
-            List("fullName")
+          _ = customerBookIndividualPutResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/fullName"))
           )
 
           customerIndividualDetailsRowsAll <- postgresClient.executeQuery(
@@ -3226,8 +3241,11 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
 
           _ = customerBookBusinessPutResponse.code shouldBe StatusCode.BadRequest
-          _ = customerBookBusinessPutResponse.body.left.value shouldBe smithy.ValidationError(fields =
-            List("customerBusinessContactInsert", "customerBusinessContactUpdate")
+          _ = customerBookBusinessPutResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(
+              smithy.InvalidField(path = "/customerBusinessContactsInsert/0/fullName"),
+              smithy.InvalidField(path = "/customerBusinessContactsUpdate/0/role"),
+            )
           )
 
           customerBusinessDetailsRowsAll <- postgresClient
@@ -3314,12 +3332,12 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
 
             _ = customerBookBusinessPutResponse.code shouldBe StatusCode.BadRequest
-            _ = customerBookBusinessPutResponse.body.left.value shouldBe smithy.ValidationError(fields =
+            _ = customerBookBusinessPutResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
               List(
-                "customerBusinessContactsUpdate",
-                "customerBusinessContactsArchive",
-                "customerBusinessContactsArchive",
-                "customerBusinessContactsArchive",
+                smithy.InvalidField(path = "/customerBusinessContactsUpdate/1/customerBusinessContactID"),
+                smithy.InvalidField(path = "/customerBusinessContactsArchive/1/customerBusinessContactID"),
+                smithy.InvalidField(path = "/customerBusinessContactsArchive/0/customerBusinessContactID"),
+                smithy.InvalidField(path = "/customerBusinessContactsArchive/1/customerBusinessContactID"),
               )
             )
 
@@ -6341,8 +6359,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
 
             _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.BadRequest
-            _ = customerBookUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(fields =
-              List("name", "businessContactFullName")
+            _ = customerBookUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+              List(smithy.InvalidField(path = "/name"), smithy.InvalidField(path = "/businessContactFullName"))
             )
 
             customerIndividualDetailsRowsAll <- postgresClient
@@ -6395,7 +6413,9 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
 
           _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.BadRequest
-          _ = customerBookUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(fields = List("name"))
+          _ = customerBookUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/name"))
+          )
 
           customerIndividualDetailsRowsAll <- postgresClient
             .executeQuery(customerBookQueries.getAllCustomerIndividualDetailsRowsTesting)
@@ -6445,8 +6465,8 @@ class CustomerBookApiSpec(dockerComposeContainer: => DockerComposeContainer)
               )
 
             _ = customerBookUniquenessGetResponse.code shouldBe StatusCode.BadRequest
-            _ = customerBookUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(fields =
-              List("customerType", "customerID")
+            _ = customerBookUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+              List(smithy.InvalidField(path = "/customerType"), smithy.InvalidField(path = "/customerID"))
             )
 
             customerBusinessDetailsRowsAll <- postgresClient

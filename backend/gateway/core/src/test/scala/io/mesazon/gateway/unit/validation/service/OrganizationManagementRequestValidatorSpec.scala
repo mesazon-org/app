@@ -31,8 +31,8 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
 
   private val organizationSlugInvalidError = OrganizationSlug.either(organizationSlugInvalid).fold(identity, _ => "")
 
-  private def emailFormatError(rawEmail: String, index: Int) =
-    InvalidFieldError("email", s"Invalid email format: [$rawEmail], error: [null]", List(rawEmail), index = index)
+  private def emailFormatError(fieldInfo: FieldInfo, rawEmail: String) =
+    InvalidFieldError(fieldInfo, s"Invalid email format: [$rawEmail], error: [null]", List(rawEmail))
 
   private def validEmailSmithy(index: Int, isDefault: Boolean = false) =
     smithy.OrganizationEmailEntry(email = s"user$index@example.com", isDefault = isDefault)
@@ -88,10 +88,10 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
           .zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("name", nonEmptyTrimmedError, List("")),
-              emailFormatError("invalid-email", index = 0),
-              InvalidFieldError("city", nonEmptyTrimmedError, List(""), index = 0),
-              InvalidFieldError("vatID", nonEmptyTrimmedError, List("")),
+              InvalidFieldError(FieldInfo("/name"), nonEmptyTrimmedError, List("")),
+              emailFormatError(FieldInfo("/emails/0/email"), "invalid-email"),
+              InvalidFieldError(FieldInfo("/addresses/0/address/city"), nonEmptyTrimmedError, List("")),
+              InvalidFieldError(FieldInfo("/vatID"), nonEmptyTrimmedError, List("")),
             )
           )
       }
@@ -113,8 +113,8 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
           .zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              emailFormatError("bad-1", index = 1),
-              emailFormatError("bad-3", index = 3),
+              emailFormatError(FieldInfo("/emails/1/email"), "bad-1"),
+              emailFormatError(FieldInfo("/emails/3/email"), "bad-3"),
             )
           )
       }
@@ -131,7 +131,7 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
           .zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("emails", "Exactly one entry must be marked as default", List())
+              InvalidFieldError(FieldInfo("/emails"), "Exactly one entry must be marked as default", List())
             )
           )
       }
@@ -153,7 +153,35 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
           .zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("phoneNumbers", "Exactly one entry must be marked as default", List())
+              InvalidFieldError(FieldInfo("/phoneNumbers"), "Exactly one entry must be marked as default", List())
+            )
+          )
+      }
+      "report /phoneNumbers/1/phoneNumber/phoneNationalNumber when the second phone number is not a real number for its country" in {
+        val organizationManagementOrganizationPostRequestSmithy =
+          arbitrarySample[smithy.OrganizationManagementOrganizationPostRequest].copy(
+            phoneNumbers = List(
+              smithy.OrganizationPhoneNumberEntry(
+                phoneNumber = smithy.PhoneNumberRequest(phoneNationalNumber = "99135215", phoneCountryCode = "+357"),
+                isDefault = true,
+              ),
+              smithy.OrganizationPhoneNumberEntry(
+                phoneNumber = smithy.PhoneNumberRequest(phoneNationalNumber = "12345", phoneCountryCode = "+357"),
+                isDefault = false,
+              ),
+            )
+          )
+
+        validator
+          .validatedOrganizationManagementOrganizationPostRequest(organizationManagementOrganizationPostRequestSmithy)
+          .zioError shouldBe
+          ServiceError.BadRequestError.ValidationError(
+            invalidFields = List(
+              InvalidFieldError(
+                FieldInfo("/phoneNumbers/1/phoneNumber/phoneNationalNumber"),
+                "PhoneNationalNumber could not be validated using phoneNumberUtil, phoneCountryCode: [+357], phoneNationalNumber: [12345], supportedPhoneRegions: [CY,GB], error: [None]",
+                List("12345"),
+              )
             )
           )
       }
@@ -273,7 +301,8 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
             userID,
           )
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
-          invalidFields = List(InvalidFieldError("userRole", userRoleOwnerError, List("Owner"), index = 0))
+          invalidFields =
+            List(InvalidFieldError(FieldInfo("/usersUpdate/0/userRole"), userRoleOwnerError, List("Owner")))
         )
       }
 
@@ -294,10 +323,9 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
             InvalidFieldError(
-              "userID",
+              FieldInfo("/usersUpdate/1/userID"),
               userIDRepeatedError,
               List(organizationUserUpdate1.userID.value.toString),
-              index = 1,
             )
           )
         )
@@ -318,7 +346,28 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
           )
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("usersArchive", userIDRepeatedError, List(userIDArchive.value.toString), index = 1)
+            InvalidFieldError(FieldInfo("/usersArchive/1"), userIDRepeatedError, List(userIDArchive.value.toString))
+          )
+        )
+      }
+
+      "report /usersArchive/2 when removing the same user twice, listed third the second time" in {
+        val userID             = arbitrarySample[UserID]
+        val userIDArchive      = arbitrarySample[UserID]
+        val userIDArchiveOther = arbitrarySample[UserID]
+
+        Set(userID, userIDArchive, userIDArchiveOther).size shouldBe 3
+
+        validator
+          .validatedOrganizationManagementOrganizationPutRequest(
+            smithy.OrganizationManagementOrganizationPutRequest(
+              usersArchive = List(userIDArchive.value, userIDArchiveOther.value, userIDArchive.value)
+            ),
+            userID,
+          )
+          .zioError shouldBe ServiceError.BadRequestError.ValidationError(
+          invalidFields = List(
+            InvalidFieldError(FieldInfo("/usersArchive/2"), userIDRepeatedError, List(userIDArchive.value.toString))
           )
         )
       }
@@ -332,7 +381,9 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
             userID,
           )
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
-          invalidFields = List(InvalidFieldError("usersArchive", userIDSelfArchiveError, List(userID.value.toString)))
+          invalidFields = List(
+            InvalidFieldError(FieldInfo("/usersArchive/0"), userIDSelfArchiveError, List(userID.value.toString))
+          )
         )
       }
 
@@ -362,18 +413,17 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
           )
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("name", nonEmptyTrimmedError, List("")),
-            emailFormatError("invalid-email", index = 0),
-            InvalidFieldError("vatID", nonEmptyTrimmedError, List("")),
-            InvalidFieldError("userRole", userRoleOwnerError, List("Owner"), index = 1),
+            InvalidFieldError(FieldInfo("/name"), nonEmptyTrimmedError, List("")),
+            emailFormatError(FieldInfo("/emails/0/email"), "invalid-email"),
+            InvalidFieldError(FieldInfo("/vatID"), nonEmptyTrimmedError, List("")),
+            InvalidFieldError(FieldInfo("/usersUpdate/1/userRole"), userRoleOwnerError, List("Owner")),
             InvalidFieldError(
-              "userID",
+              FieldInfo("/usersUpdate/2/userID"),
               userIDRepeatedError,
               List(organizationUserUpdate1.userID.value.toString),
-              index = 2,
             ),
-            InvalidFieldError("usersArchive", userIDSelfArchiveError, List(userID.value.toString), index = 0),
-            InvalidFieldError("usersArchive", userIDRepeatedError, List(userIDArchive.value.toString), index = 2),
+            InvalidFieldError(FieldInfo("/usersArchive/0"), userIDSelfArchiveError, List(userID.value.toString)),
+            InvalidFieldError(FieldInfo("/usersArchive/2"), userIDRepeatedError, List(userIDArchive.value.toString)),
           )
         )
       }
@@ -403,7 +453,7 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
             smithy.OrganizationManagementOrganizationUniquenessGetInput(organizationID = organizationID.value)
           )
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
-          invalidFields = List(InvalidFieldError("slug", slugRequiredError, List()))
+          invalidFields = List(InvalidFieldError(FieldInfo("/slug"), slugRequiredError, List()))
         )
       }
 
@@ -418,7 +468,8 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
             )
           )
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
-          invalidFields = List(InvalidFieldError("slug", organizationSlugInvalidError, List(organizationSlugInvalid)))
+          invalidFields =
+            List(InvalidFieldError(FieldInfo("/slug"), organizationSlugInvalidError, List(organizationSlugInvalid)))
         )
       }
     }
@@ -443,7 +494,7 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
             smithy.OrganizationManagementPublicOrganizationUniquenessGetInput()
           )
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
-          invalidFields = List(InvalidFieldError("slug", slugRequiredError, List()))
+          invalidFields = List(InvalidFieldError(FieldInfo("/slug"), slugRequiredError, List()))
         )
       }
 
@@ -453,7 +504,8 @@ class OrganizationManagementRequestValidatorSpec extends ZWordSpecBase, Organiza
             smithy.OrganizationManagementPublicOrganizationUniquenessGetInput(slug = Some(organizationSlugInvalid))
           )
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
-          invalidFields = List(InvalidFieldError("slug", organizationSlugInvalidError, List(organizationSlugInvalid)))
+          invalidFields =
+            List(InvalidFieldError(FieldInfo("/slug"), organizationSlugInvalidError, List(organizationSlugInvalid)))
         )
       }
     }

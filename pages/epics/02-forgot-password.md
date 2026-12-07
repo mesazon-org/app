@@ -116,7 +116,7 @@ Two counters sit behind several rules below:
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - Form validation error |
+| 400 | `VALIDATION_ERROR` | - Form validation error - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 429 | `TOO_MANY_REQUESTS_ERROR` | - Asked for a new code a fifth time within 24 hours of the first counted request |
 | 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error, including the code email failing to send |
 
@@ -179,7 +179,7 @@ Two counters sit behind several rules below:
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - Form validation error |
+| 400 | `VALIDATION_ERROR` | - Form validation error - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 400 | `BAD_REQUEST_ERROR` | - The code was wrong - The code has expired - Too many attempts - Code id not recognized - A correct code for an email that cannot recover, answered exactly like a wrong one |
 | 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
 
@@ -230,7 +230,7 @@ Response is empty.
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - Form validation error - Password does not meet the rules |
+| 400 | `VALIDATION_ERROR` | - Form validation error - Password does not meet the rules - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 401 | `UNAUTHORIZED_ERROR` | - The reset token is invalid or has expired |
 | 403 | `FORBIDDEN_ERROR` | - The account has not set a password yet |
 | 500 | `INTERNAL_SERVER_ERROR` | - The reset token has already been used - Unexpected error |

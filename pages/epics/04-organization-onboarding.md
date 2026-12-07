@@ -154,7 +154,7 @@ Creating an organization only ever assigns the owner role. Owners and admins can
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - Form validation error - Short name has the wrong shape - A contact list has no default, or more than one - An address has no non-empty text field - The addresses are not an allowed combination |
+| 400 | `VALIDATION_ERROR` | - Form validation error - Short name has the wrong shape - A contact list has no default, or more than one - An address has no non-empty text field - The addresses are not an allowed combination - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished |
 | 409 | `CONFLICT_ERROR` | - The short name is already taken |
