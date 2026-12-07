@@ -47,3 +47,7 @@ Each epic also closes with **Known gaps and open questions** — the decisions t
 The [Glossary]({{ site.baseurl }}{% link glossary.md %}) explains the acronyms and the handful of terms the epics rely on — what an *onboard stage* is, what a *one-time passcode* does, and so on.
 
 Inside an epic you can also hover over any acronym to see what it stands for, without leaving the page.
+
+## Error responses
+
+[Error responses]({{ site.baseurl }}{% link error-responses.md %}) describes the error body every refusal shares, and how a rejected form names each field that failed, so the app can point at it.

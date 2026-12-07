@@ -238,7 +238,7 @@ Response is empty.
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - One or more fields are invalid, reported together - A new role is `Owner` - A user is named twice in the same list - The removal list names the requesting user |
+| 400 | `VALIDATION_ERROR` | - One or more fields are invalid, reported together - A new role is `Owner` - A user is named twice in the same list - The removal list names the requesting user - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - The request cannot be read, such as an address type other than `Shipping`, `Billing` or `ShippingAndBilling`, a malformed user identifier, or an unknown role value |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes - A role change is not allowed: the requesting user named themselves, named the owner, named someone who is not a current user of the organization, or is an admin naming another admin - A removal is not allowed: the owner is named, an admin named another admin, or the removal list names someone who is not a current user of the organization - The organization is archived |
@@ -292,7 +292,7 @@ Nothing changes and nothing is reserved.
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - The slug is missing or has the wrong shape |
+| 400 | `VALIDATION_ERROR` | - The slug is missing or has the wrong shape - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished |
 | 500 | `INTERNAL_SERVER_ERROR` | - Unexpected error |
@@ -346,7 +346,7 @@ Nothing changes and nothing is reserved.
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - The slug is missing or has the wrong shape |
+| 400 | `VALIDATION_ERROR` | - The slug is missing or has the wrong shape - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The organization is archived |
@@ -400,7 +400,7 @@ Response is empty.
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - The request cannot be read: the new owner's identifier is malformed |
-| 400 | `VALIDATION_ERROR` | - The owner named themselves |
+| 400 | `VALIDATION_ERROR` | - The owner named themselves - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The requesting user is not the owner - The named person is not a current user of the organization - The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | - The person is not a current user of the organization - Unexpected error |

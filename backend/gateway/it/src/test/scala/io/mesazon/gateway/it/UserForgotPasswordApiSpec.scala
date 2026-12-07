@@ -530,7 +530,9 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
             )
 
             _ = forgotPasswordPostResponse.code shouldBe StatusCode.BadRequest
-            _ = forgotPasswordPostResponse.body.left.value shouldBe smithy.ValidationError(fields = List("email"))
+            _ = forgotPasswordPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+              List(smithy.InvalidField(path = "/email"))
+            )
             _ = mailHogResponse.total shouldBe 0
             _ = userDetailsRowsAll shouldBe empty
             _ = userOtpRowsAll shouldBe empty
@@ -551,7 +553,9 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
             (forgotPasswordPostDuration, forgotPasswordPostResponse) = forgotPasswordPostResponseTimed
 
             _ = forgotPasswordPostResponse.code shouldBe StatusCode.BadRequest
-            _ = forgotPasswordPostResponse.body.left.value shouldBe smithy.ValidationError(fields = List("email"))
+            _ = forgotPasswordPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+              List(smithy.InvalidField(path = "/email"))
+            )
             _ = forgotPasswordPostDuration.toMillis should be >= forgotPasswordRequestMinResponseTime.toMillis
           } yield ()
       }
@@ -1005,7 +1009,9 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
           userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
 
           _ = forgotPasswordVerifyOTPPostResponse.code shouldBe StatusCode.BadRequest
-          _ = forgotPasswordVerifyOTPPostResponse.body.left.value shouldBe smithy.ValidationError(fields = List("otp"))
+          _ = forgotPasswordVerifyOTPPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/otp"))
+          )
           _ = userDetailsRowsAll shouldBe empty
           _ = userOtpRowsAll shouldBe empty
           _ = userActionAttemptRowsAll shouldBe empty
@@ -1109,8 +1115,8 @@ class UserForgotPasswordApiSpec(dockerComposeContainer: => DockerComposeContaine
               )
 
             _ = forgotPasswordResetPostResponse.code shouldBe StatusCode.BadRequest
-            _ = forgotPasswordResetPostResponse.body.left.value shouldBe smithy.ValidationError(fields =
-              List("password")
+            _ = forgotPasswordResetPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+              List(smithy.InvalidField(path = "/password"))
             )
 
             mailHogResponse <- mailHogClient.readInbox()

@@ -727,7 +727,7 @@ class UserSignUpServiceSpec
           ServiceError.BadRequestError.ValidationError(
             invalidFields = Seq(
               ServiceError.BadRequestError.InvalidFieldError(
-                fieldName = "email",
+                fieldInfo = FieldInfo("/email"),
                 errorMessage = "Invalid email format: [invalid-email], error: [null]",
                 invalidValue = "invalid-email",
               )
@@ -1532,7 +1532,7 @@ class UserSignUpServiceSpec
           .ValidationError(
             invalidFields = Seq(
               ServiceError.BadRequestError.InvalidFieldError(
-                fieldName = "otp",
+                fieldInfo = FieldInfo("/otp"),
                 errorMessage = "Should match ^[A-Z0-9]{6}$",
                 invalidValue = "<redacted>",
               )

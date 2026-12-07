@@ -262,7 +262,9 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
           )
 
           _ = userManagementUserPutResponse.code shouldBe StatusCode.BadRequest
-          _ = userManagementUserPutResponse.body.left.value shouldBe smithy.ValidationError(fields = List("fullName"))
+          _ = userManagementUserPutResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/fullName"))
+          )
 
           userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
 
@@ -1096,7 +1098,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.BadRequest
           _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.ValidationError(
-            fields = List("phoneNationalNumber")
+            invalidFields = List(smithy.InvalidField(path = "/phoneNumber/phoneNationalNumber"))
           )
 
           userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
@@ -1143,7 +1145,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = userManagementUserPhoneNumberPutResponse.code shouldBe StatusCode.BadRequest
           _ = userManagementUserPhoneNumberPutResponse.body.left.value shouldBe smithy.ValidationError(
-            fields = List("phoneNumber")
+            invalidFields = List(smithy.InvalidField(path = "/phoneNumber"))
           )
 
           userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
@@ -1834,7 +1836,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = userManagementUserPhoneNumberVerifyPutResponse.code shouldBe StatusCode.BadRequest
           _ = userManagementUserPhoneNumberVerifyPutResponse.body.left.value shouldBe
-            smithy.ValidationError(fields = List("otp"))
+            smithy.ValidationError(invalidFields = List(smithy.InvalidField(path = "/otp")))
 
           userDetailsRowsAll <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
           userOtpRowsAll     <- postgresClient.executeQuery(
@@ -3037,8 +3039,8 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
 
           _ = userManagementUserArchiveVerifyPutResponse.code shouldBe StatusCode.BadRequest
-          _ = userManagementUserArchiveVerifyPutResponse.body.left.value shouldBe smithy.ValidationError(fields =
-            List("otp")
+          _ = userManagementUserArchiveVerifyPutResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/otp"))
           )
 
           userDetailsRowsAll       <- postgresClient.executeQuery(userManagementQueries.getAllUserDetailsTesting)
@@ -4019,7 +4021,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = userManagementUserPasswordPutResponse.code shouldBe StatusCode.BadRequest
             _ = userManagementUserPasswordPutResponse.body.left.value shouldBe
-              smithy.ValidationError(fields = List("passwordNew"))
+              smithy.ValidationError(invalidFields = List(smithy.InvalidField(path = "/passwordNew")))
 
             userCredentialsRowsAll   <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(
@@ -4073,7 +4075,7 @@ class UserManagementApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
             _ = userManagementUserPasswordPutResponse.code shouldBe StatusCode.BadRequest
             _ = userManagementUserPasswordPutResponse.body.left.value shouldBe
-              smithy.ValidationError(fields = List("passwordOld"))
+              smithy.ValidationError(invalidFields = List(smithy.InvalidField(path = "/passwordOld")))
 
             userCredentialsRowsAll   <- postgresClient.executeQuery(userCredentialsQueries.getAllUserCredentialsTesting)
             userActionAttemptRowsAll <- postgresClient.executeQuery(

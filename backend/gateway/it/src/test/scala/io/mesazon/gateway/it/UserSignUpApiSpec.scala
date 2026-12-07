@@ -495,7 +495,9 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
             )
 
             _ = signUpEmailPostResponse.code shouldBe StatusCode.BadRequest
-            _ = signUpEmailPostResponse.body.left.value shouldBe smithy.ValidationError(fields = List("email"))
+            _ = signUpEmailPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+              List(smithy.InvalidField(path = "/email"))
+            )
             _ = mailHogResponse.total shouldBe 0
             _ = userDetailsRowsAll shouldBe empty
             _ = userOtpRowsAll shouldBe empty
@@ -517,7 +519,9 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
             (signUpEmailPostDuration, signUpEmailPostResponse) = signUpEmailPostResponseTimed
 
             _ = signUpEmailPostResponse.code shouldBe StatusCode.BadRequest
-            _ = signUpEmailPostResponse.body.left.value shouldBe smithy.ValidationError(fields = List("email"))
+            _ = signUpEmailPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+              List(smithy.InvalidField(path = "/email"))
+            )
             _ = signUpEmailPostDuration.toMillis should be >= emailVerificationRequestMinResponseTime.toMillis
           } yield ()
       }
@@ -1191,7 +1195,9 @@ class UserSignUpApiSpec(dockerComposeContainer: => DockerComposeContainer)
           userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
 
           _ = signUpVerifyEmailPostResponse.code shouldBe StatusCode.BadRequest
-          _ = signUpVerifyEmailPostResponse.body.left.value shouldBe smithy.ValidationError(fields = List("otp"))
+          _ = signUpVerifyEmailPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/otp"))
+          )
           _ = userActionAttemptRowsAll shouldBe empty
           _ = userTokenRowsAll shouldBe empty
         } yield ()

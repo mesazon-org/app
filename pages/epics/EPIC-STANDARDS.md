@@ -239,7 +239,7 @@ Check these against the errors the code really returns, codes and status alike. 
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | Form validation error |
+| 400 | `VALIDATION_ERROR` | - Form validation error - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 500 | `INTERNAL_SERVER_ERROR` | Unexpected error |
 
 <!-- Repeat the "### N. Step name" block for every step, numbering sequentially. -->

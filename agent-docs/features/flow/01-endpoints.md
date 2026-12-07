@@ -45,7 +45,7 @@ Tapir mirrors stage/role markers: global stage marker in each file-service endpo
 
 ## Smithy errors
 
-Base: `ValidationError`, `Unauthorized`, `InternalServerError`. Add `BadRequest`, `Forbidden`, `Conflict`, `ServiceUnavailable` when the declared flow can produce them.
+Base: `ValidationError`, `Unauthorized`, `InternalServerError`. `ValidationError` lists the failing fields in `invalidFields` (user correction, issue 607; plain names in `fields` before it), typed `list InvalidFields { member: InvalidField }` with `structure InvalidField { @required path: String }` in `HttpErrors.smithy` (named `InvalidField`, not `FieldInfo`, on the wire contract; the domain type stays `FieldInfo`; user correction, issue 607), one JSON Pointer per problem ([Validation: field paths](02-validation.md#field-paths-issue-607-built)). An operation that does not list `ValidationError` cannot send it: smithy4s answers `500` (the WhatsApp webhook, kept that way by user decision in issue 607; a follow-up may declare it). Add `BadRequest`, `Forbidden`, `Conflict`, `ServiceUnavailable` when the declared flow can produce them.
 
 Canonical order: `BadRequest`(400), `ValidationError`(400), `Unauthorized`(401), `Forbidden`(403), `Conflict`(409), `TooManyRequests`(429), `InternalServerError`(500), `ServiceUnavailable`(503). Same-status ties alphabetical.
 

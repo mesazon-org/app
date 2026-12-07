@@ -21,13 +21,13 @@ final class WahaServiceValidator(
     )
 
     val validateWahaUserAccountID =
-      validateRequiredFields("userAccountID", fields, waha.UserAccountID.either)
+      validateRequiredFields("payload", fields, waha.UserAccountID.either)
 
     val validateWahaWhatsAppPhoneNumber =
-      validateRequiredFields("whatsAppPhoneNumber", fields, waha.WhatsAppPhoneNumber.either)
+      validateRequiredFields("payload", fields, waha.WhatsAppPhoneNumber.either)
 
     val validateWahaChatID =
-      validateRequiredFields("chatID", fields, waha.ChatID.either)
+      validateRequiredFields("payload", fields, waha.ChatID.either)
 
     val validateWahaWhatsAppPhoneNumberCal =
       validateWahaUserAccountID
@@ -48,19 +48,31 @@ final class WahaServiceValidator(
         .orElse(validateWahaChatID)
 
     ZIO
-      .foreach(validateWahaUserAccountIDCal.toOption.map(waha.WahaPhone.fromUserAccountID))(
-        wahaPhoneNumberValidator.validate
+      .foreach(validateWahaUserAccountIDCal.toOption.map(waha.WahaPhone.fromUserAccountID))(wahaPhone =>
+        wahaPhoneNumberValidator.validate(wahaPhone).map(prependPathSegments("payload"))
       )
-      .map(_.getOrElse(NonEmptyChain.one(InvalidFieldError("phoneNumber", "Empty user account id", "")).invalid))
+      .map(
+        _.getOrElse(
+          NonEmptyChain
+            .one(InvalidFieldError(FieldInfo.fromPathSegments("payload"), "Empty user account id", ""))
+            .invalid
+        )
+      )
       .map(validatedPhoneNumber =>
         (
-          validateRequiredFields("userID", fields, waha.UserID.either),
-          validateRequiredField("messageID", wahaMessageTextRequest.payload.id, waha.MessageID.either),
+          validateRequiredFields("payload", fields, waha.UserID.either),
+          prependPathSegments("payload")(
+            validateRequiredField("id", wahaMessageTextRequest.payload.id, waha.MessageID.either)
+          ),
           validateWahaChatIDCal,
           validateWahaUserAccountIDCal,
           validateWahaWhatsAppPhoneNumberCal,
-          validateRequiredField("fullName", wahaMessageTextRequest.payload.data.info.pushName, waha.FullName.either),
-          validateRequiredField("messageText", wahaMessageTextRequest.payload.body, waha.MessageText.either),
+          prependPathSegments("payload", "_data", "Info")(
+            validateRequiredField("PushName", wahaMessageTextRequest.payload.data.info.pushName, waha.FullName.either)
+          ),
+          prependPathSegments("payload")(
+            validateRequiredField("body", wahaMessageTextRequest.payload.body, waha.MessageText.either)
+          ),
           validatedPhoneNumber.map(_.phoneNumberE164),
         ).mapN(WahaMessage.apply)
       )

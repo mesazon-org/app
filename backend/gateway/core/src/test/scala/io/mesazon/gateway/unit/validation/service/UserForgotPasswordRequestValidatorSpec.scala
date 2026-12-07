@@ -38,7 +38,11 @@ class UserForgotPasswordRequestValidatorSpec extends ZWordSpecBase, UserForgotPa
       validator.validatedForgotPasswordPostRequest(forgotPasswordPostRequestSmithy).zioError shouldBe
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("email", "Invalid email format: [invalid-email], error: [null]", List("invalid-email"))
+            InvalidFieldError(
+              FieldInfo("/email"),
+              "Invalid email format: [invalid-email], error: [null]",
+              List("invalid-email"),
+            )
           )
         )
     }
@@ -64,7 +68,7 @@ class UserForgotPasswordRequestValidatorSpec extends ZWordSpecBase, UserForgotPa
       serviceError shouldBe
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
+            InvalidFieldError(FieldInfo("/otp"), "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
           )
         )
       serviceError.message should not include "invalid-otp"
@@ -92,11 +96,11 @@ class UserForgotPasswordRequestValidatorSpec extends ZWordSpecBase, UserForgotPa
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
             InvalidFieldError(
-              "resetPasswordToken",
+              FieldInfo("/resetPasswordToken"),
               "Should not have leading or trailing whitespaces & Should have a minimum length of 1",
               List("<redacted>"),
             ),
-            InvalidFieldError("password", passwordError, List("<redacted>")),
+            InvalidFieldError(FieldInfo("/password"), passwordError, List("<redacted>")),
           )
         )
       serviceError.message should not include "raw-reset-password-token"

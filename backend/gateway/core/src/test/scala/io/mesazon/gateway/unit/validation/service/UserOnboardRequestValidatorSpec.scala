@@ -48,7 +48,7 @@ class UserOnboardRequestValidatorSpec extends ZWordSpecBase, UserOnboardSmithyAr
       serviceError shouldBe
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("password", passwordError, List("<redacted>"))
+            InvalidFieldError(FieldInfo("/password"), passwordError, List("<redacted>"))
           )
         )
       serviceError.message should not include "short"
@@ -73,14 +73,14 @@ class UserOnboardRequestValidatorSpec extends ZWordSpecBase, UserOnboardSmithyAr
       validator.validatedOnboardDetailsPostRequest(onboardDetailsPostRequestSmithy).zioError shouldBe
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("fullName", nonEmptyTrimmedError, List("")),
+            InvalidFieldError(FieldInfo("/fullName"), nonEmptyTrimmedError, List("")),
             InvalidFieldError(
-              "phoneCountryCode",
+              FieldInfo("/phoneNumber/phoneCountryCode"),
               "PhoneRegion is not supported, phoneCountryCode: [+123], phoneNationalNumber: [12345678], supportedPhoneRegions: [CY,GB], error: [None]",
               List("+123"),
             ),
             InvalidFieldError(
-              "phoneNationalNumber",
+              FieldInfo("/phoneNumber/phoneNationalNumber"),
               "PhoneNationalNumber could not be validated due to phone region is not supported, phoneCountryCode: [+123], phoneNationalNumber: [12345678], supportedPhoneRegions: [CY,GB], error: [None]",
               List("12345678"),
             ),
@@ -109,7 +109,7 @@ class UserOnboardRequestValidatorSpec extends ZWordSpecBase, UserOnboardSmithyAr
       serviceError shouldBe
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
-            InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
+            InvalidFieldError(FieldInfo("/otp"), "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
           )
         )
       serviceError.message should not include "invalid-otp"

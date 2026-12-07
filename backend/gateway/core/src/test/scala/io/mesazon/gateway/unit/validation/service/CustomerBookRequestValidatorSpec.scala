@@ -31,8 +31,8 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
     )
     .zioValue
 
-  private def emailFormatError(emailRaw: String, index: Int = 0) =
-    InvalidFieldError("email", s"Invalid email format: [$emailRaw], error: [null]", List(emailRaw), index = index)
+  private def emailFormatError(fieldInfo: FieldInfo, emailRaw: String) =
+    InvalidFieldError(fieldInfo, s"Invalid email format: [$emailRaw], error: [null]", List(emailRaw))
 
   private def validCustomerEmailEntrySmithy(index: Int, isDefault: Boolean) =
     smithy.CustomerEmailEntry(email = s"user$index@example.com", isDefault = isDefault)
@@ -86,17 +86,16 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("fullName", NonEmptyTrimmedError, List("")),
-              emailFormatError("invalid-email"),
+              InvalidFieldError(FieldInfo("/fullName"), NonEmptyTrimmedError, List("")),
+              emailFormatError(FieldInfo("/emails/0/email"), "invalid-email"),
               InvalidFieldError(
-                "phoneNationalNumber",
+                FieldInfo("/phoneNumbers/0/phoneNumber/phoneNationalNumber"),
                 "PhoneNationalNumber could not be validated using phoneNumberUtil, phoneCountryCode: [ +4 4 ], phoneNationalNumber: [77 347 7752 ], supportedPhoneRegions: [CY,GB], error: [None]",
                 List("77 347 7752 "),
-                index = 0,
               ),
-              InvalidFieldError("city", NonEmptyTrimmedError, List(""), index = 0),
-              InvalidFieldError("taxID", NonEmptyTrimmedError, List("")),
-              InvalidFieldError("vatID", NonEmptyTrimmedError, List(" CY10000001X")),
+              InvalidFieldError(FieldInfo("/addresses/0/address/city"), NonEmptyTrimmedError, List("")),
+              InvalidFieldError(FieldInfo("/taxID"), NonEmptyTrimmedError, List("")),
+              InvalidFieldError(FieldInfo("/vatID"), NonEmptyTrimmedError, List(" CY10000001X")),
             )
           )
       }
@@ -125,8 +124,101 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("emails", "Exactly one entry must be marked as default", List()),
-              InvalidFieldError("phoneNumbers", "Exactly one entry must be marked as default", List()),
+              InvalidFieldError(FieldInfo("/emails"), "Exactly one entry must be marked as default", List()),
+              InvalidFieldError(FieldInfo("/phoneNumbers"), "Exactly one entry must be marked as default", List()),
+            )
+          )
+      }
+      "report /emails/1/email when adding a customer whose second email is invalid" in {
+        val customerBookIndividualPostRequestSmithy = arbitrarySample[CustomerBookIndividualPostRequest]
+          .transformInto[smithy.CustomerBookIndividualPostRequest]
+          .copy(
+            emails = List(
+              validCustomerEmailEntrySmithy(0, isDefault = true),
+              smithy.CustomerEmailEntry(email = "invalid-email", isDefault = false),
+            )
+          )
+
+        customerBookRequestValidator
+          .validatedCustomerBookIndividualPostRequest(customerBookIndividualPostRequestSmithy)
+          .zioError shouldBe
+          ServiceError.BadRequestError.ValidationError(
+            invalidFields = List(emailFormatError(FieldInfo("/emails/1/email"), "invalid-email"))
+          )
+      }
+
+      "report /phoneNumbers/0/phoneNumber/phoneNationalNumber when adding a customer whose first phone number is not a real number for its country" in {
+        val customerBookIndividualPostRequestSmithy = arbitrarySample[CustomerBookIndividualPostRequest]
+          .transformInto[smithy.CustomerBookIndividualPostRequest]
+          .copy(
+            phoneNumbers = List(
+              smithy.CustomerPhoneNumberEntry(
+                phoneNumber = smithy.PhoneNumberRequest(phoneNationalNumber = "12345", phoneCountryCode = "+357"),
+                isDefault = true,
+              )
+            )
+          )
+
+        customerBookRequestValidator
+          .validatedCustomerBookIndividualPostRequest(customerBookIndividualPostRequestSmithy)
+          .zioError shouldBe
+          ServiceError.BadRequestError.ValidationError(
+            invalidFields = List(
+              InvalidFieldError(
+                FieldInfo("/phoneNumbers/0/phoneNumber/phoneNationalNumber"),
+                "PhoneNationalNumber could not be validated using phoneNumberUtil, phoneCountryCode: [+357], phoneNationalNumber: [12345], supportedPhoneRegions: [CY,GB], error: [None]",
+                List("12345"),
+              )
+            )
+          )
+      }
+
+      "report /phoneNumbers/1/phoneNumber/phoneNationalNumber when adding a customer whose second phone number is not a real number for its country" in {
+        val customerBookIndividualPostRequestSmithy = arbitrarySample[CustomerBookIndividualPostRequest]
+          .transformInto[smithy.CustomerBookIndividualPostRequest]
+          .copy(
+            phoneNumbers = List(
+              smithy.CustomerPhoneNumberEntry(
+                phoneNumber = smithy.PhoneNumberRequest(phoneNationalNumber = "99135215", phoneCountryCode = "+357"),
+                isDefault = true,
+              ),
+              smithy.CustomerPhoneNumberEntry(
+                phoneNumber = smithy.PhoneNumberRequest(phoneNationalNumber = "12345", phoneCountryCode = "+357"),
+                isDefault = false,
+              ),
+            )
+          )
+
+        customerBookRequestValidator
+          .validatedCustomerBookIndividualPostRequest(customerBookIndividualPostRequestSmithy)
+          .zioError shouldBe
+          ServiceError.BadRequestError.ValidationError(
+            invalidFields = List(
+              InvalidFieldError(
+                FieldInfo("/phoneNumbers/1/phoneNumber/phoneNationalNumber"),
+                "PhoneNationalNumber could not be validated using phoneNumberUtil, phoneCountryCode: [+357], phoneNationalNumber: [12345], supportedPhoneRegions: [CY,GB], error: [None]",
+                List("12345"),
+              )
+            )
+          )
+      }
+
+      "report /emails when adding a customer with two emails marked as default" in {
+        val customerBookIndividualPostRequestSmithy = arbitrarySample[CustomerBookIndividualPostRequest]
+          .transformInto[smithy.CustomerBookIndividualPostRequest]
+          .copy(
+            emails = List(
+              validCustomerEmailEntrySmithy(0, isDefault = true),
+              validCustomerEmailEntrySmithy(1, isDefault = true),
+            )
+          )
+
+        customerBookRequestValidator
+          .validatedCustomerBookIndividualPostRequest(customerBookIndividualPostRequestSmithy)
+          .zioError shouldBe
+          ServiceError.BadRequestError.ValidationError(
+            invalidFields = List(
+              InvalidFieldError(FieldInfo("/emails"), "Exactly one entry must be marked as default", List())
             )
           )
       }
@@ -191,25 +283,23 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("businessName", NonEmptyTrimmedError, List("")),
-              emailFormatError("invalid-email"),
-              InvalidFieldError("taxID", NonEmptyTrimmedError, List("")),
-              InvalidFieldError("vatID", NonEmptyTrimmedError, List("")),
+              InvalidFieldError(FieldInfo("/businessName"), NonEmptyTrimmedError, List("")),
+              emailFormatError(FieldInfo("/emails/0/email"), "invalid-email"),
+              InvalidFieldError(FieldInfo("/taxID"), NonEmptyTrimmedError, List("")),
+              InvalidFieldError(FieldInfo("/vatID"), NonEmptyTrimmedError, List("")),
               InvalidFieldError(
-                "phoneNationalNumber",
+                FieldInfo("/phoneNumbers/0/phoneNumber/phoneNationalNumber"),
                 "PhoneNationalNumber could not be validated using phoneNumberUtil, phoneCountryCode: [ +4 4 ], phoneNationalNumber: [77 347 7752 ], supportedPhoneRegions: [CY,GB], error: [None]",
                 List("77 347 7752 "),
-                index = 0,
               ),
-              InvalidFieldError("city", NonEmptyTrimmedError, List(""), index = 0),
-              InvalidFieldError("fullName", NonEmptyTrimmedError, List(""), index = 1),
-              InvalidFieldError("role", NonEmptyTrimmedError, List(""), index = 1),
-              emailFormatError("invalid-contact-email", index = 1),
+              InvalidFieldError(FieldInfo("/addresses/0/address/city"), NonEmptyTrimmedError, List("")),
+              InvalidFieldError(FieldInfo("/customerBusinessContacts/1/fullName"), NonEmptyTrimmedError, List("")),
+              InvalidFieldError(FieldInfo("/customerBusinessContacts/1/role"), NonEmptyTrimmedError, List("")),
+              emailFormatError(FieldInfo("/customerBusinessContacts/1/email"), "invalid-contact-email"),
               InvalidFieldError(
-                "phoneNationalNumber",
+                FieldInfo("/customerBusinessContacts/1/phoneNumber/phoneNationalNumber"),
                 "PhoneNationalNumber could not be validated using phoneNumberUtil, phoneCountryCode: [ +4 4 ], phoneNationalNumber: [77 347 7752 ], supportedPhoneRegions: [CY,GB], error: [None]",
                 List("77 347 7752 "),
-                index = 1,
               ),
             )
           )
@@ -239,8 +329,8 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("emails", "Exactly one entry must be marked as default", List()),
-              InvalidFieldError("phoneNumbers", "Exactly one entry must be marked as default", List()),
+              InvalidFieldError(FieldInfo("/emails"), "Exactly one entry must be marked as default", List()),
+              InvalidFieldError(FieldInfo("/phoneNumbers"), "Exactly one entry must be marked as default", List()),
             )
           )
       }
@@ -256,6 +346,53 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
             customerBookBatchPostRequest.transformInto[smithy.CustomerBookBatchPostRequest]
           )
           .zioValue shouldBe customerBookBatchPostRequest
+      }
+
+      "report the second business's second address and third contact's email under /customerBusinesses/1" in {
+        val customerBookBusinessPostRequestSmithy = arbitrarySample[CustomerBookBusinessPostRequest]
+          .transformInto[smithy.CustomerBookBusinessPostRequest]
+        val customerBusinessContactInsertSmithy = arbitrarySample[CustomerBusinessContactInsert]
+          .transformInto[smithy.CustomerBusinessContactInsert]
+        val customerBookBatchPostRequestSmithy = smithy.CustomerBookBatchPostRequest(
+          customerBusinesses = List(
+            customerBookBusinessPostRequestSmithy,
+            customerBookBusinessPostRequestSmithy.copy(
+              addresses = List(
+                smithy.CustomerAddressEntry(
+                  address = arbitrarySample[Address].transformInto[smithy.AddressRequest],
+                  addressType = smithy.AddressType.Shipping,
+                ),
+                smithy.CustomerAddressEntry(
+                  address = smithy.AddressRequest(),
+                  addressType = smithy.AddressType.Billing,
+                ),
+              ),
+              customerBusinessContacts = List(
+                customerBusinessContactInsertSmithy,
+                customerBusinessContactInsertSmithy,
+                customerBusinessContactInsertSmithy.copy(email = Some("invalid-contact-email")),
+              ),
+            ),
+          ),
+          customerIndividuals = Nil,
+        )
+
+        customerBookRequestValidator
+          .validatedCustomerBookBatchPostRequest(customerBookBatchPostRequestSmithy)
+          .zioError shouldBe
+          ServiceError.BadRequestError.ValidationError(
+            invalidFields = List(
+              InvalidFieldError(
+                FieldInfo("/customerBusinesses/1/addresses/1/address"),
+                "At least one address field must be provided",
+                Seq.empty,
+              ),
+              emailFormatError(
+                FieldInfo("/customerBusinesses/1/customerBusinessContacts/2/email"),
+                "invalid-contact-email",
+              ),
+            )
+          )
       }
 
       "fail with a ValidationError preserving business and individual indexes around valid entries" in {
@@ -286,40 +423,15 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           ),
         )
 
-        val businessNameError    = InvalidFieldError("businessName", NonEmptyTrimmedError, List(""))
-        val businessEmailError   = emailFormatError("bad-business-email", index = 1)
-        val fullNameError        = InvalidFieldError("fullName", NonEmptyTrimmedError, List(""))
-        val individualEmailError = emailFormatError("bad-individual-email", index = 1)
-
         customerBookRequestValidator
           .validatedCustomerBookBatchPostRequest(customerBookBatchPostRequestSmithy)
           .zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError(
-                "customerBusiness",
-                s"Failed with invalid fields [$businessNameError]",
-                List(),
-                index = 0,
-              ),
-              InvalidFieldError(
-                "customerBusiness",
-                s"Failed with invalid fields [$businessEmailError]",
-                List(),
-                index = 2,
-              ),
-              InvalidFieldError(
-                "customerIndividual",
-                s"Failed with invalid fields [$fullNameError]",
-                List(),
-                index = 0,
-              ),
-              InvalidFieldError(
-                "customerIndividual",
-                s"Failed with invalid fields [$individualEmailError]",
-                List(),
-                index = 2,
-              ),
+              InvalidFieldError(FieldInfo("/customerBusinesses/0/businessName"), NonEmptyTrimmedError, List("")),
+              emailFormatError(FieldInfo("/customerBusinesses/2/emails/1/email"), "bad-business-email"),
+              InvalidFieldError(FieldInfo("/customerIndividuals/0/fullName"), NonEmptyTrimmedError, List("")),
+              emailFormatError(FieldInfo("/customerIndividuals/2/emails/1/email"), "bad-individual-email"),
             )
           )
       }
@@ -460,17 +572,16 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("fullName", NonEmptyTrimmedError, List("")),
-              emailFormatError("invalid-email"),
+              InvalidFieldError(FieldInfo("/fullName"), NonEmptyTrimmedError, List("")),
+              emailFormatError(FieldInfo("/emails/0/email"), "invalid-email"),
               InvalidFieldError(
-                "phoneNationalNumber",
+                FieldInfo("/phoneNumbers/0/phoneNumber/phoneNationalNumber"),
                 "PhoneNationalNumber could not be validated using phoneNumberUtil, phoneCountryCode: [ +4 4 ], phoneNationalNumber: [77 347 7752 ], supportedPhoneRegions: [CY,GB], error: [None]",
                 List("77 347 7752 "),
-                index = 0,
               ),
-              InvalidFieldError("city", NonEmptyTrimmedError, List(""), index = 0),
-              InvalidFieldError("taxID", NonEmptyTrimmedError, List("")),
-              InvalidFieldError("vatID", NonEmptyTrimmedError, List(" CY10000001X")),
+              InvalidFieldError(FieldInfo("/addresses/0/address/city"), NonEmptyTrimmedError, List("")),
+              InvalidFieldError(FieldInfo("/taxID"), NonEmptyTrimmedError, List("")),
+              InvalidFieldError(FieldInfo("/vatID"), NonEmptyTrimmedError, List(" CY10000001X")),
             )
           )
       }
@@ -657,38 +768,47 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
             ),
           ),
         )
-        val fullNameError    = InvalidFieldError("fullName", NonEmptyTrimmedError, List(""))
-        val roleError        = InvalidFieldError("role", NonEmptyTrimmedError, List(""))
-        val emailError       = emailFormatError("invalid-email")
-        val phoneNumberError = InvalidFieldError(
-          "phoneNationalNumber",
-          "PhoneNationalNumber could not be validated using phoneNumberUtil, phoneCountryCode: [ +4 4 ], phoneNationalNumber: [77 347 7752 ], supportedPhoneRegions: [CY,GB], error: [None]",
-          List("77 347 7752 "),
-        )
-        val contactErrors = List(fullNameError, roleError, emailError, phoneNumberError).mkString("[", ", ", "]")
+        val phoneNumberErrorMessage =
+          "PhoneNationalNumber could not be validated using phoneNumberUtil, phoneCountryCode: [ +4 4 ], phoneNationalNumber: [77 347 7752 ], supportedPhoneRegions: [CY,GB], error: [None]"
 
         customerBookRequestValidator
           .validatedCustomerBookBusinessPutRequest(customerBookBusinessPutRequestSmithy)
           .zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             List(
-              InvalidFieldError("businessName", NonEmptyTrimmedError, List("")),
-              emailError,
-              InvalidFieldError("taxID", NonEmptyTrimmedError, List("")),
-              InvalidFieldError("vatID", NonEmptyTrimmedError, List("")),
-              phoneNumberError,
-              InvalidFieldError("city", NonEmptyTrimmedError, List("")),
+              InvalidFieldError(FieldInfo("/businessName"), NonEmptyTrimmedError, List("")),
+              emailFormatError(FieldInfo("/emails/0/email"), "invalid-email"),
+              InvalidFieldError(FieldInfo("/taxID"), NonEmptyTrimmedError, List("")),
+              InvalidFieldError(FieldInfo("/vatID"), NonEmptyTrimmedError, List("")),
               InvalidFieldError(
-                "customerBusinessContactInsert",
-                s"Failed with invalid fields $contactErrors",
-                Nil,
-                index = 1,
+                FieldInfo("/phoneNumbers/0/phoneNumber/phoneNationalNumber"),
+                phoneNumberErrorMessage,
+                List("77 347 7752 "),
+              ),
+              InvalidFieldError(FieldInfo("/addresses/0/address/city"), NonEmptyTrimmedError, List("")),
+              InvalidFieldError(
+                FieldInfo("/customerBusinessContactsInsert/1/fullName"),
+                NonEmptyTrimmedError,
+                List(""),
+              ),
+              InvalidFieldError(FieldInfo("/customerBusinessContactsInsert/1/role"), NonEmptyTrimmedError, List("")),
+              emailFormatError(FieldInfo("/customerBusinessContactsInsert/1/email"), "invalid-email"),
+              InvalidFieldError(
+                FieldInfo("/customerBusinessContactsInsert/1/phoneNumber/phoneNationalNumber"),
+                phoneNumberErrorMessage,
+                List("77 347 7752 "),
               ),
               InvalidFieldError(
-                "customerBusinessContactUpdate",
-                s"Failed with invalid fields $contactErrors",
-                Nil,
-                index = 1,
+                FieldInfo("/customerBusinessContactsUpdate/1/fullName"),
+                NonEmptyTrimmedError,
+                List(""),
+              ),
+              InvalidFieldError(FieldInfo("/customerBusinessContactsUpdate/1/role"), NonEmptyTrimmedError, List("")),
+              emailFormatError(FieldInfo("/customerBusinessContactsUpdate/1/email"), "invalid-email"),
+              InvalidFieldError(
+                FieldInfo("/customerBusinessContactsUpdate/1/phoneNumber/phoneNationalNumber"),
+                phoneNumberErrorMessage,
+                List("77 347 7752 "),
               ),
             )
           )
@@ -713,28 +833,24 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           ServiceError.BadRequestError.ValidationError(
             List(
               InvalidFieldError(
-                "customerBusinessContactsUpdate",
+                FieldInfo("/customerBusinessContactsUpdate/1/customerBusinessContactID"),
                 "Contact ID must be unique within this list",
                 submittedValues,
-                index = 1,
               ),
               InvalidFieldError(
-                "customerBusinessContactsArchive",
+                FieldInfo("/customerBusinessContactsArchive/1/customerBusinessContactID"),
                 "Contact ID must be unique within this list",
                 submittedValues,
-                index = 1,
               ),
               InvalidFieldError(
-                "customerBusinessContactsArchive",
+                FieldInfo("/customerBusinessContactsArchive/0/customerBusinessContactID"),
                 "Contact ID must not also appear in customerBusinessContactsUpdate",
                 submittedValues,
-                index = 0,
               ),
               InvalidFieldError(
-                "customerBusinessContactsArchive",
+                FieldInfo("/customerBusinessContactsArchive/1/customerBusinessContactID"),
                 "Contact ID must not also appear in customerBusinessContactsUpdate",
                 submittedValues,
-                index = 1,
               ),
             )
           )
@@ -898,7 +1014,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("customerType", "Customer type must be provided", Seq.empty)
+            InvalidFieldError(FieldInfo("/customerType"), "Customer type must be provided", Seq.empty)
           )
         )
       }
@@ -913,7 +1029,11 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("customerType", "Customer type must not be provided without a name", Seq.empty)
+            InvalidFieldError(
+              FieldInfo("/customerType"),
+              "Customer type must not be provided without a name",
+              Seq.empty,
+            )
           )
         )
       }
@@ -929,7 +1049,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
             InvalidFieldError(
-              "customerID",
+              FieldInfo("/customerID"),
               "Customer ID must be provided when a business contact full name is provided",
               Seq.empty,
             )
@@ -950,7 +1070,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
             InvalidFieldError(
-              "customerBusinessContactID",
+              FieldInfo("/customerBusinessContactID"),
               "Customer business contact ID must not be provided without a business contact full name",
               Seq.empty,
             )
@@ -970,7 +1090,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", NonEmptyTrimmedError, List(nameInvalid))
+            InvalidFieldError(FieldInfo("/name"), NonEmptyTrimmedError, List(nameInvalid))
           )
         )
       }
@@ -989,7 +1109,7 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", NonEmptyTrimmedError, List(nameInvalid))
+            InvalidFieldError(FieldInfo("/name"), NonEmptyTrimmedError, List(nameInvalid))
           )
         )
       }
@@ -1006,7 +1126,11 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("businessContactFullName", NonEmptyTrimmedError, List(businessContactFullNameInvalid))
+            InvalidFieldError(
+              FieldInfo("/businessContactFullName"),
+              NonEmptyTrimmedError,
+              List(businessContactFullNameInvalid),
+            )
           )
         )
       }
@@ -1024,14 +1148,18 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", NonEmptyTrimmedError, List(nameInvalid)),
-            InvalidFieldError("customerType", "Customer type must be provided", Seq.empty),
+            InvalidFieldError(FieldInfo("/name"), NonEmptyTrimmedError, List(nameInvalid)),
+            InvalidFieldError(FieldInfo("/customerType"), "Customer type must be provided", Seq.empty),
             InvalidFieldError(
-              "customerID",
+              FieldInfo("/customerID"),
               "Customer ID must be provided when a business contact full name is provided",
               Seq.empty,
             ),
-            InvalidFieldError("businessContactFullName", NonEmptyTrimmedError, List(businessContactFullNameInvalid)),
+            InvalidFieldError(
+              FieldInfo("/businessContactFullName"),
+              NonEmptyTrimmedError,
+              List(businessContactFullNameInvalid),
+            ),
           )
         )
       }
@@ -1047,9 +1175,13 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("customerType", "Customer type must not be provided without a name", Seq.empty),
             InvalidFieldError(
-              "customerBusinessContactID",
+              FieldInfo("/customerType"),
+              "Customer type must not be provided without a name",
+              Seq.empty,
+            ),
+            InvalidFieldError(
+              FieldInfo("/customerBusinessContactID"),
               "Customer business contact ID must not be provided without a business contact full name",
               Seq.empty,
             ),
@@ -1065,9 +1197,13 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", "At least one of name or businessContactFullName must be provided", Seq.empty),
             InvalidFieldError(
-              "businessContactFullName",
+              FieldInfo("/name"),
+              "At least one of name or businessContactFullName must be provided",
+              Seq.empty,
+            ),
+            InvalidFieldError(
+              FieldInfo("/businessContactFullName"),
               "At least one of name or businessContactFullName must be provided",
               Seq.empty,
             ),
@@ -1085,9 +1221,13 @@ class CustomerBookRequestValidatorSpec extends ZWordSpecBase, CustomerBookSmithy
           .validatedCustomerBookUniquenessGetRequest(customerBookUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", "At least one of name or businessContactFullName must be provided", Seq.empty),
             InvalidFieldError(
-              "businessContactFullName",
+              FieldInfo("/name"),
+              "At least one of name or businessContactFullName must be provided",
+              Seq.empty,
+            ),
+            InvalidFieldError(
+              FieldInfo("/businessContactFullName"),
               "At least one of name or businessContactFullName must be provided",
               Seq.empty,
             ),

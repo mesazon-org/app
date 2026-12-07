@@ -2,6 +2,7 @@ package io.mesazon.gateway
 
 import io.mesazon.domain.gateway.{ServiceError, TapirServerError}
 import io.mesazon.gateway.tapir.TapirTask
+import io.scalaland.chimney.dsl.*
 import zio.*
 
 object HttpErrorHandler {
@@ -29,7 +30,11 @@ object HttpErrorHandler {
     response.flatMapError {
       case error @ ServiceError.BadRequestError.ValidationError(invalidFields) =>
         logWarning(error)
-          .as(smithy.ValidationError(fields = invalidFields.map(_.fieldName).toList))
+          .as(
+            smithy.ValidationError(invalidFields =
+              invalidFields.map(_.fieldInfo).transformInto[List[smithy.InvalidField]]
+            )
+          )
       case error: ServiceError.BadRequestError =>
         logWarning(error)
           .as(smithy.BadRequest())

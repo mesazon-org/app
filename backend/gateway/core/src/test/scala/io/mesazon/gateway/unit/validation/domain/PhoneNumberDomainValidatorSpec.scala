@@ -67,12 +67,12 @@ class PhoneNumberDomainValidatorSpec extends ZWordSpecBase {
 
       phoneNumberValidator.validate("+1", "2135332733").zioValue shouldBe NonEmptyChain(
         InvalidFieldError(
-          "phoneCountryCode",
+          FieldInfo("/phoneCountryCode"),
           "PhoneRegion is not supported, phoneCountryCode: [+1], phoneNationalNumber: [2135332733], supportedPhoneRegions: [CY,GB], error: [None]",
           "+1",
         ),
         InvalidFieldError(
-          "phoneNationalNumber",
+          FieldInfo("/phoneNationalNumber"),
           "PhoneNationalNumber could not be validated due to phone region is not supported, phoneCountryCode: [+1], phoneNationalNumber: [2135332733], supportedPhoneRegions: [CY,GB], error: [None]",
           "2135332733",
         ),
@@ -91,7 +91,7 @@ class PhoneNumberDomainValidatorSpec extends ZWordSpecBase {
 
       phoneNumberValidator.validate(" +4 4 ", "77 347 7752 ").zioValue shouldBe NonEmptyChain(
         InvalidFieldError(
-          "phoneNationalNumber",
+          FieldInfo("/phoneNationalNumber"),
           "PhoneNationalNumber could not be validated using phoneNumberUtil, phoneCountryCode: [ +4 4 ], phoneNationalNumber: [77 347 7752 ], supportedPhoneRegions: [CY,GB], error: [None]",
           "77 347 7752 ",
         )

@@ -47,7 +47,7 @@ final class UserManagementRequestValidator(phoneNumberDomainValidator: PhoneNumb
   ): UIO[ValidatedNec[InvalidFieldError, UserManagementUserPhoneNumberPutRequest]] =
     phoneNumberDomainValidator
       .validate(request.phoneNumber.phoneCountryCode, request.phoneNumber.phoneNationalNumber)
-      .map(_.map(UserManagementUserPhoneNumberPutRequest.apply))
+      .map(prependPathSegments("phoneNumber")(_).map(UserManagementUserPhoneNumberPutRequest.apply))
 
   private def validateUserManagementUserPhoneNumberVerifyPut(
       request: smithy.UserManagementUserPhoneNumberVerifyPutRequest

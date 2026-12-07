@@ -3,8 +3,8 @@ package io.mesazon.gateway.validation.service
 import cats.Show
 import cats.data.*
 import cats.syntax.all.*
-import io.mesazon.domain.gateway.ServiceError
 import io.mesazon.domain.gateway.ServiceError.BadRequestError.InvalidFieldError
+import io.mesazon.domain.gateway.{FieldInfo, ServiceError}
 import smithy4s.Nullable
 import zio.*
 
@@ -20,50 +20,49 @@ private[validation] def toValidatedRequestIO[B](
     .mapError(_.toNonEmptyList.toList)
     .mapError(ServiceError.BadRequestError.ValidationError.apply)
 
-private[validation] def validateAll[A, B](
-    items: List[A]
-)(validate: A => UIO[ValidatedNec[InvalidFieldError, B]]): UIO[ValidatedNec[InvalidFieldError, List[B]]] =
-  ZIO
-    .foreach(items.zipWithIndex) { case (item, index) =>
-      validate(item).map(_.leftMap(_.map(_.copy(index = index))))
-    }
-    .map(_.sequence)
-
-/** Like [[validateAll]] but for lists of composite items whose own validation may already carry indexed errors (e.g. a
-  * batch of customers each holding email/phone lists). Re-indexing the inner errors with the outer position would be
-  * misleading, so instead each failed item collapses into a single error on the list's `fieldName`: the message carries
-  * the item's invalid fields (inner indexes intact) and `index` points at the failed item in this list.
+/** Prefixes every error's path with the given property names and list positions. Only the new segments are escaped; the
+  * already-escaped child path is appended unchanged, so a finished path is never escaped twice.
   */
-private[validation] def validateAllNested[A, B](
+private[validation] def prependPathSegments[A](
+    pathSegments: (String | Int)*
+)(validated: ValidatedNec[InvalidFieldError, A]): ValidatedNec[InvalidFieldError, A] =
+  validated.leftMap(
+    _.map(invalidFieldError =>
+      invalidFieldError.copy(fieldInfo =
+        FieldInfo(FieldInfo.fromPathSegments(pathSegments*).path + invalidFieldError.fieldInfo.path)
+      )
+    )
+  )
+
+/** Validates every entry of the list property `fieldName` and prefixes each entry's errors with `fieldName/<index>`,
+  * keeping the entry's own inner paths.
+  */
+private[validation] def validateAll[A, B](
     fieldName: String,
     items: List[A],
 )(validate: A => UIO[ValidatedNec[InvalidFieldError, B]]): UIO[ValidatedNec[InvalidFieldError, List[B]]] =
   ZIO
     .foreach(items.zipWithIndex) { case (item, index) =>
-      validate(item).map(
-        _.leftMap(invalidFields =>
-          NonEmptyChain(
-            InvalidFieldError(
-              fieldName,
-              s"Failed with invalid fields ${invalidFields.toNonEmptyList.toList.mkString("[", ", ", "]")}",
-              Seq.empty,
-              index = index,
-            )
-          )
-        )
-      )
+      validate(item).map(prependPathSegments(fieldName, index))
     }
     .map(_.sequence)
 
-private[validation] def validateNonEmptyNested[A, B](
+/** [[validateAll]] for a list that must not be empty: an empty list fails once at `/<fieldName>`. */
+private[validation] def validateAllNonEmpty[A, B](
     fieldName: String,
     items: List[A],
 )(validate: A => UIO[ValidatedNec[InvalidFieldError, B]]): UIO[ValidatedNec[InvalidFieldError, NonEmptyChunk[B]]] =
-  validateAllNested(fieldName, items)(validate).map(
+  validateAll(fieldName, items)(validate).map(
     _.andThen(validatedItems =>
       NonEmptyChunk
         .fromIterableOption(validatedItems)
-        .toValidNec(InvalidFieldError(fieldName, s"At least one $fieldName must be provided", Seq.empty))
+        .toValidNec(
+          InvalidFieldError(
+            FieldInfo.fromPathSegments(fieldName),
+            s"At least one entry must be provided in $fieldName",
+            Seq.empty,
+          )
+        )
     )
   )
 
@@ -72,7 +71,11 @@ private[validation] def validateSingleDefault[A](
     items: List[A],
 )(isDefault: A => Boolean): ValidatedNec[InvalidFieldError, List[A]] =
   if (items.nonEmpty && items.count(isDefault) != 1)
-    InvalidFieldError(fieldName, "Exactly one entry must be marked as default", Seq.empty).invalidNec
+    InvalidFieldError(
+      FieldInfo.fromPathSegments(fieldName),
+      "Exactly one entry must be marked as default",
+      Seq.empty,
+    ).invalidNec
   else items.validNec
 
 private[validation] def validateRequiredField[A: Show, T](
@@ -81,7 +84,7 @@ private[validation] def validateRequiredField[A: Show, T](
     constructor: A => Either[String, T],
 ): ValidatedNec[InvalidFieldError, T] =
   constructor(value).left
-    .map(errorMessage => InvalidFieldError(fieldName, errorMessage, Seq(value.show)))
+    .map(errorMessage => InvalidFieldError(FieldInfo.fromPathSegments(fieldName), errorMessage, Seq(value.show)))
     .toValidatedNec
 
 private[validation] def validateRequiredFieldSensitive[A, T](
@@ -90,7 +93,9 @@ private[validation] def validateRequiredFieldSensitive[A, T](
     constructor: A => Either[String, T],
 ): ValidatedNec[InvalidFieldError, T] =
   constructor(value).left
-    .map(errorMessage => InvalidFieldError(fieldName, errorMessage, Seq(SensitiveValueRedacted)))
+    .map(errorMessage =>
+      InvalidFieldError(FieldInfo.fromPathSegments(fieldName), errorMessage, Seq(SensitiveValueRedacted))
+    )
     .toValidatedNec
 
 private[validation] def validateRequiredFields[A: Show, T](
@@ -102,8 +107,10 @@ private[validation] def validateRequiredFields[A: Show, T](
     validated.headOption
       .toRight(
         errors.headOption
-          .map(errorMessage => InvalidFieldError(fieldName, errorMessage, values.map(_.show)))
-          .getOrElse(InvalidFieldError(fieldName, "Unexpected error", values.map(_.show)))
+          .map(errorMessage =>
+            InvalidFieldError(FieldInfo.fromPathSegments(fieldName), errorMessage, values.map(_.show))
+          )
+          .getOrElse(InvalidFieldError(FieldInfo.fromPathSegments(fieldName), "Unexpected error", values.map(_.show)))
       )
       .toValidatedNec
   }
@@ -116,24 +123,10 @@ private[validation] def validateOptionalField[A: Show, T](
   value
     .traverse(constructor)
     .left
-    .map(errorMessage => InvalidFieldError(fieldName, errorMessage, value.map(_.show).toList))
+    .map(errorMessage =>
+      InvalidFieldError(FieldInfo.fromPathSegments(fieldName), errorMessage, value.map(_.show).toList)
+    )
     .toValidatedNec
-
-private[validation] def validateOptionalFields[A: Show, T](
-    fieldName: String,
-    values: Seq[Option[A]],
-    constructor: A => Either[String, T],
-): ValidatedNec[InvalidFieldError, Option[T]] = values
-  .partitionMap(_.traverse(constructor))
-  .pipe { case (errors, validated) =>
-    validated.headOption
-      .toRight(
-        errors.headOption
-          .map(errorMessage => InvalidFieldError(fieldName, errorMessage, values.map(_.show)))
-          .getOrElse(InvalidFieldError(fieldName, "Unexpected error", values.map(_.show)))
-      )
-  }
-  .toValidatedNec
 
 private[validation] def validateNullableField[A: Show, T](
     fieldName: String,

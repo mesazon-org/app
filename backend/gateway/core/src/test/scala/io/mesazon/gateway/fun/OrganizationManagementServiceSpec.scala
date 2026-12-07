@@ -1718,7 +1718,7 @@ class OrganizationManagementServiceSpec
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
               ServiceError.BadRequestError.InvalidFieldError(
-                "userID",
+                FieldInfo("/userID"),
                 "Cannot hand over ownership to yourself",
                 List(authedUser.userID.value.toString),
               )
