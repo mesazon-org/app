@@ -172,19 +172,17 @@ final class OrganizationManagementRequestValidator(
       val userRoleValidated    =
         if (organizationUserRole == OrganizationUserRole.Owner)
           InvalidFieldError(
-            "userRole",
+            FieldInfo.fromPathSegments("usersUpdate", index, "userRole"),
             "Role must be Admin or User",
             List(organizationUserRole.toString),
-            index = index,
           ).invalidNec
         else organizationUserRole.validNec
       val userIDValidated =
         if (userIDs.take(index).contains(userID))
           InvalidFieldError(
-            "userID",
+            FieldInfo.fromPathSegments("usersUpdate", index, "userID"),
             "User ID must be unique within this list",
             List(userID.value.toString),
-            index = index,
           ).invalidNec
         else userID.validNec
 
@@ -202,19 +200,17 @@ final class OrganizationManagementRequestValidator(
       val userIDSelfValidated =
         if (userIDArchive == userID)
           InvalidFieldError(
-            "usersArchive",
+            FieldInfo.fromPathSegments("usersArchive", index),
             "Cannot remove yourself; leave the organization instead",
             List(userIDArchive.value.toString),
-            index = index,
           ).invalidNec
         else ().validNec
       val userIDRepeatedValidated =
         if (userIDsArchive.take(index).contains(userIDArchive))
           InvalidFieldError(
-            "usersArchive",
+            FieldInfo.fromPathSegments("usersArchive", index),
             "User ID must be unique within this list",
             List(userIDArchive.value.toString),
-            index = index,
           ).invalidNec
         else ().validNec
 
@@ -226,14 +222,14 @@ final class OrganizationManagementRequestValidator(
       organizationSlugRawOpt: Option[String]
   ): ValidatedNec[InvalidFieldError, OrganizationSlug] =
     organizationSlugRawOpt match {
-      case None                      => InvalidFieldError("slug", "Slug is required", Seq.empty).invalidNec
+      case None => InvalidFieldError(FieldInfo.fromPathSegments("slug"), "Slug is required", Seq.empty).invalidNec
       case Some(organizationSlugRaw) => validateRequiredField("slug", organizationSlugRaw, OrganizationSlug.either)
     }
 
   private def validateOrganizationEmailEntries(
       organizationEmailEntriesSmithy: List[smithy.OrganizationEmailEntry]
   ): UIO[ValidatedNec[InvalidFieldError, List[OrganizationEmailEntry]]] =
-    validateAll(organizationEmailEntriesSmithy)(organizationEmailEntrySmithy =>
+    validateAll("emails", organizationEmailEntriesSmithy)(organizationEmailEntrySmithy =>
       emailValidator
         .validate(organizationEmailEntrySmithy.email, OrganizationEmail.either)
         .map(
@@ -244,14 +240,14 @@ final class OrganizationManagementRequestValidator(
   private def validateOrganizationPhoneNumberEntries(
       organizationPhoneNumberEntriesSmithy: List[smithy.OrganizationPhoneNumberEntry]
   ): UIO[ValidatedNec[InvalidFieldError, List[OrganizationPhoneNumberEntry]]] =
-    validateAll(organizationPhoneNumberEntriesSmithy)(organizationPhoneNumberEntrySmithy =>
+    validateAll("phoneNumbers", organizationPhoneNumberEntriesSmithy)(organizationPhoneNumberEntrySmithy =>
       phoneNumberDomainValidator
         .validate(
           organizationPhoneNumberEntrySmithy.phoneNumber.phoneCountryCode,
           organizationPhoneNumberEntrySmithy.phoneNumber.phoneNationalNumber,
         )
         .map(
-          _.map(phoneNumber =>
+          prependPathSegments("phoneNumber")(_).map(phoneNumber =>
             OrganizationPhoneNumberEntry(
               OrganizationPhoneNumber(phoneNumber),
               organizationPhoneNumberEntrySmithy.isDefault,

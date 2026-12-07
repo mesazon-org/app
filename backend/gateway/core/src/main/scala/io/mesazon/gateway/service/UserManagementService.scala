@@ -122,7 +122,7 @@ object UserManagementService {
             ServiceError.BadRequestError.ValidationError(
               List(
                 ServiceError.BadRequestError.InvalidFieldError(
-                  "phoneNumber",
+                  FieldInfo.fromPathSegments("phoneNumber"),
                   "The phone number is already on this account",
                   List(phoneNumber.phoneNumberE164.value),
                 )

@@ -216,9 +216,8 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
             )
 
           _ = organizationManagementOrganizationPostResponse.code shouldBe StatusCode.BadRequest
-          _ = organizationManagementOrganizationPostResponse.body.left.value shouldBe smithy.ValidationError(fields =
-            List("name")
-          )
+          _ = organizationManagementOrganizationPostResponse.body.left.value shouldBe smithy
+            .ValidationError(invalidFields = List(smithy.InvalidField(path = "/name")))
 
           organizationDetailsRowsAll <- postgresClient.executeQuery(
             organizationManagementQueries.getAllOrganizationDetailsRowsTesting
@@ -711,16 +710,15 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
             organizationManagementOrganizationPutResponse <- gatewayClient
               .organizationManagementOrganizationPut[smithy.ValidationError](
                 smithy.OrganizationManagementOrganizationPutRequest(usersArchive =
-                  List(userDetailsRowOwner.userID.value)
+                  List(arbitrarySample[UserID].value, arbitrarySample[UserID].value, userDetailsRowOwner.userID.value)
                 ),
                 Some(organizationDetailsRow.organizationID),
                 Some(accessJwt.accessToken),
               )
 
             _ = organizationManagementOrganizationPutResponse.code shouldBe StatusCode.BadRequest
-            _ = organizationManagementOrganizationPutResponse.body.left.value shouldBe smithy.ValidationError(fields =
-              List("usersArchive")
-            )
+            _ = organizationManagementOrganizationPutResponse.body.left.value shouldBe smithy
+              .ValidationError(invalidFields = List(smithy.InvalidField(path = "/usersArchive/2")))
 
             organizationUserRowsAll <- postgresClient.executeQuery(
               organizationManagementQueries.getAllOrganizationUserRowsTesting
@@ -1248,7 +1246,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
 
           _ = organizationManagementOrganizationUniquenessGetResponse.code shouldBe StatusCode.BadRequest
           _ = organizationManagementOrganizationUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(
-            fields = List("slug")
+            invalidFields = List(smithy.InvalidField(path = "/slug"))
           )
         } yield ()
       }
@@ -1309,7 +1307,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
 
           _ = organizationManagementPublicOrganizationUniquenessGetResponse.code shouldBe StatusCode.BadRequest
           _ = organizationManagementPublicOrganizationUniquenessGetResponse.body.left.value shouldBe smithy
-            .ValidationError(fields = List("slug"))
+            .ValidationError(invalidFields = List(smithy.InvalidField(path = "/slug")))
         } yield ()
       }
     }
@@ -1396,7 +1394,7 @@ class OrganizationManagementApiSpec(dockerComposeContainer: => DockerComposeCont
 
           _ = organizationManagementOrganizationOwnerPutResponse.code shouldBe StatusCode.BadRequest
           _ = organizationManagementOrganizationOwnerPutResponse.body.left.value shouldBe smithy.ValidationError(
-            fields = List("userID")
+            invalidFields = List(smithy.InvalidField(path = "/userID"))
           )
 
           organizationUserRowsAll <- postgresClient.executeQuery(

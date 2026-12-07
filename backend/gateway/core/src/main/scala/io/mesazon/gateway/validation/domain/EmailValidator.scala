@@ -3,6 +3,7 @@ package io.mesazon.gateway.validation.domain
 import cats.data.{NonEmptyChain, ValidatedNec}
 import cats.syntax.all.*
 import com.sanctionco.jmail.JMail
+import io.mesazon.domain.gateway.FieldInfo
 import io.mesazon.domain.gateway.ServiceError.BadRequestError.InvalidFieldError
 import zio.{UIO, ZIO, ZLayer}
 
@@ -19,7 +20,7 @@ final class EmailValidator {
         .mapError(error =>
           NonEmptyChain(
             InvalidFieldError(
-              "email",
+              FieldInfo.fromPathSegments("email"),
               s"Invalid email format: [$emailRaw], error: [${error.getMessage}]",
               emailRaw,
             )
@@ -30,7 +31,7 @@ final class EmailValidator {
         .mapError(errorMessage =>
           NonEmptyChain(
             InvalidFieldError(
-              "email",
+              FieldInfo.fromPathSegments("email"),
               s"Couldn't construct Email: [$emailRaw], error: [${errorMessage}]",
               emailRaw,
             )

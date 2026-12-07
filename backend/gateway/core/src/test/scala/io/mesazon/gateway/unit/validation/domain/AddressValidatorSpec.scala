@@ -27,13 +27,13 @@ class AddressValidatorSpec extends ZWordSpecBase, GatewayArbitraries, IronRefine
     addressValidator.validateAddressEntries(List(addressEntryRequestSmithy)).map(_.map(_.head))
 
   private val addressEntriesCombinationError = InvalidFieldError(
-    "addresses",
+    FieldInfo("/addresses"),
     "Addresses must be empty, exactly one ShippingAndBilling entry, or exactly one Shipping and one Billing entry",
     Seq.empty,
   )
 
   private val addressAllPartsEmptyError = InvalidFieldError(
-    "address",
+    FieldInfo("/addresses/0/address"),
     "At least one address field must be provided",
     Seq.empty,
   )
@@ -144,9 +144,17 @@ class AddressValidatorSpec extends ZWordSpecBase, GatewayArbitraries, IronRefine
           )
         ).zioValue.toEither.left.value.toNonEmptyList.toList shouldBe List(
           addressAllPartsEmptyError,
-          InvalidFieldError("addressLine2", nonEmptyTrimmedError, List(addressPartRawBlank)),
-          InvalidFieldError("city", nonEmptyTrimmedError, List(cityRawWhitespaceOnly)),
-          InvalidFieldError("postalCode", nonEmptyTrimmedError, List(postalCodeRawWhitespaceOnly)),
+          InvalidFieldError(
+            FieldInfo("/addresses/0/address/addressLine2"),
+            nonEmptyTrimmedError,
+            List(addressPartRawBlank),
+          ),
+          InvalidFieldError(FieldInfo("/addresses/0/address/city"), nonEmptyTrimmedError, List(cityRawWhitespaceOnly)),
+          InvalidFieldError(
+            FieldInfo("/addresses/0/address/postalCode"),
+            nonEmptyTrimmedError,
+            List(postalCodeRawWhitespaceOnly),
+          ),
         )
       }
 
@@ -166,11 +174,23 @@ class AddressValidatorSpec extends ZWordSpecBase, GatewayArbitraries, IronRefine
           )
         ).zioValue.toEither.left.value.toNonEmptyList.toList shouldBe List(
           addressAllPartsEmptyError,
-          InvalidFieldError("addressLine1", nonEmptyTrimmedError, List(addressPartRawBlank)),
-          InvalidFieldError("addressLine2", nonEmptyTrimmedError, List(addressPartRawBlank)),
-          InvalidFieldError("city", nonEmptyTrimmedError, List(addressPartRawBlank)),
-          InvalidFieldError("postalCode", nonEmptyTrimmedError, List(addressPartRawBlank)),
-          InvalidFieldError("country", nonEmptyTrimmedError, List(addressPartRawBlank)),
+          InvalidFieldError(
+            FieldInfo("/addresses/0/address/addressLine1"),
+            nonEmptyTrimmedError,
+            List(addressPartRawBlank),
+          ),
+          InvalidFieldError(
+            FieldInfo("/addresses/0/address/addressLine2"),
+            nonEmptyTrimmedError,
+            List(addressPartRawBlank),
+          ),
+          InvalidFieldError(FieldInfo("/addresses/0/address/city"), nonEmptyTrimmedError, List(addressPartRawBlank)),
+          InvalidFieldError(
+            FieldInfo("/addresses/0/address/postalCode"),
+            nonEmptyTrimmedError,
+            List(addressPartRawBlank),
+          ),
+          InvalidFieldError(FieldInfo("/addresses/0/address/country"), nonEmptyTrimmedError, List(addressPartRawBlank)),
         )
       }
 
@@ -199,11 +219,23 @@ class AddressValidatorSpec extends ZWordSpecBase, GatewayArbitraries, IronRefine
             addressType = addressType.transformInto[smithy.AddressType],
           )
         ).zioValue.toEither.left.value.toNonEmptyList.toList shouldBe List(
-          InvalidFieldError("addressLine1", nonEmptyTrimmedError, List(addressLine1RawUntrimmed)),
-          InvalidFieldError("addressLine2", nonEmptyTrimmedError, List(addressLine2RawUntrimmed)),
-          InvalidFieldError("city", nonEmptyTrimmedError, List(cityRawUntrimmed)),
-          InvalidFieldError("postalCode", nonEmptyTrimmedError, List(postalCodeRawUntrimmed)),
-          InvalidFieldError("country", nonEmptyTrimmedError, List(countryRawUntrimmed)),
+          InvalidFieldError(
+            FieldInfo("/addresses/0/address/addressLine1"),
+            nonEmptyTrimmedError,
+            List(addressLine1RawUntrimmed),
+          ),
+          InvalidFieldError(
+            FieldInfo("/addresses/0/address/addressLine2"),
+            nonEmptyTrimmedError,
+            List(addressLine2RawUntrimmed),
+          ),
+          InvalidFieldError(FieldInfo("/addresses/0/address/city"), nonEmptyTrimmedError, List(cityRawUntrimmed)),
+          InvalidFieldError(
+            FieldInfo("/addresses/0/address/postalCode"),
+            nonEmptyTrimmedError,
+            List(postalCodeRawUntrimmed),
+          ),
+          InvalidFieldError(FieldInfo("/addresses/0/address/country"), nonEmptyTrimmedError, List(countryRawUntrimmed)),
         )
       }
 
@@ -223,11 +255,27 @@ class AddressValidatorSpec extends ZWordSpecBase, GatewayArbitraries, IronRefine
             addressType = addressType.transformInto[smithy.AddressType],
           )
         ).zioValue.toEither.left.value.toNonEmptyList.toList shouldBe List(
-          InvalidFieldError("addressLine1", nonEmptyTrimmedError, List(addressPartRawTooLong)),
-          InvalidFieldError("addressLine2", nonEmptyTrimmedError, List(addressPartRawTooLong)),
-          InvalidFieldError("city", nonEmptyTrimmedError, List(addressPartRawTooLong)),
-          InvalidFieldError("postalCode", nonEmptyTrimmedError, List(addressPartRawTooLong)),
-          InvalidFieldError("country", nonEmptyTrimmedError, List(addressPartRawTooLong)),
+          InvalidFieldError(
+            FieldInfo("/addresses/0/address/addressLine1"),
+            nonEmptyTrimmedError,
+            List(addressPartRawTooLong),
+          ),
+          InvalidFieldError(
+            FieldInfo("/addresses/0/address/addressLine2"),
+            nonEmptyTrimmedError,
+            List(addressPartRawTooLong),
+          ),
+          InvalidFieldError(FieldInfo("/addresses/0/address/city"), nonEmptyTrimmedError, List(addressPartRawTooLong)),
+          InvalidFieldError(
+            FieldInfo("/addresses/0/address/postalCode"),
+            nonEmptyTrimmedError,
+            List(addressPartRawTooLong),
+          ),
+          InvalidFieldError(
+            FieldInfo("/addresses/0/address/country"),
+            nonEmptyTrimmedError,
+            List(addressPartRawTooLong),
+          ),
         )
       }
 
@@ -250,7 +298,42 @@ class AddressValidatorSpec extends ZWordSpecBase, GatewayArbitraries, IronRefine
             addressType = addressType.transformInto[smithy.AddressType],
           )
         ).zioValue.toEither.left.value.toNonEmptyList.toList shouldBe List(
-          InvalidFieldError("addressLine2", nonEmptyTrimmedError, List(addressPartRawBlank))
+          InvalidFieldError(
+            FieldInfo("/addresses/0/address/addressLine2"),
+            nonEmptyTrimmedError,
+            List(addressPartRawBlank),
+          )
+        )
+      }
+
+      "report the second address's invalid city at /addresses/1/address/city" in {
+        val addressEntryRequestShippingSmithy =
+          AddressEntry(address = arbitrarySample[Address], addressType = AddressType.Shipping)
+            .transformInto[smithy.AddressEntryRequest]
+        val addressEntryRequestBillingSmithy =
+          AddressEntry(address = arbitrarySample[Address], addressType = AddressType.Billing)
+            .transformInto[smithy.AddressEntryRequest]
+
+        addressValidator
+          .validateAddressEntries(
+            List(
+              addressEntryRequestShippingSmithy,
+              addressEntryRequestBillingSmithy.copy(address =
+                addressEntryRequestBillingSmithy.address.copy(city = Some(addressPartRawBlank))
+              ),
+            )
+          )
+          .zioValue
+          .toEither
+          .left
+          .value
+          .toNonEmptyList
+          .toList shouldBe List(
+          InvalidFieldError(
+            FieldInfo("/addresses/1/address/city"),
+            nonEmptyTrimmedError,
+            List(addressPartRawBlank),
+          )
         )
       }
 

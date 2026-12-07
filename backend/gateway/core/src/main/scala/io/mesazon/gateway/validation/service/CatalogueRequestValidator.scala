@@ -19,12 +19,14 @@ final class CatalogueRequestValidator(
     InvalidFieldError,
     Map[CatalogueItemVariantAttributeName, CatalogueItemVariantAttributeValue],
   ] =
-    attributesRaw.toList.traverse { case (nameRaw, valueRaw) =>
-      (
-        validateRequiredField("attributeName", nameRaw, CatalogueItemVariantAttributeName.either),
-        validateRequiredField("attributeValue", valueRaw, CatalogueItemVariantAttributeValue.either),
-      ).mapN((_, _))
-    }
+    prependPathSegments("attributes")(
+      attributesRaw.toList.traverse { case (nameRaw, valueRaw) =>
+        (
+          validateRequiredField(nameRaw, nameRaw, CatalogueItemVariantAttributeName.either),
+          validateRequiredField(nameRaw, valueRaw, CatalogueItemVariantAttributeValue.either),
+        ).mapN((_, _))
+      }
+    )
       .map(_.toMap)
 
   private def validatePrice(
@@ -32,17 +34,7 @@ final class CatalogueRequestValidator(
   ): UIO[ValidatedNec[InvalidFieldError, CatalogueItemVariantPrice]] =
     priceValidator
       .validate((amountRaw = priceSmithy.amount, currency = priceSmithy.currency.transformInto[Currency]))
-      .map(
-        _.leftMap(errors =>
-          NonEmptyChain.one(
-            InvalidFieldError(
-              "price",
-              s"Failed with invalid fields ${errors.toNonEmptyList.toList.mkString("[", ", ", "]")}",
-              List(priceSmithy.amount.toString, priceSmithy.currency.stringValue),
-            )
-          )
-        ).map(CatalogueItemVariantPrice.apply)
-      )
+      .map(prependPathSegments("price")(_).map(CatalogueItemVariantPrice.apply))
 
   private def validateOptionalPrice(
       priceSmithy: Option[smithy.CatalogueItemVariantPrice]
@@ -64,42 +56,50 @@ final class CatalogueRequestValidator(
   private def validateSaleUnit(
       saleUnitSmithy: smithy.CatalogueItemVariantSaleUnit
   ): ValidatedNec[InvalidFieldError, CatalogueItemVariantSaleUnit] =
-    (
-      validateRequiredField(
-        "quantity",
-        saleUnitSmithy.quantity.value,
-        CatalogueItemVariantQuantityValue.either,
-      ).map(value =>
-        CatalogueItemVariantQuantity(
-          value,
-          saleUnitSmithy.quantity.unit.transformInto[CatalogueItemVariantUnit],
-        )
-      ),
-      saleUnitSmithy.perUnit.traverse(perUnitSmithy =>
-        validateRequiredField(
-          "perUnit",
-          perUnitSmithy.value,
-          CatalogueItemVariantPerUnitValue.either,
-        ).map(value =>
-          CatalogueItemVariantPerUnit(
-            value,
-            perUnitSmithy.unit.transformInto[CatalogueItemVariantUnit.PerUnit],
+    prependPathSegments("sellingUnit")(
+      (
+        prependPathSegments("quantity")(
+          validateRequiredField(
+            "value",
+            saleUnitSmithy.quantity.value,
+            CatalogueItemVariantQuantityValue.either,
           )
-        )
-      ),
-      saleUnitSmithy.unitSize.traverse(unitSizeSmithy =>
-        validateRequiredField(
-          "unitSize",
-          unitSizeSmithy.value,
-          CatalogueItemVariantUnitSizeValue.either,
         ).map(value =>
-          CatalogueItemVariantUnitSize(
+          CatalogueItemVariantQuantity(
             value,
-            unitSizeSmithy.unit.transformInto[CatalogueItemVariantUnit.UnitSize],
+            saleUnitSmithy.quantity.unit.transformInto[CatalogueItemVariantUnit],
           )
-        )
-      ),
-    ).mapN(CatalogueItemVariantSaleUnit.apply)
+        ),
+        saleUnitSmithy.perUnit.traverse(perUnitSmithy =>
+          prependPathSegments("perUnit")(
+            validateRequiredField(
+              "value",
+              perUnitSmithy.value,
+              CatalogueItemVariantPerUnitValue.either,
+            )
+          ).map(value =>
+            CatalogueItemVariantPerUnit(
+              value,
+              perUnitSmithy.unit.transformInto[CatalogueItemVariantUnit.PerUnit],
+            )
+          )
+        ),
+        saleUnitSmithy.unitSize.traverse(unitSizeSmithy =>
+          prependPathSegments("unitSize")(
+            validateRequiredField(
+              "value",
+              unitSizeSmithy.value,
+              CatalogueItemVariantUnitSizeValue.either,
+            )
+          ).map(value =>
+            CatalogueItemVariantUnitSize(
+              value,
+              unitSizeSmithy.unit.transformInto[CatalogueItemVariantUnit.UnitSize],
+            )
+          )
+        ),
+      ).mapN(CatalogueItemVariantSaleUnit.apply)
+    )
 
   private def validateVariantInsert(
       variantSmithy: smithy.CatalogueItemVariantInsert
@@ -115,18 +115,10 @@ final class CatalogueRequestValidator(
       ).mapN(CatalogueItemVariantInsert.apply)
     )
 
-  private def validateVariantInserts(
-      variantsSmithy: List[smithy.CatalogueItemVariantInsert]
-  ): UIO[ValidatedNec[InvalidFieldError, List[CatalogueItemVariantInsert]]] =
-    validateAllNested("variant", variantsSmithy)(validateVariantInsert)
-
   private def validateItemPost(
       requestSmithy: smithy.CatalogueItemPostRequest
   ): UIO[ValidatedNec[InvalidFieldError, CatalogueItemPostRequest]] =
-    validateNonEmptyNested(
-      "variant",
-      requestSmithy.variants,
-    )(validateVariantInsert).map(variants =>
+    validateAllNonEmpty("variants", requestSmithy.variants)(validateVariantInsert).map(variants =>
       (
         validateRequiredField("name", requestSmithy.name, CatalogueItemName.either),
         validateOptionalField("description", requestSmithy.description, CatalogueItemDescription.either),
@@ -159,7 +151,7 @@ final class CatalogueRequestValidator(
       requestSmithy: smithy.CatalogueItemBatchPostRequest
   ): IO[ServiceError.BadRequestError.ValidationError, CatalogueItemBatchPostRequest] =
     toValidatedRequestIO(
-      validateNonEmptyNested("catalogueItem", requestSmithy.catalogueItems)(validateItemPost)
+      validateAllNonEmpty("catalogueItems", requestSmithy.catalogueItems)(validateItemPost)
         .map(_.map(CatalogueItemBatchPostRequest.apply))
     )
 
@@ -168,8 +160,8 @@ final class CatalogueRequestValidator(
   ): IO[ServiceError.BadRequestError.ValidationError, CatalogueItemPutRequest] =
     toValidatedRequestIO(
       for {
-        variantsUpdate <- validateAllNested("variant", requestSmithy.variantsUpdate)(validateVariantUpdate)
-        variantsInsert <- validateVariantInserts(requestSmithy.variantsInsert)
+        variantsUpdate <- validateAll("variantsUpdate", requestSmithy.variantsUpdate)(validateVariantUpdate)
+        variantsInsert <- validateAll("variantsInsert", requestSmithy.variantsInsert)(validateVariantInsert)
       } yield (
         validateOptionalField("name", requestSmithy.name, CatalogueItemName.either),
         validateNullableField("description", requestSmithy.description, CatalogueItemDescription.either),
@@ -191,7 +183,7 @@ final class CatalogueRequestValidator(
           (inputSmithy.label, inputSmithy.catalogueItemID) match {
             case (Some(_), None) =>
               InvalidFieldError(
-                "catalogueItemID",
+                FieldInfo.fromPathSegments("catalogueItemID"),
                 "Catalogue item ID must be provided when a label is provided",
                 Seq.empty,
               ).invalidNec
@@ -203,9 +195,21 @@ final class CatalogueRequestValidator(
           else
             NonEmptyChain
               .of(
-                InvalidFieldError("name", "At least one of name, sku or label must be provided", Seq.empty),
-                InvalidFieldError("sku", "At least one of name, sku or label must be provided", Seq.empty),
-                InvalidFieldError("label", "At least one of name, sku or label must be provided", Seq.empty),
+                InvalidFieldError(
+                  FieldInfo.fromPathSegments("name"),
+                  "At least one of name, sku or label must be provided",
+                  Seq.empty,
+                ),
+                InvalidFieldError(
+                  FieldInfo.fromPathSegments("sku"),
+                  "At least one of name, sku or label must be provided",
+                  Seq.empty,
+                ),
+                InvalidFieldError(
+                  FieldInfo.fromPathSegments("label"),
+                  "At least one of name, sku or label must be provided",
+                  Seq.empty,
+                ),
               )
               .invalid
         }

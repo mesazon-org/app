@@ -47,7 +47,7 @@ object FileScanner {
             ServiceError.BadRequestError.ValidationError(
               Seq(
                 ServiceError.BadRequestError.InvalidFieldError(
-                  FileNameDeclaredField,
+                  FieldInfo.fromPathSegments(FileNameDeclaredField),
                   "File name declaration must contain an extension",
                   fileName,
                 )
@@ -60,7 +60,7 @@ object FileScanner {
             ServiceError.BadRequestError.ValidationError(
               Seq(
                 ServiceError.BadRequestError.InvalidFieldError(
-                  FileNameDeclaredField,
+                  FieldInfo.fromPathSegments(FileNameDeclaredField),
                   s"File name declaration has unsupported extension [$fileExtension]",
                   fileName,
                 )
@@ -128,7 +128,7 @@ object FileScanner {
             ServiceError.BadRequestError.ValidationError(
               Seq(
                 ServiceError.BadRequestError.InvalidFieldError(
-                  FileNameDeclaredField,
+                  FieldInfo.fromPathSegments(FileNameDeclaredField),
                   s"File name declaration does not match detected media type [$mimeTypeDetected]",
                   fileNameDeclared,
                 )

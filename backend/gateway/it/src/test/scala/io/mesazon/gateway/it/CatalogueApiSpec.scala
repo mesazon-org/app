@@ -181,7 +181,9 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           )
 
           _ = catalogueItemPostResponse.code shouldBe StatusCode.BadRequest
-          _ = catalogueItemPostResponse.body.left.value shouldBe smithy.ValidationError(fields = List("variant"))
+          _ = catalogueItemPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/variants"))
+          )
 
           catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
           catalogueItemVariantRowsAll <- postgresClient.executeQuery(
@@ -216,11 +218,10 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           catalogueItemVariantInsert = arbitrarySample[CatalogueItemVariantInsert]
             .transformInto[smithy.CatalogueItemVariantInsert]
-            .copy(sku = Some(""))
           catalogueItemPostRequest = smithy.CatalogueItemPostRequest(
             name = "",
             description = arbitrarySample[Option[CatalogueItemDescription]].map(_.value),
-            variants = List(catalogueItemVariantInsert),
+            variants = List(catalogueItemVariantInsert, catalogueItemVariantInsert.copy(sku = Some(""))),
           )
 
           accessJwt <- jwtService.generateAccessToken(userDetailsRow.userID)
@@ -232,8 +233,8 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           )
 
           _ = catalogueItemPostResponse.code shouldBe StatusCode.BadRequest
-          _ = catalogueItemPostResponse.body.left.value shouldBe smithy.ValidationError(fields =
-            List("name", "variant")
+          _ = catalogueItemPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/name"), smithy.InvalidField(path = "/variants/1/sku"))
           )
 
           catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
@@ -614,7 +615,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = catalogueItemBatchPostResponse.code shouldBe StatusCode.BadRequest
           _ = catalogueItemBatchPostResponse.body.left.value shouldBe smithy.ValidationError(
-            fields = List("catalogueItem")
+            invalidFields = List(smithy.InvalidField(path = "/catalogueItems"))
           )
 
           catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
@@ -656,7 +657,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
           catalogueItemPostRequestInvalid2 = smithy.CatalogueItemPostRequest(
             name = arbitrarySample[CatalogueItemName].value,
             description = arbitrarySample[Option[CatalogueItemDescription]].map(_.value),
-            variants = List(catalogueItemVariantInsertInvalid),
+            variants = List(arbitrarySample[smithy.CatalogueItemVariantInsert], catalogueItemVariantInsertInvalid),
           )
           catalogueItemBatchPostRequest = smithy.CatalogueItemBatchPostRequest(
             catalogueItems = List(
@@ -677,7 +678,10 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = catalogueItemBatchPostResponse.code shouldBe StatusCode.BadRequest
           _ = catalogueItemBatchPostResponse.body.left.value shouldBe smithy.ValidationError(
-            fields = List("catalogueItem", "catalogueItem")
+            invalidFields = List(
+              smithy.InvalidField(path = "/catalogueItems/1/name"),
+              smithy.InvalidField(path = "/catalogueItems/3/variants/1/sku"),
+            )
           )
 
           catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
@@ -1328,7 +1332,18 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = catalogueItemPutResponse.code shouldBe StatusCode.BadRequest
           _ = catalogueItemPutResponse.body.left.value shouldBe smithy.ValidationError(
-            fields = List("name", "description", "variant", "variant")
+            invalidFields = List(
+              smithy.InvalidField(path = "/name"),
+              smithy.InvalidField(path = "/description"),
+              smithy.InvalidField(path = "/variantsUpdate/0/sku"),
+              smithy.InvalidField(path = "/variantsUpdate/0/label"),
+              smithy.InvalidField(path = "/variantsUpdate/0/description"),
+              smithy.InvalidField(path = "/variantsUpdate/0/attributes/"),
+              smithy.InvalidField(path = "/variantsUpdate/0/attributes/"),
+              smithy.InvalidField(path = "/variantsUpdate/0/price/amount"),
+              smithy.InvalidField(path = "/variantsUpdate/0/sellingUnit/quantity/value"),
+              smithy.InvalidField(path = "/variantsInsert/0/sku"),
+            )
           )
 
           catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
@@ -4022,7 +4037,11 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = catalogueItemUniquenessGetResponse.code shouldBe StatusCode.BadRequest
           _ = catalogueItemUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(
-            fields = List("name", "sku", "label")
+            invalidFields = List(
+              smithy.InvalidField(path = "/name"),
+              smithy.InvalidField(path = "/sku"),
+              smithy.InvalidField(path = "/label"),
+            )
           )
 
           catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
@@ -4073,7 +4092,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = catalogueItemUniquenessGetResponse.code shouldBe StatusCode.BadRequest
           _ = catalogueItemUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(
-            fields = List("name", "sku")
+            invalidFields = List(smithy.InvalidField(path = "/name"), smithy.InvalidField(path = "/sku"))
           )
 
           catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)
@@ -4121,7 +4140,7 @@ class CatalogueApiSpec(dockerComposeContainer: => DockerComposeContainer)
 
           _ = catalogueItemUniquenessGetResponse.code shouldBe StatusCode.BadRequest
           _ = catalogueItemUniquenessGetResponse.body.left.value shouldBe smithy.ValidationError(
-            fields = List("catalogueItemID")
+            invalidFields = List(smithy.InvalidField(path = "/catalogueItemID"))
           )
 
           catalogueItemRowsAll        <- postgresClient.executeQuery(catalogueQueries.getAllCatalogueItemRowsTesting)

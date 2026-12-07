@@ -208,7 +208,7 @@ class UserManagementServiceSpec
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
               InvalidFieldError(
-                "fullName",
+                FieldInfo("/fullName"),
                 "Should not have leading or trailing whitespaces & Should have a minimum length of 1 & Should have a maximum length of 255",
                 List(" name "),
               )
@@ -1183,12 +1183,12 @@ class UserManagementServiceSpec
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
               InvalidFieldError(
-                "phoneCountryCode",
+                FieldInfo("/phoneNumber/phoneCountryCode"),
                 "PhoneRegion is not supported, phoneCountryCode: [+123], phoneNationalNumber: [12345678], supportedPhoneRegions: [GB,CY], error: [None]",
                 List("+123"),
               ),
               InvalidFieldError(
-                "phoneNationalNumber",
+                FieldInfo("/phoneNumber/phoneNationalNumber"),
                 "PhoneNationalNumber could not be validated due to phone region is not supported, phoneCountryCode: [+123], phoneNationalNumber: [12345678], supportedPhoneRegions: [GB,CY], error: [None]",
                 List("12345678"),
               ),
@@ -1324,7 +1324,7 @@ class UserManagementServiceSpec
             _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
               invalidFields = List(
                 InvalidFieldError(
-                  "phoneNumber",
+                  FieldInfo("/phoneNumber"),
                   "The phone number is already on this account",
                   Seq(userManagementUserPhoneNumberPutRequest.phoneNumber.phoneNumberE164.value),
                 )
@@ -2261,7 +2261,7 @@ class UserManagementServiceSpec
 
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
+              InvalidFieldError(FieldInfo("/otp"), "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
             )
           )
         } yield ()
@@ -3442,7 +3442,7 @@ class UserManagementServiceSpec
           serviceError = userManagementUserArchiveVerifyPutResult.left.value
 
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
-            invalidFields = List(InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("<redacted>")))
+            invalidFields = List(InvalidFieldError(FieldInfo("/otp"), "Should match ^[A-Z0-9]{6}$", List("<redacted>")))
           )
         } yield ()
       }
@@ -4352,7 +4352,7 @@ class UserManagementServiceSpec
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
               InvalidFieldError(
-                "passwordNew",
+                FieldInfo("/passwordNew"),
                 "Should match ^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%#*^,?)(&._-])[A-Za-z\\d@$!%#*^,?)(&._-]{8,72}$",
                 List("<redacted>"),
               )

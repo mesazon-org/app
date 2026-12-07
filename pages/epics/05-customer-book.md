@@ -39,7 +39,7 @@ Every request in this epic names the organization it applies to, and only touche
 
 1. Every request needs a signed-in person who has finished personal onboarding, and who belongs to the organization named in the request.
 2. Reading is open to any user of the organization. Adding, changing, archiving and managing contacts are limited to owners and admins.
-3. When a request contains several problems at once, all of them are reported together rather than one at a time, and each is tied to the exact entry that caused it — including the position of a contact inside a business.
+3. When a request contains several problems at once, all of them are reported together rather than one at a time, and each is tied to the exact entry that caused it — including the position of a contact inside a business — by its [field path]({{ site.baseurl }}{% link error-responses.md %}#field-paths).
 4. Adding several customers at once is all-or-nothing. If any one of them fails, none of them are stored.
 5. A missing, invalid, or expired access token is refused with the same error code used everywhere else in the product for a rejected access token.
 
@@ -101,7 +101,7 @@ Unlike the earlier epics, these steps are not a single journey. They are the sta
 | 3. User adds several customers at once | - All are stored together or none are |
 | 4. User adds a customer whose name is already taken by an active customer of the same kind | - Rejected as a conflict, naming what clashed - A person and a business may share a name; only same-kind clashes are refused |
 | 5. User gives two contacts at the same business the same email or phone number | - Accepted - Contacts may share email and phone values, leave them blank, or have neither |
-| 6. User submits several bad entries at once | - Every problem is reported together - Each is tied to the entry that caused it, including which contact inside which business |
+| 6. User submits several bad entries at once | - Every problem is reported together - Each is tied to the entry that caused it, including which contact inside which business (non-functional rule 3) |
 | 7. User leaves the contact lists empty | - Accepted. The customer simply has no recorded contact details |
 | 8. Someone with the ordinary user role tries to add a customer | - Rejected. Reading is open to everyone; changing is not |
 | 9. User adds a customer with one address for both shipping and billing, or a shipping address and a billing address, where each address has at least one non-empty text field | - Every address is stored with its type - None is marked as a default - An empty list is accepted; the customer simply has no recorded address |
@@ -245,7 +245,7 @@ Adding one person or one business returns only the new customer's identifier. A 
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - One or more fields are invalid, reported together with the entry each belongs to |
+| 400 | `VALIDATION_ERROR` | - One or more fields are invalid, reported together - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - A language other than `en`, `el` or `ru`, including `EN` or `en-GB`; rejected before other field errors are reported |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes - The organization is archived |
@@ -502,7 +502,7 @@ Response is empty. A successful change answers with nothing but a success status
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - One or more fields are invalid - A contact ID is duplicated or appears in both the update and archive lists |
+| 400 | `VALIDATION_ERROR` | - One or more fields are invalid - A contact ID is duplicated or appears in both the update and archive lists - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - A language other than `en`, `el` or `ru`, including `EN` or `en-GB`; rejected before other field errors are reported |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes - The organization is archived |
@@ -580,7 +580,7 @@ Response is empty.
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - One or more contacts are invalid - A contact ID is duplicated or appears in both the update and archive lists |
+| 400 | `VALIDATION_ERROR` | - One or more contacts are invalid - A contact ID is duplicated or appears in both the update and archive lists - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - A language other than `en`, `el` or `ru`, including `EN` or `en-GB`; rejected before other field errors are reported |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The person's role does not allow changes - The organization is archived |
@@ -703,7 +703,7 @@ Nothing changes and the check reserves nothing.
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - The customer kind is not `Individual` or `Business` |
-| 400 | `VALIDATION_ERROR` | - Neither a name nor a contact full name was sent, with both named; a name was sent without the customer kind; a customer kind was sent without a name; a contact full name was sent without the customer identifier; a contact identifier was sent without a contact full name; or the name or contact full name is invalid |
+| 400 | `VALIDATION_ERROR` | - Neither a name nor a contact full name was sent, with both named; a name was sent without the customer kind; a customer kind was sent without a name; a contact full name was sent without the customer identifier; a contact identifier was sent without a contact full name; or the name or contact full name is invalid - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
 | 403 | `FORBIDDEN_ERROR` | - Personal onboarding is not finished - The organization is archived |
 | 500 | `INTERNAL_SERVER_ERROR` | - The person does not belong to the organization - Unexpected error |

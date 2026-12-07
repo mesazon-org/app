@@ -49,7 +49,7 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
 
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("fullName", nonEmptyTrimmedError, List(""))
+              InvalidFieldError(FieldInfo("/fullName"), nonEmptyTrimmedError, List(""))
             )
           )
         } yield ()
@@ -90,12 +90,12 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
               InvalidFieldError(
-                "phoneCountryCode",
+                FieldInfo("/phoneNumber/phoneCountryCode"),
                 "PhoneRegion is not supported, phoneCountryCode: [+123], phoneNationalNumber: [12345678], supportedPhoneRegions: [CY,GB], error: [None]",
                 List("+123"),
               ),
               InvalidFieldError(
-                "phoneNationalNumber",
+                FieldInfo("/phoneNumber/phoneNationalNumber"),
                 "PhoneNationalNumber could not be validated due to phone region is not supported, phoneCountryCode: [+123], phoneNationalNumber: [12345678], supportedPhoneRegions: [CY,GB], error: [None]",
                 List("12345678"),
               ),
@@ -140,7 +140,7 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
 
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
+              InvalidFieldError(FieldInfo("/otp"), "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
             )
           )
           _ = serviceError.message should not include "invalid-otp"
@@ -183,7 +183,7 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
 
           _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
             invalidFields = List(
-              InvalidFieldError("otp", "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
+              InvalidFieldError(FieldInfo("/otp"), "Should match ^[A-Z0-9]{6}$", List("<redacted>"))
             )
           )
           _ = serviceError.message should not include "invalid-otp"
@@ -224,8 +224,8 @@ class UserManagementRequestValidatorSpec extends ZWordSpecBase, UserManagementSm
 
             _ = serviceError shouldBe ServiceError.BadRequestError.ValidationError(
               invalidFields = List(
-                InvalidFieldError("passwordOld", passwordError, List("<redacted>")),
-                InvalidFieldError("passwordNew", passwordError, List("<redacted>")),
+                InvalidFieldError(FieldInfo("/passwordOld"), passwordError, List("<redacted>")),
+                InvalidFieldError(FieldInfo("/passwordNew"), passwordError, List("<redacted>")),
               )
             )
             _ = serviceError.message should not include "old-short"

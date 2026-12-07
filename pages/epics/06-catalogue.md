@@ -172,7 +172,7 @@ Only item identifiers are returned. Variant identifiers are available when the i
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | A batch is empty, or one or more fields are invalid; all validation problems are returned together |
+| 400 | `VALIDATION_ERROR` | A batch is empty, or one or more fields are invalid; all validation problems are returned together, listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 400 | `BAD_REQUEST_ERROR` | The organization is missing, a required selling unit is missing, or the currency is not an exact supported code |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
 | 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete or the person's role cannot add items. The organization is archived |
@@ -442,7 +442,7 @@ Response is empty.
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | One or more item or variant fields are invalid; all such problems are returned together |
+| 400 | `VALIDATION_ERROR` | One or more item or variant fields are invalid; all such problems are returned together, listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 400 | `BAD_REQUEST_ERROR` | The organization is missing, a required selling unit is missing, or a currency or status value is invalid |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
 | 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete or the person's role cannot update items. The organization is archived |
@@ -657,7 +657,7 @@ Nothing changes and no name, SKU or label is reserved.
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | None of name, SKU and label was supplied, with all three named; a supplied name, SKU or label is invalid; or a label was supplied without an item identifier |
+| 400 | `VALIDATION_ERROR` | None of name, SKU and label was supplied, with all three named; a supplied name, SKU or label is invalid; or a label was supplied without an item identifier; the failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 400 | `BAD_REQUEST_ERROR` | The organization is missing. A malformed item or variant identifier is refused with 400 but without this code ([gap 15](#15-unreadable-request-values-lack-the-bad-request-code)) |
 | 401 | `UNAUTHORIZED_ERROR` | The access token is missing, invalid, or expired |
 | 403 | `FORBIDDEN_ERROR` | Personal onboarding is incomplete. The organization is archived |

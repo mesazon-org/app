@@ -52,7 +52,7 @@ class WahaPhoneNumberDomainValidatorSpec extends ZWordSpecBase {
       wahaPhoneNumberDomainValidator.validate(wahaPhoneNumberIncorrect).zioValue shouldBe NonEmptyChain
         .one(
           InvalidFieldError(
-            "wahaPhoneNumber",
+            FieldInfo(""),
             "Failed waha phone number validation, wahaPhoneNumber: [123], error: [None]",
             wahaPhoneNumberIncorrect.value,
           )

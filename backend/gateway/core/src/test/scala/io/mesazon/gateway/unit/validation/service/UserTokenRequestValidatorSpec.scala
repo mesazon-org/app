@@ -34,7 +34,7 @@ class UserTokenRequestValidatorSpec extends ZWordSpecBase, UserTokenSmithyArbitr
         ServiceError.BadRequestError.ValidationError(
           invalidFields = List(
             InvalidFieldError(
-              "refreshToken",
+              FieldInfo("/refreshToken"),
               "Should not have leading or trailing whitespaces & Should have a minimum length of 1",
               List("<redacted>"),
             )

@@ -30,7 +30,7 @@ final class PhoneNumberDomainValidator(
       .mapError(errorMessage =>
         NonEmptyChain(
           InvalidFieldError(
-            "phoneCountryCode",
+            FieldInfo.fromPathSegments("phoneCountryCode"),
             invalidFieldErrorMessage(
               "PhoneCountryCode could not be construct",
               phoneNumberRaw.phoneCountryCodeRaw,
@@ -41,7 +41,7 @@ final class PhoneNumberDomainValidator(
             phoneNumberRaw.phoneCountryCodeRaw,
           ),
           InvalidFieldError(
-            "phoneNationalNumber",
+            FieldInfo.fromPathSegments("phoneNationalNumber"),
             invalidFieldErrorMessage(
               "PhoneNationalNumber could not be validated due to phone country code parse failure",
               phoneNumberRaw.phoneCountryCodeRaw,
@@ -64,7 +64,7 @@ final class PhoneNumberDomainValidator(
         ) *> ZIO.succeed(
           NonEmptyChain(
             InvalidFieldError(
-              "phoneNationalNumber",
+              FieldInfo.fromPathSegments("phoneNationalNumber"),
               invalidFieldErrorMessage(
                 "PhoneNationalNumber with country code could not be parsed using phone number util",
                 phoneNumberRaw.phoneCountryCodeRaw,
@@ -84,7 +84,7 @@ final class PhoneNumberDomainValidator(
         ZIO.fail(
           NonEmptyChain(
             InvalidFieldError(
-              "phoneNationalNumber",
+              FieldInfo.fromPathSegments("phoneNationalNumber"),
               invalidFieldErrorMessage(
                 "PhoneNationalNumber could not be validated using phoneNumberUtil",
                 phoneNumberRaw.phoneCountryCodeRaw,
@@ -100,7 +100,7 @@ final class PhoneNumberDomainValidator(
       .mapError(errorMessage =>
         NonEmptyChain(
           InvalidFieldError(
-            "phoneNationalNumber",
+            FieldInfo.fromPathSegments("phoneNationalNumber"),
             invalidFieldErrorMessage(
               "PhoneNationalNumber could not be construct",
               phoneNumberRaw.phoneCountryCodeRaw,
@@ -117,7 +117,7 @@ final class PhoneNumberDomainValidator(
       .mapError(error =>
         NonEmptyChain(
           InvalidFieldError(
-            "phoneNationalNumber",
+            FieldInfo.fromPathSegments("phoneNationalNumber"),
             invalidFieldErrorMessage(
               "PhoneNationalNumber failed to getNationalSignificantNumber",
               phoneNumberRaw.phoneCountryCodeRaw,
@@ -134,7 +134,7 @@ final class PhoneNumberDomainValidator(
       .mapError(errorMessage =>
         NonEmptyChain(
           InvalidFieldError(
-            "phoneNationalNumber",
+            FieldInfo.fromPathSegments("phoneNationalNumber"),
             invalidFieldErrorMessage(
               "PhoneNationalNumber could not be construct",
               phoneNumberRaw.phoneCountryCodeRaw,
@@ -151,7 +151,7 @@ final class PhoneNumberDomainValidator(
       .mapError(error =>
         NonEmptyChain(
           InvalidFieldError(
-            "phoneNationalNumber",
+            FieldInfo.fromPathSegments("phoneNationalNumber"),
             invalidFieldErrorMessage(
               "PhoneNationalNumber failed to getRegionCodeForNumber",
               phoneNumberRaw.phoneCountryCodeRaw,
@@ -168,7 +168,7 @@ final class PhoneNumberDomainValidator(
       .mapError(errorMessage =>
         NonEmptyChain(
           InvalidFieldError(
-            "phoneCountryCode",
+            FieldInfo.fromPathSegments("phoneCountryCode"),
             invalidFieldErrorMessage(
               "PhoneRegion could not be construct",
               phoneNumberRaw.phoneCountryCodeRaw,
@@ -179,7 +179,7 @@ final class PhoneNumberDomainValidator(
             phoneNumberRaw.phoneCountryCodeRaw,
           ),
           InvalidFieldError(
-            "phoneNationalNumber",
+            FieldInfo.fromPathSegments("phoneNationalNumber"),
             invalidFieldErrorMessage(
               "PhoneNationalNumber could not be validated due to phone region parse failure",
               phoneNumberRaw.phoneCountryCodeRaw,
@@ -197,7 +197,7 @@ final class PhoneNumberDomainValidator(
         ZIO.fail(
           NonEmptyChain(
             InvalidFieldError(
-              "phoneCountryCode",
+              FieldInfo.fromPathSegments("phoneCountryCode"),
               invalidFieldErrorMessage(
                 "PhoneRegion is not supported",
                 phoneNumberRaw.phoneCountryCodeRaw,
@@ -207,7 +207,7 @@ final class PhoneNumberDomainValidator(
               phoneNumberRaw.phoneCountryCodeRaw,
             ),
             InvalidFieldError(
-              "phoneNationalNumber",
+              FieldInfo.fromPathSegments("phoneNationalNumber"),
               invalidFieldErrorMessage(
                 "PhoneNationalNumber could not be validated due to phone region is not supported",
                 phoneNumberRaw.phoneCountryCodeRaw,

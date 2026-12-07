@@ -26,14 +26,6 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
     )
     .zioValue
 
-  private def nestedError(fieldName: String, index: Int, errors: InvalidFieldError*): InvalidFieldError =
-    InvalidFieldError(
-      fieldName,
-      s"Failed with invalid fields ${errors.toList.mkString("[", ", ", "]")}",
-      Seq.empty,
-      index,
-    )
-
   private def validatedSaleUnit(
       requestSmithy: smithy.CatalogueItemPostRequest,
       saleUnitSmithy: smithy.CatalogueItemVariantSaleUnit,
@@ -144,38 +136,28 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
           )
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            nestedError(
-              "variant",
-              0,
-              InvalidFieldError(
-                "quantity",
-                CatalogueItemVariantQuantityValue.either(quantity).left.value,
-                List(quantity.toString),
-              ),
-              InvalidFieldError(
-                "perUnit",
-                CatalogueItemVariantPerUnitValue.either(perUnit).left.value,
-                List(perUnit.toString),
-              ),
-              InvalidFieldError(
-                "unitSize",
-                CatalogueItemVariantUnitSizeValue.either(unitSize).left.value,
-                List(unitSize.toString),
-              ),
-            )
+            InvalidFieldError(
+              FieldInfo("/variants/0/sellingUnit/quantity/value"),
+              CatalogueItemVariantQuantityValue.either(quantity).left.value,
+              List(quantity.toString),
+            ),
+            InvalidFieldError(
+              FieldInfo("/variants/0/sellingUnit/perUnit/value"),
+              CatalogueItemVariantPerUnitValue.either(perUnit).left.value,
+              List(perUnit.toString),
+            ),
+            InvalidFieldError(
+              FieldInfo("/variants/0/sellingUnit/unitSize/value"),
+              CatalogueItemVariantUnitSizeValue.either(unitSize).left.value,
+              List(unitSize.toString),
+            ),
           )
         )
       }
 
       "fail with a ValidationError containing item and variant fields in declaration order" in {
         val invalidPriceAmount = BigDecimal("-1")
-        val invalidPriceInner  = InvalidFieldError("amount", "Amount must be non-negative", List("-1"))
-        val invalidPrice       = InvalidFieldError(
-          "price",
-          s"Failed with invalid fields [$invalidPriceInner]",
-          List("-1", "EUR"),
-        )
-        val variant = arbitrarySample[smithy.CatalogueItemVariantInsert].copy(
+        val variant            = arbitrarySample[smithy.CatalogueItemVariantInsert].copy(
           sku = Some(""),
           label = Some(""),
           description = Some(""),
@@ -206,34 +188,88 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
         validator.validatedCatalogueItemPostRequest(requestSmithy).zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             List(
-              InvalidFieldError("name", invalidTextMessage, List("")),
-              InvalidFieldError("description", invalidTextMessage, List("")),
-              nestedError(
-                "variant",
-                0,
-                InvalidFieldError("sku", invalidTextMessage, List("")),
-                InvalidFieldError("label", invalidTextMessage, List("")),
-                InvalidFieldError("description", invalidTextMessage, List("")),
-                InvalidFieldError("attributeName", invalidTextMessage, List("")),
-                InvalidFieldError("attributeValue", invalidTextMessage, List("")),
-                invalidPrice,
-                InvalidFieldError(
-                  "quantity",
-                  CatalogueItemVariantQuantityValue.either(BigDecimal(0)).left.value,
-                  List("0"),
-                ),
-                InvalidFieldError(
-                  "perUnit",
-                  CatalogueItemVariantPerUnitValue.either(BigDecimal(100000)).left.value,
-                  List("100000"),
-                ),
-                InvalidFieldError(
-                  "unitSize",
-                  CatalogueItemVariantUnitSizeValue.either(BigDecimal(0)).left.value,
-                  List("0"),
-                ),
+              InvalidFieldError(FieldInfo("/name"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/description"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/variants/0/sku"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/variants/0/label"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/variants/0/description"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/variants/0/attributes/"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/variants/0/attributes/"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/variants/0/price/amount"), "Amount must be non-negative", List("-1")),
+              InvalidFieldError(
+                FieldInfo("/variants/0/sellingUnit/quantity/value"),
+                CatalogueItemVariantQuantityValue.either(BigDecimal(0)).left.value,
+                List("0"),
+              ),
+              InvalidFieldError(
+                FieldInfo("/variants/0/sellingUnit/perUnit/value"),
+                CatalogueItemVariantPerUnitValue.either(BigDecimal(100000)).left.value,
+                List("100000"),
+              ),
+              InvalidFieldError(
+                FieldInfo("/variants/0/sellingUnit/unitSize/value"),
+                CatalogueItemVariantUnitSizeValue.either(BigDecimal(0)).left.value,
+                List("0"),
               ),
             )
+          )
+      }
+
+      "report an attribute by its escaped name when its value is invalid" in {
+        val variant = arbitrarySample[smithy.CatalogueItemVariantInsert].copy(attributes = Map("a/b~c" -> ""))
+        val request = arbitrarySample[smithy.CatalogueItemPostRequest].copy(variants = List(variant))
+
+        validator.validatedCatalogueItemPostRequest(request).zioError shouldBe
+          ServiceError.BadRequestError.ValidationError(
+            List(InvalidFieldError(FieldInfo("/variants/0/attributes/a~1b~0c"), invalidTextMessage, List("")))
+          )
+      }
+
+      "report an attribute path twice when both its name and its value are invalid" in {
+        val attributeNameInvalid = " Colour"
+        val variant              =
+          arbitrarySample[smithy.CatalogueItemVariantInsert].copy(attributes = Map(attributeNameInvalid -> ""))
+        val request = arbitrarySample[smithy.CatalogueItemPostRequest].copy(variants = List(variant))
+
+        validator.validatedCatalogueItemPostRequest(request).zioError shouldBe
+          ServiceError.BadRequestError.ValidationError(
+            List(
+              InvalidFieldError(
+                FieldInfo("/variants/0/attributes/ Colour"),
+                invalidTextMessage,
+                List(attributeNameInvalid),
+              ),
+              InvalidFieldError(FieldInfo("/variants/0/attributes/ Colour"), invalidTextMessage, List("")),
+            )
+          )
+      }
+
+      "report /name and /variants/1/sku when adding an item with an empty name and a bad SKU on the second variant" in {
+        val variants = List(
+          arbitrarySample[smithy.CatalogueItemVariantInsert],
+          arbitrarySample[smithy.CatalogueItemVariantInsert].copy(sku = Some("")),
+        )
+        val request = arbitrarySample[smithy.CatalogueItemPostRequest].copy(name = "", variants = variants)
+
+        validator.validatedCatalogueItemPostRequest(request).zioError shouldBe
+          ServiceError.BadRequestError.ValidationError(
+            List(
+              InvalidFieldError(FieldInfo("/name"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/variants/1/sku"), invalidTextMessage, List("")),
+            )
+          )
+      }
+
+      "report /variants/1/attributes/Colour when the second variant's Colour attribute has an empty value" in {
+        val variants = List(
+          arbitrarySample[smithy.CatalogueItemVariantInsert],
+          arbitrarySample[smithy.CatalogueItemVariantInsert].copy(attributes = Map("Colour" -> "")),
+        )
+        val request = arbitrarySample[smithy.CatalogueItemPostRequest].copy(variants = variants)
+
+        validator.validatedCatalogueItemPostRequest(request).zioError shouldBe
+          ServiceError.BadRequestError.ValidationError(
+            List(InvalidFieldError(FieldInfo("/variants/1/attributes/Colour"), invalidTextMessage, List("")))
           )
       }
 
@@ -242,7 +278,9 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
 
         validator.validatedCatalogueItemPostRequest(request).zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
-            List(InvalidFieldError("variant", "At least one variant must be provided", Seq.empty))
+            List(
+              InvalidFieldError(FieldInfo("/variants"), "At least one entry must be provided in variants", Seq.empty)
+            )
           )
       }
     }
@@ -261,7 +299,51 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
           .validatedCatalogueItemBatchPostRequest(smithy.CatalogueItemBatchPostRequest(Nil))
           .zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
-            List(InvalidFieldError("catalogueItem", "At least one catalogueItem must be provided", Seq.empty))
+            List(
+              InvalidFieldError(
+                FieldInfo("/catalogueItems"),
+                "At least one entry must be provided in catalogueItems",
+                Seq.empty,
+              )
+            )
+          )
+      }
+
+      "report /catalogueItems/2/variants/0/sellingUnit/quantity/value when adding a batch where the third item's first variant has a bad quantity" in {
+        val validItem      = arbitrarySample[smithy.CatalogueItemPostRequest]
+        val variantInvalid = validItem.variants.head.copy(sellingUnit =
+          validItem.variants.head.sellingUnit
+            .copy(quantity = validItem.variants.head.sellingUnit.quantity.copy(value = BigDecimal(0)))
+        )
+        val request = smithy.CatalogueItemBatchPostRequest(
+          List(validItem, validItem, validItem.copy(variants = List(variantInvalid)))
+        )
+
+        validator.validatedCatalogueItemBatchPostRequest(request).zioError shouldBe
+          ServiceError.BadRequestError.ValidationError(
+            List(
+              InvalidFieldError(
+                FieldInfo("/catalogueItems/2/variants/0/sellingUnit/quantity/value"),
+                CatalogueItemVariantQuantityValue.either(BigDecimal(0)).left.value,
+                List("0"),
+              )
+            )
+          )
+      }
+
+      "report /catalogueItems/2/variants/1/sku when the third item's second variant has a bad SKU" in {
+        val validItem = arbitrarySample[smithy.CatalogueItemPostRequest]
+        val variants  = List(
+          arbitrarySample[smithy.CatalogueItemVariantInsert],
+          arbitrarySample[smithy.CatalogueItemVariantInsert].copy(sku = Some("")),
+        )
+        val request = smithy.CatalogueItemBatchPostRequest(
+          List(validItem, validItem, validItem.copy(variants = variants))
+        )
+
+        validator.validatedCatalogueItemBatchPostRequest(request).zioError shouldBe
+          ServiceError.BadRequestError.ValidationError(
+            List(InvalidFieldError(FieldInfo("/catalogueItems/2/variants/1/sku"), invalidTextMessage, List("")))
           )
       }
 
@@ -276,12 +358,8 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
         validator.validatedCatalogueItemBatchPostRequest(request).zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             List(
-              nestedError("catalogueItem", 1, InvalidFieldError("name", invalidTextMessage, List(""))),
-              nestedError(
-                "catalogueItem",
-                3,
-                nestedError("variant", 0, InvalidFieldError("sku", invalidTextMessage, List(""))),
-              ),
+              InvalidFieldError(FieldInfo("/catalogueItems/1/name"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/catalogueItems/3/variants/0/sku"), invalidTextMessage, List("")),
             )
           )
       }
@@ -340,6 +418,27 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
         }
       }
 
+      "report /variantsUpdate/1/sku and /variantsInsert/1/sku when the second updated and second inserted variants have bad SKUs" in {
+        val request = smithy.CatalogueItemPutRequest(
+          variantsUpdate = List(
+            arbitrarySample[smithy.CatalogueItemVariantUpdate],
+            arbitrarySample[smithy.CatalogueItemVariantUpdate].copy(sku = Some(Nullable.Value(""))),
+          ),
+          variantsInsert = List(
+            arbitrarySample[smithy.CatalogueItemVariantInsert],
+            arbitrarySample[smithy.CatalogueItemVariantInsert].copy(sku = Some("")),
+          ),
+        )
+
+        validator.validatedCatalogueItemPutRequest(request).zioError shouldBe
+          ServiceError.BadRequestError.ValidationError(
+            List(
+              InvalidFieldError(FieldInfo("/variantsUpdate/1/sku"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/variantsInsert/1/sku"), invalidTextMessage, List("")),
+            )
+          )
+      }
+
       "fail with a ValidationError containing every fallible update field" in {
         val variant = arbitrarySample[smithy.CatalogueItemVariantUpdate].copy(
           sku = Some(Nullable.Value("")),
@@ -362,29 +461,24 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
           variantsUpdate = List(variant),
           variantsInsert = List(arbitrarySample[smithy.CatalogueItemVariantInsert].copy(sku = Some(""))),
         )
-        val invalidPriceInner = InvalidFieldError("amount", "Amount must be non-negative", List("-1"))
 
         validator.validatedCatalogueItemPutRequest(request).zioError shouldBe
           ServiceError.BadRequestError.ValidationError(
             List(
-              InvalidFieldError("name", invalidTextMessage, List("")),
-              InvalidFieldError("description", invalidTextMessage, List("")),
-              nestedError(
-                "variant",
-                0,
-                InvalidFieldError("sku", invalidTextMessage, List("")),
-                InvalidFieldError("label", invalidTextMessage, List("")),
-                InvalidFieldError("description", invalidTextMessage, List("")),
-                InvalidFieldError("attributeName", invalidTextMessage, List("")),
-                InvalidFieldError("attributeValue", invalidTextMessage, List("")),
-                InvalidFieldError("price", s"Failed with invalid fields [$invalidPriceInner]", List("-1", "USD")),
-                InvalidFieldError(
-                  "quantity",
-                  CatalogueItemVariantQuantityValue.either(BigDecimal(0)).left.value,
-                  List("0"),
-                ),
+              InvalidFieldError(FieldInfo("/name"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/description"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/variantsUpdate/0/sku"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/variantsUpdate/0/label"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/variantsUpdate/0/description"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/variantsUpdate/0/attributes/"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/variantsUpdate/0/attributes/"), invalidTextMessage, List("")),
+              InvalidFieldError(FieldInfo("/variantsUpdate/0/price/amount"), "Amount must be non-negative", List("-1")),
+              InvalidFieldError(
+                FieldInfo("/variantsUpdate/0/sellingUnit/quantity/value"),
+                CatalogueItemVariantQuantityValue.either(BigDecimal(0)).left.value,
+                List("0"),
               ),
-              nestedError("variant", 0, InvalidFieldError("sku", invalidTextMessage, List(""))),
+              InvalidFieldError(FieldInfo("/variantsInsert/0/sku"), invalidTextMessage, List("")),
             )
           )
       }
@@ -461,8 +555,8 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
           )
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", invalidTextMessage, List("")),
-            InvalidFieldError("sku", invalidTextMessage, List("")),
+            InvalidFieldError(FieldInfo("/name"), invalidTextMessage, List("")),
+            InvalidFieldError(FieldInfo("/sku"), invalidTextMessage, List("")),
           )
         )
       }
@@ -480,7 +574,7 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
           .validatedCatalogueItemUniquenessGetRequest(catalogueItemUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", invalidTextMessage, List(""))
+            InvalidFieldError(FieldInfo("/name"), invalidTextMessage, List(""))
           )
         )
       }
@@ -497,7 +591,7 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
             InvalidFieldError(
-              "catalogueItemID",
+              FieldInfo("/catalogueItemID"),
               "Catalogue item ID must be provided when a label is provided",
               Seq.empty,
             )
@@ -515,9 +609,9 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
           .validatedCatalogueItemUniquenessGetRequest(catalogueItemUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("label", invalidTextMessage, List("")),
+            InvalidFieldError(FieldInfo("/label"), invalidTextMessage, List("")),
             InvalidFieldError(
-              "catalogueItemID",
+              FieldInfo("/catalogueItemID"),
               "Catalogue item ID must be provided when a label is provided",
               Seq.empty,
             ),
@@ -534,9 +628,9 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
           )
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", "At least one of name, sku or label must be provided", Seq.empty),
-            InvalidFieldError("sku", "At least one of name, sku or label must be provided", Seq.empty),
-            InvalidFieldError("label", "At least one of name, sku or label must be provided", Seq.empty),
+            InvalidFieldError(FieldInfo("/name"), "At least one of name, sku or label must be provided", Seq.empty),
+            InvalidFieldError(FieldInfo("/sku"), "At least one of name, sku or label must be provided", Seq.empty),
+            InvalidFieldError(FieldInfo("/label"), "At least one of name, sku or label must be provided", Seq.empty),
           )
         )
       }
@@ -554,9 +648,9 @@ class CatalogueRequestValidatorSpec extends ZWordSpecBase, CatalogueSmithyArbitr
           .validatedCatalogueItemUniquenessGetRequest(catalogueItemUniquenessGetInputSmithy)
           .zioError shouldBe ServiceError.BadRequestError.ValidationError(
           List(
-            InvalidFieldError("name", "At least one of name, sku or label must be provided", Seq.empty),
-            InvalidFieldError("sku", "At least one of name, sku or label must be provided", Seq.empty),
-            InvalidFieldError("label", "At least one of name, sku or label must be provided", Seq.empty),
+            InvalidFieldError(FieldInfo("/name"), "At least one of name, sku or label must be provided", Seq.empty),
+            InvalidFieldError(FieldInfo("/sku"), "At least one of name, sku or label must be provided", Seq.empty),
+            InvalidFieldError(FieldInfo("/label"), "At least one of name, sku or label must be provided", Seq.empty),
           )
         )
       }

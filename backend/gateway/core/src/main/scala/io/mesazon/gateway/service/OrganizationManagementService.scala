@@ -336,7 +336,7 @@ object OrganizationManagementService {
           ServiceError.BadRequestError.ValidationError(
             List(
               ServiceError.BadRequestError.InvalidFieldError(
-                "userID",
+                FieldInfo.fromPathSegments("userID"),
                 "Cannot hand over ownership to yourself",
                 List(userIDOwnerNew.value.toString),
               )

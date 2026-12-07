@@ -94,7 +94,9 @@ class UserTokenRefreshApiSpec(dockerComposeContainer: => DockerComposeContainer)
           )
 
           _ = tokenRefreshPostResponse.code shouldBe StatusCode.BadRequest
-          _ = tokenRefreshPostResponse.body.left.value shouldBe smithy.ValidationError(fields = List("refreshToken"))
+          _ = tokenRefreshPostResponse.body.left.value shouldBe smithy.ValidationError(invalidFields =
+            List(smithy.InvalidField(path = "/refreshToken"))
+          )
 
           userTokenRowsAll <- postgresClient.executeQuery(userTokenQueries.getAllUserTokensTesting)
 

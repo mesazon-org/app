@@ -224,9 +224,13 @@ class AuthenticationServiceSpec extends ZWordSpecBase, RepositoryArbitraries, Us
           .asInstanceOf[ServiceError.BadRequestError.ValidationError] shouldBe ServiceError.BadRequestError
           .ValidationError(invalidFields =
             Seq(
-              InvalidFieldError("email", "Invalid email format: [invalid_email], error: [null]", "invalid_email"),
               InvalidFieldError(
-                "password",
+                FieldInfo("/email"),
+                "Invalid email format: [invalid_email], error: [null]",
+                "invalid_email",
+              ),
+              InvalidFieldError(
+                FieldInfo("/password"),
                 "Should match ^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%#*^,?)(&._-])[A-Za-z\\d@$!%#*^,?)(&._-]{8,72}$",
                 "<redacted>",
               ),
