@@ -12,7 +12,7 @@ The catalogue records what an organization sells. Each item has one or more vari
 
 - **Related** — [Organization Onboarding]({{ site.baseurl }}{% link epics/04-organization-onboarding.md %}). An organization must exist before its catalogue can be used.
 - **Related** — [Customer Book]({{ site.baseurl }}{% link epics/05-customer-book.md %}). It uses the same organization membership and role rules for a different kind of record.
-- **Not built yet** — Orders. Agreed in [Order Management]({{ site.baseurl }}{% link epics/10-order-management.md %}) (issue 672): only `Active` variants of `Active` items that are not archived can be ordered, and a variant without a price can be ordered once a price is typed on the order. Orders keep the item's details as entered on the order, so later catalogue changes never change them. Nothing places an order yet.
+- **Not built yet** — Orders. Agreed in [Sales Order Management]({{ site.baseurl }}{% link epics/10-sales-order-management.md %}) (issue 672): only `Active` variants of `Active` items that are not archived can be ordered, and a variant without a price can be ordered once a price is typed on the order. Orders keep the item's details as entered on the order, so later catalogue changes never change them. Nothing places an order yet.
 - **Not built yet** — Search, filtering, and paging. Catalogue browsing returns all non-archived items.
 - **Not built yet** — Time-based pricing and images for individual variants.
 - **Client work pending** — Reviewing and submitting catalogue candidates extracted from an image, PDF, CSV file, or Excel file. The backend preview route is implemented.

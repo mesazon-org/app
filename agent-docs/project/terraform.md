@@ -32,6 +32,16 @@ Mirror the existing `organization_logos_bucket` / `organization_media_bucket` pa
 
 Step 3's env var names must match **exactly** what `application.conf` reads via `${?ENV_VAR}` — check the Scala config class/`application.conf` block for the feature (e.g. `s3-client-organization-media` → `S3_CLIENT_ORGANIZATION_MEDIA_*`). A missing or misnamed var doesn't fail the deploy: the app silently falls back to its `application.conf` default (often `use-mock = true`), so the feature ships to `dev` quietly running against a mock instead of the real dependency.
 
+## Database extensions
+
+PostgreSQL extensions are created by an administrator, never by the app's Flyway user ([PostgreSQL: extensions](../standards/postgres.md#extensions)). For deployed databases that is `mesazon-tf-do`, which owns the clusters and databases (user decision 13a, issue 672), with the community `postgresql` Terraform provider (`postgresql_extension`) and the `doadmin` login. Its network access to the cluster is not verified from this repo; if it cannot connect, the fallback is a one-off `create extension <name>;` as `doadmin` per database, recorded in that repo.
+
+| Extension | Needed by | Created by |
+|---|---|---|
+| `pg_trgm` | Sales Order Management keyword search (issue 672) | `local/postgres/init.sql` locally and in tests; `mesazon-tf-do` in every deployed database, before the first deploy of the migration that uses it |
+
+The migration's `create extension if not exists pg_trgm with schema public;` is then a no-op. If the extension is missing, that migration fails and the deploy stops.
+
 ## CI/CD
 
 - `pipeline-tf-ci.yml`: any PR/push touching `terraform/**` or `.github/**` runs `job-tf-fmt` (`terraform fmt -check -recursive`) — fails the build on unformatted files.

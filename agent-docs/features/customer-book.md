@@ -129,7 +129,7 @@ Both typed queries filter organization, type and non-archived parent state in `W
 
 Repository inputs never use API request types. `CustomerBookRepository` owns reusable nested/batch inputs; singular inserts reuse them, while single-only updates remain flat. Service mapping follows [Chimney](../standards/chimney.md). JSONB Rows and named codecs use `List[CustomerEmailEntryInput]` and `List[CustomerPhoneNumberEntryInput]`; addresses use `List[CustomerAddressEntry]` directly. `AddressType` is stored as its case-name string. Queries import repository companion inputs and `io.github.iltotore.iron.jsoniter.given`.
 
-Org isolation comes from composite keys/FKs. Future order history must retain customer rows and snapshot buyer fields with `on delete restrict`. Typed `GatewayClient` request parameters use plain request names without `Smithy`; handler/validator/test domain-versus-transport naming follows the shared standards. Simple assertion counts and positional indexes stay inline; persistence readbacks target the scenario rather than adding blanket empty-table checks.
+Org isolation comes from composite keys/FKs. Sales orders ([Sales Order Management](sales-order-management.md), issue 672) reference customers and business contacts through `on delete restrict` foreign keys and keep their own copy of the buyer fields. Typed `GatewayClient` request parameters use plain request names without `Smithy`; handler/validator/test domain-versus-transport naming follows the shared standards. Simple assertion counts and positional indexes stay inline; persistence readbacks target the scenario rather than adding blanket empty-table checks.
 
 ## Unique contact full names (issue 607)
 
