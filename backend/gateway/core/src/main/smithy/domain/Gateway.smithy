@@ -37,6 +37,26 @@ structure AddressRequest {
     country: String
 }
 
+enum Weekday {
+    Monday
+    Tuesday
+    Wednesday
+    Thursday
+    Friday
+    Saturday
+    Sunday
+}
+
+@uniqueItems
+list Weekdays {
+    member: Weekday
+}
+
+enum SortDirection {
+    Ascending
+    Descending
+}
+
 structure AddressEntryRequest {
     @required
     address: AddressRequest

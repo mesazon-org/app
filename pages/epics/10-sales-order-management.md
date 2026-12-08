@@ -49,8 +49,8 @@ Every request names the organization it applies to, and only touches that organi
 6. Every order gets a random [order number](#prerequisites) when it is placed. It never changes, and it is never reused within the organization, not even by archived orders.
 7. An order is `Submitted`, `Completed` or `Cancelled`. Any status may be changed to any other, together with any other change, and the order records when its status last changed.
 8. An order can be archived in any status, and archiving cannot be undone. An archived order can no longer be updated, its status included, but it can still be found in the order list through the archived filter and opened read-only.
-9. The app sends every date and time with its time-zone offset, such as `2026-12-08T14:30:00+02:00`, and the app shows them in the device's own time zone. The server stores every time in universal time, and every date and time it returns is in universal time, written with `Z`.
-10. Every order keeps one time-zone offset: the one its dates were sent with, such as `+02:00`. All dates sent in one request must carry the same offset, or the request is refused. An order never copies the organization's time-zone setting: the app uses the setting to fill in a new order, and the user may give one order a different offset. An update that sends dates replaces the order's offset with theirs, even when it sends only one of them; a stored date that is not sent keeps its moment and is shown in the new offset.
+9. The app sends every date and time with its time-zone offset, such as `2026-12-08T14:30:00+02:00`. The server stores the moment in universal time, and every date and time it returns is in universal time, written with `Z`. The app shows dates in the organization's time zone or the phone's own.
+10. An order keeps no time zone or offset of its own, and a user cannot give one order a different time zone. The dates sent in one request do not need to carry the same offset. An order never copies the organization's time-zone setting.
 11. No order can be placed until the organization's [order settings](#prerequisites) have been saved.
 
 #### Non-functional
@@ -104,7 +104,7 @@ Sorting by status follows this order: `Submitted`, `Completed`, `Cancelled`.
 | **Setting** | **What it does** |
 | --- | --- |
 | Default currency | Fills in a new order's currency. The order may use another currency. Required |
-| Time zone | The organization's region time zone, such as `Europe/Nicosia`; an offset such as `+02:00` is refused. It decides where the organization's day begins, and the app uses it to fill in a new order's dates. Orders do not copy it. Required |
+| Time zone | The organization's region time zone, such as `Europe/Nicosia`; an offset such as `+02:00` is refused. It decides where the organization's day begins, and the app uses it to fill in a new order's dates and to show dates. Orders do not copy it. Required |
 | Order number prefix | Optional. Put into the number of every order placed from now on |
 | Default scheduled delivery days | Optional, 0 to 30. How many working days ahead the app fills in a new order's scheduled delivery date |
 | Working days | Optional. The weekdays the business delivers on. When not set, every day is a working day |
@@ -125,10 +125,11 @@ Sorting by status follows this order: `Submitted`, `Completed`, `Cancelled`.
 | 1. The organization saves its settings for the first time | - The default currency and the time zone are required - The other settings are optional |
 | 2. Settings are already saved and are saved again | - The default currency and the time zone are required again and replace the saved ones - Other settings left out stay as they are; an explicit null clears one; a value replaces it |
 | 3. The prefix is changed or cleared | - Orders placed from now on use the new prefix, or none - Orders already placed keep the number they were given |
-| 4. The default currency or the time zone is changed | - The app fills in new orders with the new value - Existing orders keep their currency and their time-zone offset |
+| 4. The default currency or the time zone is changed | - The app fills in new orders with the new value - Existing orders keep their currency, and their dates keep the same moments |
 | 5. The default currency or the time zone is missing | - Refused while the request is read, before any check, with status 400 but no product code ([gap 2](#2-unreadable-request-values-lack-the-bad-request-code)) - Nothing is stored |
-| 6. Default scheduled delivery days outside 0 to 30, a prefix with lowercase letters or other characters, a weekday listed twice, an empty working-days list, an unknown time zone, or an offset such as `+02:00` instead of a region time zone | - Rejected and nothing is stored |
+| 6. Default scheduled delivery days outside 0 to 30, a prefix with lowercase letters or other characters, an empty working-days list, an unknown time zone, or an offset such as `+02:00` instead of a region time zone | - Rejected and nothing is stored |
 | 7. Someone with the ordinary user role tries to save | - Rejected |
+| 8. A weekday is listed more than once, such as `Monday`, `Tuesday`, `Monday` | - Accepted. The repeat is dropped, so Monday and Tuesday are saved |
 
 #### Requirements
 
@@ -143,10 +144,10 @@ Sorting by status follows this order: `Submitted`, `Completed`, `Cancelled`.
 | **Field Name** | **Type** | **Constraint** | **Required** | **Description** |
 | --- | --- | --- | --- | --- |
 | Default Currency | `Currency` | `EUR`, `USD` or `GBP` in exact uppercase form | ✅ | Fills in a new order's currency |
-| Time Zone | `String` | A standard region time-zone name, such as `Europe/Nicosia`; an offset such as `+02:00` is refused | ✅ | Where the organization's day begins; used by the app to fill in new orders |
+| Time Zone | `String` | A standard region time-zone name, such as `Europe/Nicosia`; an offset such as `+02:00` is refused | ✅ | Where the organization's day begins; used by the app to fill in new orders and to show dates |
 | Order Number Prefix | `String` | 1–6 characters, uppercase letters A–Z and digits only; left out keeps it; explicit null clears it | ❌ | Put into the number of orders placed from now on |
 | Default Scheduled Delivery Days | `Integer` | 0 to 30; left out keeps it; explicit null clears it | ❌ | Working days ahead for a new order's scheduled delivery date |
-| Working Days | `Weekday[]` | `Monday` to `Sunday`; at least one; no day twice; left out keeps it; explicit null clears it | ❌ | The days the business delivers on |
+| Working Days | `Weekday[]` | `Monday` to `Sunday`; at least one; a day listed more than once is saved once; left out keeps it; explicit null clears it | ❌ | The days the business delivers on |
 
 **Response**
 
@@ -201,7 +202,7 @@ The request names the organization. It has no other fields.
 | Time Zone | `String` | Absent only when no settings are saved yet | ❌ | Where the organization's day begins |
 | Order Number Prefix | `String` | Present only when set | ❌ | Put into new order numbers |
 | Default Scheduled Delivery Days | `Integer` | Present only when set | ❌ | Working days ahead for a new order's scheduled delivery date |
-| Working Days | `Weekday[]` | Present only when set | ❌ | The days the business delivers on |
+| Working Days | `Weekday[]` | Present only when set; each day once, in any order | ❌ | The days the business delivers on. The app sorts them for display |
 
 **Outcome**
 
@@ -229,7 +230,7 @@ Nothing changes. This step only reads.
 
 | **Scenarios** | **Requirements** |
 | --- | --- |
-| 1. User places an order for an active customer with one or more lines | - Stored as `Submitted`, source `Typed` - Gets a new random order number, with the current prefix if one is set - Keeps the time-zone offset its dates were sent with - Records the moment it was saved, which is also when its status last changed |
+| 1. User places an order for an active customer with one or more lines | - Stored as `Submitted`, source `Typed` - Gets a new random order number, with the current prefix if one is set - Records the moment it was saved, which is also when its status last changed |
 | 2. User changes a filled-in value, such as the customer's name, an item's name, a selling unit or a price | - Stored exactly as sent - Never compared with the customer book or the catalogue |
 | 3. The order is saved | - Whether the customer is a person or a business is copied from the customer book, not sent by the app - The customer's tax ID and language are not kept |
 | 4. A variant has no catalogue price | - Can be ordered once the user types in a price |
@@ -246,8 +247,7 @@ Nothing changes. This step only reads.
 | 15. The order is in a currency other than the default | - Accepted |
 | 16. Someone with the ordinary user role tries to place an order | - Rejected |
 | 17. Several fields are invalid | - Every problem is reported together, each tied to its field and, for a line, its position |
-| 18. The scheduled delivery date carries a different offset from the order date, such as `+03:00` against `+02:00` | - Rejected with a validation error at the scheduled delivery date |
-| 19. The user picks a different time zone for this one order than the organization's setting | - Accepted. The order keeps the offset its dates carry |
+| 18. The scheduled delivery date carries a different offset from the order date, such as `+03:00` against `+02:00` | - Accepted. Each date is stored as the moment it names |
 
 #### Requirements
 
@@ -256,7 +256,7 @@ Nothing changes. This step only reads.
 3. A quantity is above 0 and at most 99,999, with up to 5 decimal places.
 4. Every copied value follows the same rule as the matching field in the customer book or the catalogue.
 5. The links in functional rule 4 are checked. The copied values are never compared with what they point at.
-6. Every date sent must carry the same time-zone offset, and the order keeps that offset. The organization's time-zone setting is never copied onto the order.
+6. The order keeps no time zone or offset of its own; each date is stored as the moment it names. The organization's time-zone setting is never copied onto the order.
 
 #### Request / Response / Outcome
 
@@ -267,8 +267,8 @@ Nothing changes. This step only reads.
 | Customer | `SalesOrderCustomerInsert` | — | ✅ | Who the order is for. See **SalesOrderCustomerInsert** below |
 | Contact | `SalesOrderContact` | Only for a business customer | ❌ | The business contact who placed it. See **SalesOrderContact** below |
 | Currency | `Currency` | `EUR`, `USD` or `GBP` in exact uppercase form | ✅ | The currency of every price on the order |
-| Order Date | `Timestamp` | A date and time with its time-zone offset, such as `2026-12-08T14:30:00+02:00`; not before 1 January 1987 at midnight universal time; not later than now | ✅ | When the order was placed, as the business sees it. Its offset becomes the order's offset |
-| Scheduled Delivery Date | `Timestamp` | A date and time with its time-zone offset, the same offset as the order date; any date | ❌ | When the order should be delivered |
+| Order Date | `Timestamp` | A date and time with its time-zone offset, such as `2026-12-08T14:30:00+02:00`; not before 1 January 1987 at midnight universal time; not later than now | ✅ | When the order was placed, as the business sees it |
+| Scheduled Delivery Date | `Timestamp` | A date and time with its time-zone offset; any date | ❌ | When the order should be delivered |
 | Delivery Address | `AddressRequest` | Each part 1–255 characters with no leading or trailing whitespace; at least one part | ❌ | Where to deliver. Shape as in [Customer Book]({{ site.baseurl }}{% link epics/05-customer-book.md %}#1-user-adds-a-customer) |
 | Billing Address | `AddressRequest` | Same as Delivery Address | ❌ | Where to bill |
 | Customer Reference | `String` | 1–255 characters, trimmed | ❌ | The customer's own number for the order, such as their purchase order number |
@@ -317,7 +317,7 @@ Nothing changes. This step only reads.
 
 **Outcome**
 
-- The order is stored as `Submitted` with source `Typed`, its order number, the time-zone offset its dates carry, whether the customer is a person or a business, and the moment it was saved.
+- The order is stored as `Submitted` with source `Typed`, its order number, whether the customer is a person or a business, and the moment it was saved.
 - Its total is the sum of its line values.
 - On any refusal nothing is stored and no number is used up.
 
@@ -325,7 +325,7 @@ Nothing changes. This step only reads.
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - One or more fields are invalid, reported together - An empty list of lines - The order date is before 1 January 1987 or in the future - The scheduled delivery date's offset differs from the order date's - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
+| 400 | `VALIDATION_ERROR` | - One or more fields are invalid, reported together - An empty list of lines - The order date is before 1 January 1987 or in the future - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request |
 | 400 | — | Refused while the request is read, before any check, with the reader's own response rather than a product code ([gap 2](#2-unreadable-request-values-lack-the-bad-request-code)): - A required field is missing: the customer, its identifier or name, the currency, the order date, the lines, a contact's identifier or full name, or a line's item identifier, variant identifier, item name, selling unit, quantity or unit price - An unknown currency or selling unit - A malformed identifier - A date and time sent without its time-zone offset - A wrongly typed value, or a body that is not JSON - A list longer than 1,024 entries |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
@@ -440,7 +440,7 @@ Nothing changes. This step only reads.
 
 | **Scenarios** | **Requirements** |
 | --- | --- |
-| 1. User opens an order | - Every stored detail, every line with its value, the total, the status, when the status last changed, when the order was saved, its source and its time-zone offset - Every date and time is returned in universal time, written with `Z`; the offset is returned beside them |
+| 1. User opens an order | - Every stored detail, every line with its value, the total, the status, when the status last changed, when the order was saved and its source - Every date and time is returned in universal time, written with `Z` |
 | 2. The order's lines were added, changed and removed over time | - Lines appear in the order they were entered - Lines added later come last - A changed line keeps its place - Removed lines are gone |
 | 3. The customer or an item was renamed or archived after the order was placed | - The order still shows what was stored on it |
 | 4. The order does not exist, or belongs to another organization | - Reported as a server error ([gap 1](#1-an-unavailable-order-or-link-is-reported-as-a-server-error)) |
@@ -471,7 +471,6 @@ Nothing changes. This step only reads.
 | Status Changed At | `Timestamp` | — | ✅ | When the status last changed |
 | Submitted At | `Timestamp` | — | ✅ | When the order was saved |
 | Source | `SalesOrderSource` | `Typed` | ✅ | How the order came in |
-| Time Zone Offset | `String` | An offset such as `+02:00`, or `Z` for universal time | ✅ | The offset the order's dates were sent with |
 | Customer | `SalesOrderCustomer` | — | ✅ | As stored on the order. See **SalesOrderCustomer** below |
 | Contact | `SalesOrderContact` | Present only when set | ❌ | As stored on the order |
 | Currency | `Currency` | `EUR`, `USD` or `GBP` | ✅ | The order's currency |
@@ -551,16 +550,14 @@ Nothing changes. This step only reads.
 | 14. The order is archived | - Rejected as not allowed and nothing is stored, the status included |
 | 15. The order does not exist, or belongs to another organization | - Rejected and nothing is stored - Reported as a server error ([gap 1](#1-an-unavailable-order-or-link-is-reported-as-a-server-error)) |
 | 16. Someone with the ordinary user role tries to update | - Rejected |
-| 17. User sends the order date and the scheduled delivery date with a new offset, the same on both, such as `+03:00` on an order kept at `+02:00` | - Accepted. The order now keeps the new offset |
-| 18. The order date and the scheduled delivery date sent in one update carry different offsets | - Rejected with a validation error at the scheduled delivery date and nothing is stored |
-| 19. The update sends only one date, with an offset different from the order's current one, and the order already holds the other date | - Accepted. The order now keeps the new offset - The date not sent keeps its stored moment and is shown in the new offset, for example 14:00 at `+02:00` is shown as 15:00 at `+03:00` |
+| 17. The dates sent carry an offset different from each other, or from the one used when the order was placed | - Accepted. Each date sent is stored as the moment it names - A date not sent keeps its stored moment |
 
 #### Requirements
 
 1. Any order that is not archived can be updated, in every detail and in its status, whatever its status. An archived order cannot be updated at all.
 2. The customer and contact are checked only when the update changes them. Lines are checked only when they are added or pointed at a different item or variant.
 3. A status sent must differ from the current one. Any status can follow any other.
-4. The order number, the source and the moment the order was saved never change. The order's time-zone offset changes only to the offset carried by the dates an update sends; all dates sent in one update must carry the same offset.
+4. The order number, the source and the moment the order was saved never change.
 5. The whole update is saved together, or nothing is saved.
 
 #### Request / Response / Outcome
@@ -575,8 +572,8 @@ The order identifier is part of the request path.
 | Customer | `SalesOrderCustomerInsert` | Replaces every customer detail when sent | ❌ | The customer, as in [step 3](#3-user-places-an-order) |
 | Contact | `SalesOrderContact` | Explicit null clears it | ❌ | The business contact, as in step 3 |
 | Currency | `Currency` | `EUR`, `USD` or `GBP`; cannot be cleared | ❌ | Replacement currency |
-| Order Date | `Timestamp` | Rules as in step 3; cannot be cleared | ❌ | Replacement order date. Its offset becomes the order's offset |
-| Scheduled Delivery Date | `Timestamp` | Any date; the same offset as the order date when both are sent; explicit null clears it | ❌ | Replacement scheduled delivery date. When sent without the order date, its offset becomes the order's offset |
+| Order Date | `Timestamp` | Rules as in step 3; cannot be cleared | ❌ | Replacement order date |
+| Scheduled Delivery Date | `Timestamp` | A date and time with its time-zone offset; any date; explicit null clears it | ❌ | Replacement scheduled delivery date |
 | Delivery Address | `AddressRequest` | Rules as in step 3; explicit null clears it | ❌ | Replacement delivery address |
 | Billing Address | `AddressRequest` | Rules as in step 3; explicit null clears it | ❌ | Replacement billing address |
 | Customer Reference | `String` | 1–255 characters, trimmed; explicit null clears it | ❌ | Replacement customer reference |
@@ -606,7 +603,6 @@ Response is empty.
 **Outcome**
 
 - The order's details, status and lines are changed together, and its total follows its lines.
-- When dates are sent, the order keeps the offset they carry.
 - When the status changes, the order records when.
 - On any refusal nothing is stored.
 
@@ -614,7 +610,7 @@ Response is empty.
 
 | **Http Code** | **Code** | **Description** |
 | --- | --- | --- |
-| 400 | `VALIDATION_ERROR` | - One or more fields are invalid, reported together - No line would remain - A line ID is repeated, or appears in both the change and remove lists - The order date is before 1 January 1987 or in the future - The scheduled delivery date sent carries a different offset from the order date sent - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
+| 400 | `VALIDATION_ERROR` | - One or more fields are invalid, reported together - No line would remain - A line ID is repeated, or appears in both the change and remove lists - The order date is before 1 January 1987 or in the future - The failing fields are listed as set out in [Error responses]({{ site.baseurl }}{% link error-responses.md %}#validation-errors) |
 | 400 | `BAD_REQUEST_ERROR` | - The organization was not named on the request - The order already has the status sent |
 | 400 | — | Refused while the request is read, before any check, with the reader's own response rather than a product code ([gap 2](#2-unreadable-request-values-lack-the-bad-request-code)): - A required field inside a sent customer, contact or line is missing, such as a line's identifier - An unknown status, currency or selling unit - A malformed identifier, in the path or the body - A date and time sent without its time-zone offset - A wrongly typed value, or a body that is not JSON - A list longer than 1,024 entries |
 | 401 | `UNAUTHORIZED_ERROR` | - The access token is missing, invalid, or has expired |
