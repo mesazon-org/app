@@ -95,7 +95,7 @@ Sorting by status follows this order: `Submitted`, `Completed`, `Cancelled`.
 
 **Order source** — how an order came in. Today every order is `Typed`, entered by hand in the app. Draft orders from file uploads and WhatsApp will add other sources.
 
-**Order number** — ten random digits in a group of three and a group of seven, such as `123-4567890`. It is shown with `#` in front: `#123-4567890`. When the organization has an order number prefix, the order keeps the prefix it was given when placed, between the `#` and the digits: `#ACME-123-4567890`. The ten digits alone are unique within the organization, whatever the prefix.
+**Order number** — ten random digits, such as `1234567890`. When the organization has an order number prefix, the order keeps the prefix it was given when placed, such as `ACME`. The server returns the ten digits and the prefix separately, and the app formats them for people: `#` in front, then the prefix and a dash when there is one, then the digits in a group of three and a group of seven, such as `#123-4567890` or `#ACME-123-4567890`. The ten digits alone are unique within the organization, whatever the prefix.
 
 **Order date** — when the order was placed, as the business sees it. It is required. The app fills in the current time, and the user may change it to an earlier time, but no earlier than 1 January 1987 at midnight universal time, and never later than the moment the request is handled. It is separate from the moment the order was actually saved, which the order also keeps.
 
@@ -312,7 +312,8 @@ Nothing changes. This step only reads.
 | **Field Name** | **Type** | **Constraint** | **Required** | **Description** |
 | --- | --- | --- | --- | --- |
 | Sales Order ID | `UUID` | Canonical 36-character form | ✅ | Identifies the new order |
-| Order Number | `String` | Optional prefix and a dash, then the ten digits as `123-4567890` | ✅ | The number people use for the order, shown with `#` in front |
+| Order Number | `String` | Exactly ten digits, such as `1234567890` | ✅ | The number people use for the order; the app formats it as set out in [Order number](#prerequisites) |
+| Order Number Prefix | `String` | 1–6 uppercase letters A–Z and digits, such as `ACME`; present only when the order has one | ❌ | The prefix the order was given when placed |
 
 **Outcome**
 
@@ -346,7 +347,7 @@ Nothing changes. This step only reads.
 | 1. User opens the order list with no filters | - Every non-archived order, newest order date first - The orders on the requested page, plus how many orders match in total |
 | 2. User asks for archived orders | - Only archived orders, with every other filter, sort and paging rule unchanged |
 | 3. User searches by keyword | - An order matches when the keyword is any part of its order number, customer name, contact name, an item name, a variant label, a SKU, the customer reference or the notes, as stored on the order - Capital letters and accents are ignored, so `φετα` finds `Φέτα` and `OLIV` finds `Olive Oil` |
-| 4. User searches for an order number | - Found with or without the `#`, the prefix or the dash, so `1234567890`, `123-4567890` and `ACME-123-4567890` all find `#ACME-123-4567890` |
+| 4. User searches for an order number | - Found with or without the `#`, the prefix or the dash, so `1234567890`, `123-4567890` and `ACME-123-4567890` all find the order numbered `1234567890` with the prefix `ACME`, which the app shows as `#ACME-123-4567890` |
 | 5. User filters by customer | - Only that customer's orders, including orders placed before the customer was renamed or archived |
 | 6. User filters by one or more statuses | - Only orders in those statuses |
 | 7. User gives an order-date window or a scheduled-delivery window, with either end left open | - Only orders whose date falls in the window - Both ends are included, so an order at exactly the start or the end matches - Orders with no scheduled delivery date never match a scheduled-delivery window |
@@ -404,7 +405,8 @@ Nothing changes. This step only reads.
 | **Field Name** | **Type** | **Constraint** | **Required** | **Description** |
 | --- | --- | --- | --- | --- |
 | Sales Order ID | `UUID` | Canonical 36-character form | ✅ | Used to open the order |
-| Order Number | `String` | Optional prefix and a dash, then `123-4567890` | ✅ | Shown with `#` in front |
+| Order Number | `String` | Exactly ten digits, such as `1234567890` | ✅ | The app formats it as set out in [Order number](#prerequisites) |
+| Order Number Prefix | `String` | 1–6 uppercase letters A–Z and digits, such as `ACME`; present only when the order has one | ❌ | The prefix the order was given when placed |
 | Customer Name | `String` | — | ✅ | As stored on the order |
 | Status | `SalesOrderStatus` | `Submitted`, `Completed` or `Cancelled` | ✅ | The order's status |
 | Is Archived | `Boolean` | — | ✅ | Whether the order is archived |
@@ -462,7 +464,8 @@ Nothing changes. This step only reads.
 | **Field Name** | **Type** | **Constraint** | **Required** | **Description** |
 | --- | --- | --- | --- | --- |
 | Sales Order ID | `UUID` | Canonical 36-character form | ✅ | Identifies the order |
-| Order Number | `String` | Optional prefix and a dash, then `123-4567890` | ✅ | Shown with `#` in front |
+| Order Number | `String` | Exactly ten digits, such as `1234567890` | ✅ | The app formats it as set out in [Order number](#prerequisites) |
+| Order Number Prefix | `String` | 1–6 uppercase letters A–Z and digits, such as `ACME`; present only when the order has one | ❌ | The prefix the order was given when placed |
 | Status | `SalesOrderStatus` | `Submitted`, `Completed` or `Cancelled` | ✅ | The order's status |
 | Is Archived | `Boolean` | — | ✅ | Whether the order is archived; an archived order is read-only |
 | Status Changed At | `Timestamp` | — | ✅ | When the status last changed |
