@@ -141,6 +141,7 @@ New epic → follow [Epic standards](pages/epics/EPIC-STANDARDS.md) and copy its
 - [AI Response Performance](pages/epics/07-ai-response-performance.md) — compare the raw AI extraction answer with hand-checked golden answers and print each case's stored and current differences, never failing on a difference (issue 607 rework built: Catalogue and Customer Book checks, stored patches)
 - [Organization Management](pages/epics/08-organization-management.md) — read the organization and its users, update it, check a slug is free, change roles, remove users, hand over ownership, leave, archive the organization (issue 607: built)
 - [User Management](pages/epics/09-user-management.md) — read your own profile, change your full name, change your phone number with a texted passcode, archive your account, sign out, change your password by giving the current one (issue 607: built)
+- [Order Management](pages/epics/10-order-management.md) — save and read order settings, place an order, browse and search orders a page at a time, open, update, change status, archive (issue 672: agreed, not built)
 
 ## Features
 
