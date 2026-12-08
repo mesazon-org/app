@@ -14,13 +14,15 @@ type NonEmpty                 = MinLength[1] & MaxLength[1000]
 
 type PasswordPredicate =
   Match["^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[@$!%#*^,?)(&._-])[A-Za-z\\d@$!%#*^,?)(&._-]{8,72}$"]
-type SlugPredicate        = Match["^[a-z0-9]+(?:-[a-z0-9]+)*$"] & MaxLength[63]
-type EmailPredicate       = Match["^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"] & MaxLength[255]
-type OtpPredicate         = Match["^[A-Z0-9]{6}$"]
-type WahaIDPredicate      = NonEmptyTrimmedLowerCase & EndWith["@c.us"]
-type WahaGroupIDPredicate = NonEmptyTrimmedLowerCase & EndWith["@g.us"]
-type WahaUserIDPredicate  = NonEmptyTrimmedLowerCase & EndWith["@lid"]
-type WhatsappIDPredicate  = NonEmptyTrimmedLowerCase & EndWith["@s.whatsapp.net"]
+type SlugPredicate                   = Match["^[a-z0-9]+(?:-[a-z0-9]+)*$"] & MaxLength[63]
+type EmailPredicate                  = Match["^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"] & MaxLength[255]
+type OtpPredicate                    = Match["^[A-Z0-9]{6}$"]
+type SalesOrderNumberPrefixPredicate = Match["^[A-Z0-9]{1,6}$"]
+type SalesOrderNumberPredicate       = Match["^[0-9]{10}$"]
+type WahaIDPredicate                 = NonEmptyTrimmedLowerCase & EndWith["@c.us"]
+type WahaGroupIDPredicate            = NonEmptyTrimmedLowerCase & EndWith["@g.us"]
+type WahaUserIDPredicate             = NonEmptyTrimmedLowerCase & EndWith["@lid"]
+type WhatsappIDPredicate             = NonEmptyTrimmedLowerCase & EndWith["@s.whatsapp.net"]
 
 trait RefinedTypeUUID extends RefinedType[UUID, Pure] {
   def eitherFromString(s: String): Either[String, T] =
