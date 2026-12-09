@@ -74,6 +74,9 @@ object ServiceError {
 
     case class PasswordChangeInvalidCredentialsError(userID: UserID)
         extends BadRequestError(s"Invalid current password for password change for userID: [$userID]")
+
+    case class SalesOrderStatusUnchangedError(salesOrderID: SalesOrderID, salesOrderStatus: SalesOrderStatus)
+        extends BadRequestError(s"Sales order [$salesOrderID] already has status [$salesOrderStatus]")
   }
 
   object UnauthorizedError {

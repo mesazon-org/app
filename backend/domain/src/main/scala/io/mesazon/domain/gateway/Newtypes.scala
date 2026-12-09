@@ -4,7 +4,7 @@ import io.github.iltotore.iron.*
 import io.github.iltotore.iron.constraint.all.*
 import io.mesazon.domain.*
 
-import java.time.Instant
+import java.time.{Instant, ZoneId}
 
 object AppName extends RefinedType[String, Pure]
 type AppName = AppName.T
@@ -107,6 +107,12 @@ type Attempts = Attempts.T
 
 object FileBytesSize extends RefinedType[Long, Positive]
 type FileBytesSize = FileBytesSize.T
+
+object Page extends RefinedType[Int, Positive]
+type Page = Page.T
+
+object PageSize extends RefinedType[Int, Positive]
+type PageSize = PageSize.T
 
 // Organization Management
 
@@ -239,3 +245,80 @@ type CatalogueItemVariantPerUnitValue = CatalogueItemVariantPerUnitValue.T
 
 object CatalogueItemVariantUnitSizeValue extends RefinedType[BigDecimal, Positive & LessEqual[99999]]
 type CatalogueItemVariantUnitSizeValue = CatalogueItemVariantUnitSizeValue.T
+
+// Sales Order Management
+
+object SalesOrderID extends RefinedTypeUUID
+type SalesOrderID = SalesOrderID.T
+
+object SalesOrderLineID extends RefinedTypeUUID
+type SalesOrderLineID = SalesOrderLineID.T
+
+object SalesOrderSettingsTimeZone extends RefinedType[ZoneId, Pure]
+type SalesOrderSettingsTimeZone = SalesOrderSettingsTimeZone.T
+
+object SalesOrderSettingsOrderNumberPrefix extends RefinedType[String, SalesOrderNumberPrefixPredicate]
+type SalesOrderSettingsOrderNumberPrefix = SalesOrderSettingsOrderNumberPrefix.T
+
+object SalesOrderSettingsDefaultScheduledDeliveryDays extends RefinedType[Int, GreaterEqual[0] & LessEqual[30]]
+type SalesOrderSettingsDefaultScheduledDeliveryDays = SalesOrderSettingsDefaultScheduledDeliveryDays.T
+
+object SalesOrderNumberPrefix extends RefinedType[String, SalesOrderNumberPrefixPredicate]
+type SalesOrderNumberPrefix = SalesOrderNumberPrefix.T
+
+object SalesOrderNumber extends RefinedType[String, SalesOrderNumberPredicate]
+type SalesOrderNumber = SalesOrderNumber.T
+
+object SalesOrderDate extends RefinedType[Instant, Pure]
+type SalesOrderDate = SalesOrderDate.T
+
+object SalesOrderScheduledDeliveryDate extends RefinedType[Instant, Pure]
+type SalesOrderScheduledDeliveryDate = SalesOrderScheduledDeliveryDate.T
+
+object SalesOrderStatusChangedAt extends RefinedType[Instant, Pure]
+type SalesOrderStatusChangedAt = SalesOrderStatusChangedAt.T
+
+object SalesOrderCustomerName extends RefinedType[String, NonEmptyTrimmed]
+type SalesOrderCustomerName = SalesOrderCustomerName.T
+
+object SalesOrderContactFullName extends RefinedType[String, NonEmptyTrimmed]
+type SalesOrderContactFullName = SalesOrderContactFullName.T
+
+object SalesOrderDeliveryAddress extends RefinedType[Address, Pure]
+type SalesOrderDeliveryAddress = SalesOrderDeliveryAddress.T
+
+object SalesOrderCustomerReference extends RefinedType[String, NonEmptyTrimmed]
+type SalesOrderCustomerReference = SalesOrderCustomerReference.T
+
+object SalesOrderNotes extends RefinedType[String, NonEmptyTrimmedMessage]
+type SalesOrderNotes = SalesOrderNotes.T
+
+object SalesOrderTotal extends RefinedType[BigDecimal, Pure]
+type SalesOrderTotal = SalesOrderTotal.T
+
+object SalesOrderLineItemName extends RefinedType[String, NonEmptyTrimmed]
+type SalesOrderLineItemName = SalesOrderLineItemName.T
+
+object SalesOrderLineVariantLabel extends RefinedType[String, NonEmptyTrimmed]
+type SalesOrderLineVariantLabel = SalesOrderLineVariantLabel.T
+
+object SalesOrderLineSku extends RefinedType[String, NonEmptyTrimmed]
+type SalesOrderLineSku = SalesOrderLineSku.T
+
+object SalesOrderLineSellingUnit extends RefinedType[CatalogueItemVariantSaleUnit, Pure]
+type SalesOrderLineSellingUnit = SalesOrderLineSellingUnit.T
+
+object SalesOrderLineQuantity extends RefinedType[BigDecimal, Positive & LessEqual[99999]]
+type SalesOrderLineQuantity = SalesOrderLineQuantity.T
+
+object SalesOrderLineUnitPrice extends RefinedType[BigDecimal, Pure]
+type SalesOrderLineUnitPrice = SalesOrderLineUnitPrice.T
+
+object SalesOrderLineValue extends RefinedType[BigDecimal, Pure]
+type SalesOrderLineValue = SalesOrderLineValue.T
+
+object SalesOrderLinePosition extends RefinedType[Int, Positive]
+type SalesOrderLinePosition = SalesOrderLinePosition.T
+
+object SalesOrderSearchKeyword extends RefinedType[String, NonEmptyTrimmed]
+type SalesOrderSearchKeyword = SalesOrderSearchKeyword.T

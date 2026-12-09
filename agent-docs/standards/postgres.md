@@ -25,11 +25,17 @@ Migration rules:
 - Column: spelled-out `snake_case`.
 - ID column: `{{entity}}_id uuid`; application-generated, no DB default.
 - String: `text`, never `varchar(n)`; domain/refined types enforce format/length.
-- Time: `timestamptz`, never unzoned `timestamp`.
+- Time: `timestamptz`, never unzoned `timestamp`, and never `date` for a moment the app sends: every stored time is a UTC instant ([Smithy: time values](smithy.md#time-values); user decision, issue 672). A zone needed to read it is stored as an IANA name in `text`.
 - Enum: `text` holding code enum case name; native PG enum only as a documented exception.
 - Multi-part value: separate columns mirroring its domain fields. Small multi-valued records read/written atomically and never queried independently may use one `jsonb` column. A sum type (enum/ADT) stored there as a value of its own carries a `type` discriminator field, and a field-less enum used as a field inside a record is stored as its plain case name; see [Sum types stored as JSON](doobie.md#sum-types-stored-as-json-user-decision-issue-607).
 - `not null` by default; nullable iff the row field is optional. Mismatch is a runtime decode failure.
 - Nearly every table ends with `created_at`, `updated_at` as `timestamptz not null`; application clock sets both and refreshes `updated_at`. No trigger/`default now()`. Add expiry/activity timestamps as needed.
+
+## Extensions
+
+- An extension is added only with the user's agreement. Today: `pg_trgm` (issue 672, user decisions 1a and 13a), for substring search through a GIN trigram index ([Sales Order Management](../features/sales-order-management.md#search-text-and-keyword)).
+- Every database gets it from an administrator: the local bootstrap (`local/postgres/init.sql`, superuser) and, for deployed databases, `mesazon-tf-do` ([Terraform](../project/terraform.md#database-extensions)). The migration still states `create extension if not exists <name> with schema public;`, which is a no-op without privileges when the extension exists and fails loudly when it is missing.
+- Extension objects live in `public`; Flyway runs with the gateway schema as its default and its search path is not guaranteed to include `public` (not verified), so DDL qualifies them (`using gin (search_text public.gin_trgm_ops)`). Queries need no qualification for `LIKE`.
 
 ## Keys, constraints, indexes
 
