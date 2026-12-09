@@ -281,29 +281,11 @@ type SalesOrderStatusChangedAt = SalesOrderStatusChangedAt.T
 object SalesOrderCustomerName extends RefinedType[String, NonEmptyTrimmed]
 type SalesOrderCustomerName = SalesOrderCustomerName.T
 
-object SalesOrderCustomerVatID extends RefinedType[String, NonEmptyTrimmed]
-type SalesOrderCustomerVatID = SalesOrderCustomerVatID.T
-
-object SalesOrderCustomerEmail extends RefinedType[String, EmailPredicate]
-type SalesOrderCustomerEmail = SalesOrderCustomerEmail.T
-
-object SalesOrderCustomerPhoneNumber extends RefinedType[PhoneNumber, Pure]
-type SalesOrderCustomerPhoneNumber = SalesOrderCustomerPhoneNumber.T
-
 object SalesOrderContactFullName extends RefinedType[String, NonEmptyTrimmed]
 type SalesOrderContactFullName = SalesOrderContactFullName.T
 
-object SalesOrderContactEmail extends RefinedType[String, EmailPredicate]
-type SalesOrderContactEmail = SalesOrderContactEmail.T
-
-object SalesOrderContactPhoneNumber extends RefinedType[PhoneNumber, Pure]
-type SalesOrderContactPhoneNumber = SalesOrderContactPhoneNumber.T
-
 object SalesOrderDeliveryAddress extends RefinedType[Address, Pure]
 type SalesOrderDeliveryAddress = SalesOrderDeliveryAddress.T
-
-object SalesOrderBillingAddress extends RefinedType[Address, Pure]
-type SalesOrderBillingAddress = SalesOrderBillingAddress.T
 
 object SalesOrderCustomerReference extends RefinedType[String, NonEmptyTrimmed]
 type SalesOrderCustomerReference = SalesOrderCustomerReference.T

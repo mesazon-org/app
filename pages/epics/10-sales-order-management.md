@@ -29,7 +29,7 @@ An organization records the sales orders its customers place: who ordered, which
 - **Not built yet** — Monthly projections, per customer and for all customers. They are deferred, and what they show is not yet decided.
 - **Not built yet** — A full history of who changed what on an order. It will be a separate epic. Today an order keeps only when it was placed, its status, and when that status last changed.
 - **Not built yet** — Public holidays and closure dates in the order settings.
-- **Not built yet** — VAT (Value Added Tax) on orders, and invoicing. An order's value has no VAT split.
+- **Not built yet** — VAT (Value Added Tax) on orders, and invoicing. An order's value has no VAT split. An order does not keep the customer's VAT ID, email or phone number, the contact's email or phone number, or a billing address, because nothing in this epic uses them; a later invoicing epic can add them back.
 - **Not built yet** — Reordering, sending an order confirmation to the customer, printing or exporting an order, discounts, payment status, partial deliveries, taking ordered quantities off stock, placing several orders at once, and restoring an archived order.
 
 ### Requirements across the epic
@@ -40,7 +40,7 @@ Every request names the organization it applies to, and only touches that organi
 
 1. Every order is for one customer from the customer book. An order for a business may also name one of that business's contacts; an order for a person never names a contact.
 2. An order has at least one line. Each line points at one catalogue item and one of its variants. One order can hold several different variants, and the same variant may appear on several lines, each with its own quantity and price. Lines keep the order in which they were entered.
-3. The app fills in the customer's and the items' details from the customer book and the catalogue, and the user may change any of them before saving. The order stores those details exactly as sent: it does not check them against the customer book or the catalogue, and later changes there never change an order. The customer details kept are its name, VAT ID, one email and one phone number; no tax ID and no language are kept. The one exception is whether the customer is a person or a business, which the server copies from the customer book whenever the customer is set or changed.
+3. The app fills in the customer's and the items' details from the customer book and the catalogue, and the user may change any of them before saving. The order stores those details exactly as sent: it does not check them against the customer book or the catalogue, and later changes there never change an order. Of those details, an order keeps the customer's name, the contact's full name, and every line's item name, variant label, SKU, selling unit, quantity and unit price; it also keeps its delivery address. It keeps no other customer or contact detail, such as a VAT ID, tax ID, language, email or phone number, and no billing address. The one exception is whether the customer is a person or a business, which the server copies from the customer book whenever the customer is set or changed.
 4. What the order points at is checked whenever it is set:
    - the customer must be an active customer of the organization;
    - a contact must be an active contact of that business;
@@ -232,7 +232,7 @@ Nothing changes. This step only reads.
 | --- | --- |
 | 1. User places an order for an active customer with one or more lines | - Stored as `Submitted`, source `Typed` - Gets a new random order number, with the current prefix if one is set - Records the moment it was saved, which is also when its status last changed |
 | 2. User changes a filled-in value, such as the customer's name, an item's name, a selling unit or a price | - Stored exactly as sent - Never compared with the customer book or the catalogue |
-| 3. The order is saved | - Whether the customer is a person or a business is copied from the customer book, not sent by the app - The customer's tax ID and language are not kept |
+| 3. The order is saved | - Whether the customer is a person or a business is copied from the customer book, not sent by the app - The customer's VAT ID, tax ID, language, email and phone number, the contact's email and phone number, and a billing address are not kept |
 | 4. A variant has no catalogue price | - Can be ordered once the user types in a price |
 | 5. The same variant appears on two lines, for example at two prices | - Accepted. Each line keeps its own quantity and price |
 | 6. The order names a business contact | - The contact must be an active contact of that business - The order shows the customer's name next to the contact's |
@@ -270,7 +270,6 @@ Nothing changes. This step only reads.
 | Order Date | `Timestamp` | A date and time with its time-zone offset, such as `2026-12-08T14:30:00+02:00`; not before 1 January 1987 at midnight universal time; not later than now | ✅ | When the order was placed, as the business sees it |
 | Scheduled Delivery Date | `Timestamp` | A date and time with its time-zone offset; any date | ❌ | When the order should be delivered |
 | Delivery Address | `AddressRequest` | Each part 1–255 characters with no leading or trailing whitespace; at least one part | ❌ | Where to deliver. Shape as in [Customer Book]({{ site.baseurl }}{% link epics/05-customer-book.md %}#1-user-adds-a-customer) |
-| Billing Address | `AddressRequest` | Same as Delivery Address | ❌ | Where to bill |
 | Customer Reference | `String` | 1–255 characters, trimmed | ❌ | The customer's own number for the order, such as their purchase order number |
 | Notes | `String` | 1–2,000 characters, trimmed | ❌ | Anything else about the order |
 | Lines | `SalesOrderLineInsert[]` | At least one; kept in the order sent | ✅ | What is ordered. See **SalesOrderLineInsert** below |
@@ -281,9 +280,6 @@ Nothing changes. This step only reads.
 | --- | --- | --- | --- | --- |
 | Customer ID | `UUID` | Canonical 36-character form; an active customer of the organization | ✅ | The customer the order points at |
 | Name | `String` | 1–255 characters, trimmed | ✅ | The customer's name as shown on the order |
-| VAT ID | `String` | 1–255 characters, trimmed | ❌ | The customer's VAT registration number |
-| Email | `String` | Standardised by [RFC 5322](https://www.rfc-editor.org/rfc/rfc5322) & [RFC 6854](https://www.rfc-editor.org/rfc/rfc6854); max 255 characters | ❌ | The customer's email address |
-| Phone Number | `PhoneNumberRequest` | A real number for its country | ❌ | The customer's phone number. Shape as in [Customer Book]({{ site.baseurl }}{% link epics/05-customer-book.md %}#1-user-adds-a-customer) |
 
 **SalesOrderContact**
 
@@ -291,8 +287,6 @@ Nothing changes. This step only reads.
 | --- | --- | --- | --- | --- |
 | Customer Business Contact ID | `UUID` | Canonical 36-character form; an active contact of the order's business | ✅ | The contact the order points at |
 | Full Name | `String` | 1–255 characters, trimmed | ✅ | The contact's name as shown on the order |
-| Email | `String` | Standardised by RFC 5322 & RFC 6854; max 255 characters | ❌ | The contact's email address |
-| Phone Number | `PhoneNumberRequest` | A real number for its country | ❌ | The contact's phone number |
 
 **SalesOrderLineInsert**
 
@@ -477,7 +471,6 @@ Nothing changes. This step only reads.
 | Order Date | `Timestamp` | — | ✅ | When the order was placed |
 | Scheduled Delivery Date | `Timestamp` | Present only when set | ❌ | When it should be delivered |
 | Delivery Address | `AddressRequest` | Present only when set | ❌ | Where to deliver |
-| Billing Address | `AddressRequest` | Present only when set | ❌ | Where to bill |
 | Customer Reference | `String` | Present only when set | ❌ | The customer's own number for the order |
 | Notes | `String` | Present only when set | ❌ | Anything else about the order |
 | Lines | `SalesOrderLine[]` | At least one; in the order entered | ✅ | What is ordered. See **SalesOrderLine** below |
@@ -490,9 +483,6 @@ Nothing changes. This step only reads.
 | Customer ID | `UUID` | Canonical 36-character form | ✅ | The customer the order points at |
 | Customer Type | `CustomerType` | `Individual` or `Business` | ✅ | Whether the customer is a person or a business, as copied from the customer book |
 | Name | `String` | — | ✅ | As stored on the order |
-| VAT ID | `String` | Present only when set | ❌ | As stored on the order |
-| Email | `String` | Present only when set | ❌ | As stored on the order |
-| Phone Number | `PhoneNumberRequest` | Present only when set | ❌ | As stored on the order |
 
 **SalesOrderLine**
 
@@ -538,7 +528,7 @@ Nothing changes. This step only reads.
 | 2. User changes the status, alone or with other changes | - Any status can follow any other - When the status last changed is recorded |
 | 3. User moves a `Cancelled` order back to `Submitted` or `Completed`, or edits it while it stays `Cancelled` | - Allowed |
 | 4. User sends the status the order already has | - Rejected and nothing changes |
-| 5. User changes the customer | - The new customer must be an active customer of the organization - Whether it is a person or a business is copied again from the customer book into the order's customer details - The customer's tax ID and language are not kept - A contact must then be cleared or replaced by an active contact of the new customer |
+| 5. User changes the customer | - The new customer must be an active customer of the organization - Whether it is a person or a business is copied again from the customer book into the order's customer details - Only the customer's ID and name are kept, as in [step 3](#3-user-places-an-order) - A contact must then be cleared or replaced by an active contact of the new customer |
 | 6. The order's customer or contact was archived after it was placed, and the update does not change them | - Accepted. They are not checked again |
 | 7. User adds a line, or points a line at a different item or variant | - That line is checked as when placing an order |
 | 8. A line the update does not touch points at a variant that has since become `Inactive`, `OutOfStock` or archived | - Kept as it is, and the update is accepted |
@@ -575,7 +565,6 @@ The order identifier is part of the request path.
 | Order Date | `Timestamp` | Rules as in step 3; cannot be cleared | ❌ | Replacement order date |
 | Scheduled Delivery Date | `Timestamp` | A date and time with its time-zone offset; any date; explicit null clears it | ❌ | Replacement scheduled delivery date |
 | Delivery Address | `AddressRequest` | Rules as in step 3; explicit null clears it | ❌ | Replacement delivery address |
-| Billing Address | `AddressRequest` | Rules as in step 3; explicit null clears it | ❌ | Replacement billing address |
 | Customer Reference | `String` | 1–255 characters, trimmed; explicit null clears it | ❌ | Replacement customer reference |
 | Notes | `String` | 1–2,000 characters, trimmed; explicit null clears it | ❌ | Replacement notes |
 | Lines Insert | `SalesOrderLineInsert[]` | Empty by default; added after the existing lines, in the order sent | ❌ | Lines to add, as in step 3 |
