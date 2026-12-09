@@ -32,7 +32,7 @@ object Dependencies {
   lazy val jsoniterV            = "2.45.0"
   lazy val sttpAIV              = "0.12.0"
   lazy val jmailV               = "2.2.2"
-  lazy val simplejavamailV      = "9.3.10"
+  lazy val simplejavamailV      = "9.3.11"
   lazy val jjwtV                = "0.13.0"
   lazy val springSecurityV      = "7.2.0"
   lazy val springCoreV          = "7.1.0"
