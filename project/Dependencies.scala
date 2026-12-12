@@ -40,6 +40,8 @@ object Dependencies {
   lazy val uuidCreatorV         = "6.1.1"
   lazy val scalamockV           = "7.6.3"
   lazy val scrimageV            = "4.6.11"
+  lazy val tikaV                = "4.3.0"
+  lazy val awssdkV              = "2.59.16"
   lazy val tikaV                = "4.2.0"
   lazy val awssdkV              = "2.60.4"
   lazy val zioS3V               = "0.4.4"
